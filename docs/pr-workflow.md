@@ -1,0 +1,45 @@
+---
+type: Agent Rulebook
+---
+# What an agent does before and after opening a PR
+
+This page is the standing runbook for the work around a pull request: prove the change works before the PR exists, and record the proof after it does. It sits on top of the `manual-test` skill — that skill is how you test; this page is when, around a PR.
+
+A workspace's own `docs/agents/pr-workflow.md` points here and adds only what is that workspace's own: how many PRs a change becomes, where the proof is posted after the PR opens, and whether opening a PR needs approval first.
+
+## Before opening the PR
+
+Do not open a PR on an untested change.
+
+- **If the change has not been tested by hand, test it now.** Load the `manual-test` skill and follow it end to end. It owns what "tested" means and which paths a run covers.
+- **Keep the evidence and repro steps.** Save them while testing, where the `manual-test` skill's Phase 3 puts them.
+- **Only open the PR once the cases pass.** If a case fails or could not be run, fix it or say so — do not open the PR and hope.
+
+## Opening the PR
+
+- Conventional Commits.
+- **The description carries no local reference** — no local file path, no `docs/` link, no local-env detail, no scratchpad note. Write "how to test" against the environment a reviewer has, never against your machine.
+
+## After opening the PR — bots and CI
+
+An open PR is not handed back until the review bots and CI are settled. Poll it (`gh pr checks`, `gh pr view --comments`, the review-thread API) until both are done — bots take minutes to post, so a first look right after opening proves nothing.
+
+- **Every bot comment gets checked, not trusted** — a claim is a lead until you verify it against the code, and against a run when the behaviour is ambiguous. A wrong or stale claim is dropped.
+- **Apply the fix where the claim is valid**, then push it to the branch. Pushing fixes to your own open PR needs no approval.
+- **Resolve every thread you handled** — the valid ones you fixed and the wrong ones you dropped. Do not reply; resolving is the answer. A reply is a comment on an external system, so it still needs approval first.
+- **CI goes green.** Fix failures until every required check passes. A red check is never explained away and never left for the reviewer.
+- **Say what you did** in your reply: which bot claims were valid and fixed, which were wrong and why, and the final check status.
+
+## After opening the PR — the proof
+
+- **Record the proof**: the PR link, the case list with its results, the evidence captured while testing, and the reproducible steps. The workspace page says where it goes.
+- **Anything you want on the PR itself is a draft** until the user approves it, comment by comment.
+
+## Quick checklist
+
+- [ ] Change tested by hand per the `manual-test` skill, and the evidence written back where that skill's Phase 3 puts it (do it now if not already done)
+- [ ] Agreed cases pass; evidence and repro steps saved per the `manual-test` skill's Phase 3
+- [ ] PR description self-contained (no local references)
+- [ ] Proof recorded where the workspace page says
+- [ ] Every bot comment checked; valid ones fixed and pushed; every handled thread resolved without a reply
+- [ ] CI green — all required checks pass
