@@ -1,10 +1,16 @@
-# A delivery plan from work items
+# A build order from work items
 
-1. **Points are 2, 3, 5, 8 or 13.** One point is about half an engineer-day: a 2 is up to one day of one engineer, a 3 is one to two days, a 5 is two to three days, an 8 is about a week, a 13 is about a week and a half. Nothing is a 1. An item you cannot size at 13 or under is two items — send it back to job 2. An 8 or a 13 is normal for an item that collects several steps on one resource; it is not a signal to split.
-2. **Each item is due on the date its own criterion is due**, not all on the gate date. List the dates first, one row each: what the scope demands, the criteria, the phases that serve it, the points.
-3. **Group items into phases by what each phase proves**, and let phases overlap where every seam between them is a message contract, a document or a mock. Table: phase, what it proves, window, due, items, points, with totals.
-4. **Capacity is arithmetic, stated plainly.** Team size times working days gives points at 100 percent and at 80 percent; 80 is the number to plan on. One row per window: working days, points due, both capacities, and the result as a surplus or a shortfall in points. Name public holidays in the window.
-5. **A shortfall gets a queue and two lines.** Write the work in build order with a running total, and mark where the 80 percent and the 100 percent capacity lines fall. Then the levers, each with its number — add people, move work out of the gate, slip the date — and a **what cannot move** paragraph. Say which lever holds both the date and the scope.
-6. **One section per phase**, always: **Goal**, **Exit demo**, an item table of item id, title, points, due and runs-after, then a mermaid gantt that follows the runs-after column and excludes weekends. Read points as days in the chart, and draw an item due after the gate on its own date.
-7. Where the committed scope is smaller than the design, re-estimate down and say which items moved and by how much. The work items page keeps the full reading; the plan records the committed bar.
-8. Close with **what is in the scope and has no items**, and a **decisions needed now** table: the question, what it decides, and the date it is needed by.
+The build order answers one question: in which order does the work happen, from the first item to the last. It carries no estimate of any kind — the ban is in the base — and **no phases**.
+
+**There are no phases.** No waves, no tranches, no milestones, no stages, no sprints, no "minimum viable" cut followed by the rest. The work is one sequence from start to end, and the only structure in it is the dependency order and the lanes that can run beside each other. A grouping that gives several items a shared name and a shared exit is a phase whatever it is called — do not write one.
+
+1. **One ordered sequence.** Every item appears exactly once, from the item that starts on day one to the item that closes the build.
+2. **The order comes from the items, not from you.** Read the `Runs after` fields and topologically order them. Where two items are free of each other the sequence still lists them in some order; say plainly that the order between them is free.
+3. **Name the lanes.** A lane is a chain one person can carry from its first item to its last without waiting on another lane. Say which lanes exist, which item opens each, and what keeps each lane free of the others — a message contract, a document, a mock. This is what lets several people work at once, and it replaces everything a phase table used to say.
+4. **Say which items start on day one** — the ones whose `Runs after` is `nothing`. That is what somebody picking the work up reads first.
+5. **One table, the whole build**: position, item id, title, lane, runs-after. No grouping rows, no subtotals, no section per group.
+6. **One graph, the whole build**: a mermaid `flowchart` following the runs-after edges, with the lanes visible. One chart, not one per group. No gantt, no dates on any axis.
+7. **What proves the work is each item's own `Done when`.** The build order never adds a demonstration of its own, and it never restates an item's checks.
+8. Close with **what the checklist asks for and no item carries**. Never a "decisions needed" table: the base's law bans an open question, a pointer to one, and any mention of one, in every doc you write. An undecided detail is a plain decision in the doc and a row in the topic's `open-questions.md`, and the doc never says which is which.
+
+**Asked for a date, a duration, a capacity answer or a phase plan**, in any job: say this workspace does not estimate and does not deliver in phases, hand back the sequence, the lanes and the day-one items, and do not invent a figure or a grouping to be helpful.

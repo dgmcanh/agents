@@ -102,7 +102,9 @@ A doc states what is true. It never argues for what it states. Applies to every 
 - **No metaphor, no inverted word order.** The test: if the meaning of a phrase does not follow from the plain dictionary meaning of its words, replace it with the plain thing. Phrases to kill, as an example set: `falls out of the keys`, `the only way in`, `a visible resting place`, `one lap of the loop`, `before anything real meets it`, `the parts stop composing`. This is about the prose around the terms; it is never a licence to drop a term.
 - **Same word for the same thing, every time.** Domain vocabulary is shared across a topic's docs: if a spec says `parked`, do not switch to `on hold` mid-doc to sound simpler.
 - **Banned word: `author`, in every form.** `author` and `authors` become `whoever writes it` or the role that writes it; `authored` becomes `written`; `authoring` becomes `writing`; `author-time` becomes `creation-time`, which pairs with `load-time`, and `load-time` is unchanged. The grep is `\bauthor` case-insensitive, minus two carve-outs that stay exactly as they are: any word starting `authoris`, `authoriz` or `authorit`, and any identifier the system already spells that way — a vendor field, a database column, a config key, a state name — which the "never paraphrase a term away" rule above keeps.
-- **Watch the counted claims.** `Seven properties` must match the bullets under it after an edit; so must every `four kinds`, `three steps`, `both services`.
+- **Do not count the things you are about to name.** Write `the routes`, not `the five routes`; `the items`, not `the 6 items`; `bugs found so far`, not `15 bugs found`. The reader counts the list; the number in the sentence only goes stale. It goes stale the moment anybody adds a route, and then the doc is wrong about something it did not need to say. Same for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line. A hook refuses a markdown write that does it and re-reads a file a shell command wrote, so the phrase has to go, not the tool: `hooks/no-counting.py` in the shared agents folder holds the pattern, a number word or `the <digits>` before a noun a doc lists things by, and a figure written in digits with its unit passes.
+- **The number stays when it is the fact itself.** A measured figure (`0.5 RCU`, `66s cold start`, `2,677 policies`), a version, a limit, a port, an id, a quantity a reader acts on. The test: if the number came from a measurement, a spec or a system, keep it; if you got it by counting your own bullets, drop it.
+- **A count you do keep must match what follows it.** After any edit, re-check every `four kinds`, `three steps`, `both services` still standing against the list under it.
 - **Do not weaken or strengthen a claim while simplifying.** `cannot infer` is not `cannot work out`; `no simulator is needed` is not `no simulator exists`; `partitions the topics` is not `decides the topic partition`. When the simpler wording changes the claim, keep the harder wording.
 - **Leave the machine-read parts alone**: mermaid blocks, code fences, YAML frontmatter, heading text and numbering (anchors other docs link to).
 
@@ -148,6 +150,29 @@ Links between docs point one way only, so no two docs ever depend on each other.
 - **Entry point**: a multi-doc topic has a `README.md` index in prose linking the docs it names; a single-doc topic is just that file. Add the topic to the tables in [../README.md](../README.md) under the right kind.
 - **Topic-root files besides the index**: `glossary.md`, `open-questions.md`, `sync-log.md`, `known-issues.md`, `todo.md`. One each per topic, nowhere else in it. `todo.md` is the unplanned-work register — its own section below. `known-issues.md` holds the gaps a topic ships with — settled, deliberate, and each one named by what it costs and what closes it. A gap belongs there only once it is decided; anything undecided is an open question and lives in the register instead.
 - **Start flat, grow into the folders above** only when a flat list gets hard to scan. Skip folders a topic does not need.
+
+### Sub-topics
+
+A sub-topic is a topic folder inside another topic. Example: a `<vendor>-mock/` folder inside the topic about the `<vendor>` integration, holding the docs about the mock of that vendor's API.
+
+**Place a new topic before you create its folder.** Every new topic goes through these steps, including one the user names without saying where it goes:
+
+1. Read the index tables in the workspace's `docs/README.md`, top-level topics and sub-topics both.
+2. Test each top-level topic as the parent with the nesting rule below. A sub-topic is never a parent: a new topic that belongs to a sub-topic goes beside it, under the same top-level parent.
+3. One topic passes: create the new topic inside it. None passes: create it at the top of `docs/`. Never create a parent topic only to hold the new one.
+4. More than one passes, or the test cannot decide: ask the user, and offer each candidate parent and the top level as options.
+5. Say in your reply where the topic went and which parent it passed, or that it went to the top level.
+
+The same test runs when an existing topic grows a group of docs about one part of it — for example, the docs about one screen of an app, kept as prefixed files inside the app's topic. Once the part holds its own specs and runs, move it into a sub-topic.
+
+- **Nest a topic only when it exists because of its parent** and would go if the parent went — a mock of the parent's external system, a tool built only for the parent's work. A topic that is only related stays a sibling at the top of `docs/`.
+- **One level only.** A sub-topic never holds a sub-topic of its own.
+- **Its folder never takes a reserved name**: a kind folder from the frontmatter table (`business-specs`, `technical-specs`, `references`, `development`, `findings`, `how-to`, `testing`, `artifacts`), a folder a workspace adds to that table, or a topic-root file name. Every other folder directly under a topic is a sub-topic.
+- **A sub-topic is a full topic.** It has its own `README.md` with `type: Topic Index`, its own kind folders, and its own topic-root files. Every "one per topic" rule on this page counts it as a topic. A term the parent already defines links the parent's `glossary.md` and is never copied into the sub-topic's.
+- **The parent `README.md` lists its sub-topics** in a `Sub-topics` table: the folder, and what it holds.
+- **`docs/README.md` gives every sub-topic its own row**, directly under its parent's row. The index tables carry a `Parent` column after `Topic`: the Topic cell holds the sub-topic's own name, the Parent cell holds the parent topic's name, and the Parent cell stays empty for a top-level topic. The entry point links the sub-topic's `README.md` by its full path. A sub-topic named only inside its parent's description is a rule break: an agent scanning the index misses it.
+- **Links between parent and sub-topic follow the doc-group order**, the same as links between any other topics. A sub-topic's `development/` doc may link the parent's `technical-specs/`; the parent's `technical-specs/` never links the sub-topic's `development/`.
+- **Nesting a topic, or lifting one back out, is a move.** "When you move or add docs" below holds the steps. The sub-topic's own relative links to the rest of `docs/` gain or lose one `../`.
 
 ## The unplanned-work register — `todo.md`
 
@@ -237,4 +262,5 @@ A `draft-` prefix marks a parked, unaccepted doc agents must not read for contex
 ## When you move or add docs
 
 - **A move breaks three things, and the file name changes in none of them, so no grep finds the last two.** Inbound links, per the Links rule above. The moved doc's own relative links, which now resolve from the new folder: test every one and fix those that named a sibling of the old folder. And the sentences describing where the doc used to sit — `the tables above`, `this index`, `the section below` — each is now false, and a link checker cannot see them.
+- **Adding a topic starts with its placement**: the steps under "Sub-topics" above decide whether it is a sub-topic, before its folder exists.
 - Update the tables in [../README.md](../README.md) after adding a topic or changing its entry point.

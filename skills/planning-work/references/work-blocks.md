@@ -1,8 +1,8 @@
-# Work blocks from a feature checklist
+# Work blocks from an acceptance checklist
 
-A block is a queue one team can carry to the end without waiting on another block's source code.
+A block is a queue that runs to the end without waiting on another block's source code.
 
-1. Open the feature checklist and the technical specs it points at. List every line.
+1. Open the acceptance checklist and the technical specs it points at. List every line.
 2. Group lines by the seam that isolates them. A block is independent only when everything it consumes is fixed somewhere other than another block's code: the infrastructure resources, a contract in the technical specs, or the platform as it runs today.
 3. Write section 1 first — what makes a block independent in this topic — then one section per block, always in this shape:
    - **What it builds.** The checklist lines, named exactly as the checklist names them.

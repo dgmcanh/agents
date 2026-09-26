@@ -21,10 +21,6 @@ link() { # link <link-path> <target-relative-to-link-dir>
 
 echo "wiring $W"
 
-for f in pm-job-work-blocks pm-job-work-items pm-job-delivery-plan pm-job-business-specs; do
-  link ".claude/references/$f.md" "../../../agents/references/$f.md"
-done
-
 link .claude/skills/writing/references ../../../../agents/skills/writing/references
 
 # manual-test: shared runbook + browser scripts; SKILL.md is the workspace's own
@@ -33,6 +29,11 @@ link .claude/skills/manual-test/references ../../../../agents/skills/manual-test
 link .claude/skills/manual-test/scripts ../../../../agents/skills/manual-test/scripts
 [ -e .claude/skills/manual-test/SKILL.md ] ||
   link .claude/skills/manual-test/SKILL.md ../../../../agents/skills/manual-test/SKILL.md
+
+# Nothing in these is workspace-specific, so each is one directory link.
+for s in create-interactive-page park planning-work verify-a-claim; do
+  link ".claude/skills/$s" "../../../agents/skills/$s"
+done
 
 for f in mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code; do
   link "docs/agents/$f" "../../../agents/docs/$f"
@@ -49,12 +50,38 @@ groups = d.setdefault("hooks", {}).setdefault("SessionStart", [])
 already = any(h.get("command") == CAT for g in groups for h in g.get("hooks", []))
 if not already:
     groups.append({"hooks": [{"type": "command", "command": CAT}]})
+
+# the comment cap: PreToolUse, so it refuses the write instead of nagging after it,
+# and Read is in the matcher so the cap is stated before the first code file is written
+GUARD = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/comment-length.py"'
+pre = d["hooks"].setdefault("PreToolUse", [])
+for g in pre:
+    if any(h.get("command") == GUARD for h in g.get("hooks", [])):
+        g["matcher"] = "Edit|MultiEdit|Write|Read"
+        break
+else:
+    pre.append({"matcher": "Edit|MultiEdit|Write|Read",
+                "hooks": [{"type": "command", "command": GUARD}]})
+# the counting rule: refused on Edit/Write of a markdown file, stated once on the first Read,
+# and re-read after a Bash write, which is the path the Edit/Write guard cannot see
+COUNT = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/no-counting.py"'
+for g in pre:
+    if g.get("matcher") == "Edit|MultiEdit|Write|Read":
+        if not any(h.get("command") == COUNT for h in g.get("hooks", [])):
+            g["hooks"].append({"type": "command", "command": COUNT})
+        break
+else:
+    pre.append({"matcher": "Edit|MultiEdit|Write|Read",
+                "hooks": [{"type": "command", "command": COUNT}]})
+post = d["hooks"].setdefault("PostToolUse", [])
+if not any(h.get("command") == COUNT for g in post for h in g.get("hooks", [])):
+    post.append({"matcher": "Bash", "hooks": [{"type": "command", "command": COUNT}]})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: SessionStart hook + ../agents in additionalDirectories")
+print("  .claude/settings.json: SessionStart, comment-cap and no-counting hooks, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"
-echo "  CLAUDE.md, .claude/settings*.json, .claude/agents/*.md,"
+echo "  CLAUDE.md, .claude/settings*.json,"
 echo "  .claude/skills/{writing,manual-test}/SKILL.md, workspace-only skills,"
 echo "  docs/agents/{doc-rules,pr-workflow}.md, docs/agents/README.md"

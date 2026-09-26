@@ -3,7 +3,7 @@ type: How-To
 ---
 # Tauri app startup time
 
-This page is the runbook for making a Tauri 2 desktop app on macOS show its window sooner: how to measure launch-to-window, where the time goes, the changes that move it, and the changes that were measured and moved nothing. Numbers are from grind on an Apple Silicon Mac, macOS 26, Tauri 2.11, on 2026-09-26; the shape holds for prok too.
+This page is the runbook for making a Tauri 2 desktop app on macOS show its window sooner: how to measure launch-to-window, where the time goes, the changes that move it, and the changes that were measured and moved nothing. Numbers are from magit on an Apple Silicon Mac, macOS 26, Tauri 2.11, on 2026-09-26; the shape holds for prok too.
 
 ## 1. Measure before you change anything
 
@@ -63,7 +63,7 @@ About 400 ms of a 450 ms launch is platform. The 65 ms first-render stall happen
 
 ## 4. The changes that move it
 
-**Show on the first paint without waiting for a frame.** With `visible: false` in `tauri.conf.json`, the frontend calls a show command once its first real render has committed, and a thread in `setup` shows the window after 3 s as a backstop. Never wrap that call in `requestAnimationFrame`: a hidden WKWebView never produces a frame, so the callback waits for the backstop. Call it straight from the promise that resolves when the data is in. prok calls it in `onMount`; grind calls it after `boot()`.
+**Show on the first paint without waiting for a frame.** With `visible: false` in `tauri.conf.json`, the frontend calls a show command once its first real render has committed, and a thread in `setup` shows the window after 3 s as a backstop. Never wrap that call in `requestAnimationFrame`: a hidden WKWebView never produces a frame, so the callback waits for the backstop. Call it straight from the promise that resolves when the data is in. prok calls it in `onMount`; magit calls it after `boot()`.
 
 **Move the app's own load off the path.** Work in `setup` runs on the main thread after the window exists and before the event loop starts, so every millisecond there delays the page start one for one. Spawn it on a thread before `tauri::Builder` and join in `setup`:
 
@@ -79,7 +79,7 @@ tauri::Builder::default()
     .run(context)
 ```
 
-In grind the load spawns a login shell to find `git` (~35 ms); `setup` went from 44 ms to 2 ms.
+In magit the load spawns a login shell to find `git` (~35 ms); `setup` went from 44 ms to 2 ms.
 
 ## 5. Measured and moved nothing
 

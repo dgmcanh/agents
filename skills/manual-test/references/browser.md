@@ -1,106 +1,104 @@
 # Driving a real browser
 
-A check that raises a browser window takes the keyboard and the screen away from the user mid-sentence, and on a shared machine that makes the computer unusable until the check ends. Every recipe here is measured on this machine, and the frontmost app is part of what was measured.
-
-**The rule: no window ever comes forward.** Headless is the default. Headed is for the few things headless cannot see, and even then the browser starts with no window and every tab is created in the background.
-
-## Launch
+Every browser check runs through **`agent-browser`** — a Rust CLI over CDP with its own Chrome for Testing. It replaced the hand-rolled `launch.sh` + puppeteer recipe.
 
 ```bash
-S=.claude/skills/manual-test/scripts   # from the workspace root
-$S/launch.sh --port 9333                      # headless, no extension
-$S/launch.sh --port 9333 --dist /abs/path/dist   # headless, unpacked MV3 extension
-$S/launch.sh --port 9333 --headed              # only for the cases in "Needs the user's screen"
+npm i -g agent-browser && agent-browser install   # once per machine
+agent-browser doctor                              # when a command fails oddly
 ```
 
-It prints `PORT=`, `PID=`, `UDD=` (its throwaway profile) and, with `--dist`, the extension's `EXT_ID=`. Wrap it in `eval "$(launch.sh ...)"` to get those as shell variables. The id is read back from the running browser (`Extensions.getExtensions`, which reports each loaded extension's id and its dist path), never recomputed — a build whose manifest pins a `key` gets an id derived from that key and the same on every machine, and one without a key gets a hash of its absolute dist path, so any local formula is wrong half the time.
-
-Pick a port nobody else on the machine owns; `launch.sh` refuses a port already listening. Two testers on one box means two ports and two profiles.
-
-The browser is Chrome for Testing, installed at `~/.cache/puppeteer` (`npx -y @puppeteer/browsers install chrome@151 --path ~/.cache/puppeteer`). It is Google's supported automation build and takes `--load-extension`; branded stable Chrome ignores that flag. Never launch the user's own everyday browser — it holds their session and its windows are theirs.
-
-The app or server under test is the project's own business — read its agent file for how to start it, give it its own port, and stop it in the teardown.
-
-## Drive
+**The command reference ships with the binary and always matches the installed version. Read it, do not learn the commands from here:**
 
 ```bash
-node $S/cdp.mjs 9333 targets                                   # type, id, url per target
-node $S/cdp.mjs 9333 open http://localhost:5173/login          # background tab, prints targetId
-node $S/cdp.mjs 9333 open chrome-extension://$EXT_ID/src/popup/index.html
-node $S/cdp.mjs 9333 eval  login 'document.title'              # target = id or URL substring
-node $S/cdp.mjs 9333 click login 240 190                       # real mouse events at x,y
-node $S/cdp.mjs 9333 type  login 'hunter2'                     # into the focused element
-node $S/cdp.mjs 9333 close login
-node $S/cdp.mjs 9333 extid /abs/path/dist    # the id the browser actually gave this dist
-node $S/cdp.mjs 9333 action $EXT_ID          # a real toolbar-icon click; prints the popup's targetId
-node $S/cdp.mjs 9333 shot login out.png --width=1440   # full page at 2x; --viewport for just the fold
+agent-browser skills list          # core, dogfood, derive-client, electron, slack, ...
+agent-browser skills get core      # the usage guide — snapshot/refs, waits, auth, tabs, network
+agent-browser skills get core --full   # plus references/ and templates/
+agent-browser skills get dogfood   # systematic exploratory QA of a whole app, with a report template
 ```
 
-`eval` awaits a promise and returns JSON, so one `eval` covers anything the other commands do not: reading state, `fetch`, `chrome.*` from an extension page. On an extension page a plain `Runtime.evaluate` is fully privileged.
+This page holds only what those skills do not: the rules this workspace adds, and what was measured here.
 
-**The toolbar icon is drivable — do not ask the user to click it.** `action` goes through CDP's `Extensions.triggerAction`, which runs the extension's default action through the real toolbar model, and the popup it opens is the real popup, not the popup page opened as a tab. Measured working in headless. Two constraints, both from Chromium's own source: the `Extensions` domain answers on the browser-level session only, and `triggerAction` needs a `tab`-type target that is not an extension page — `cdp.mjs action` handles both. `chrome.action.openPopup()` evaluated in the service worker is the other way in (Chrome 127+, no gesture needed) and it fails while a popup is already open. `Extensions.loadUnpacked` loads a rebuilt dist without relaunching the browser.
+## Take your own session, always
 
-`shot` captures the whole scrollable page at `deviceScaleFactor: 2`, resizing to `--width` first and waiting for the reflow — capture straight after a resize paints the *old* layout, which reads exactly like a CSS bug. `--viewport` keeps the current size and captures only the fold.
+```bash
+S=$(agent-browser session id --scope worktree --prefix <skill-or-task>)
+agent-browser --session "$S" open http://localhost:5173
+```
 
-Typing needs the element focused first — `click` its coordinates, or `eval` a `.focus()`. A framework-controlled input (React and friends) ignores a value set through the property setter; `click` then `type` goes through the real event path and sticks.
+The unnamed `default` session is **one browser shared by every agent on the machine**. Working in it hijacks another agent's page or navigates away from what the user left open. Derive the id once, pass `--session "$S"` on every command, and end with `agent-browser --session "$S" close`.
 
-## What steals focus, measured
+## Never take the user's screen
 
-| Action | Frontmost app after |
+**Headless is the default and it is the guarantee.** Measured on this machine: `agent-browser open` left the frontmost app unchanged (`lsappinfo info -only name $(lsappinfo front)` before and after). `--headed` raises a real window and was not measured — treat it the way the shared rules treat any screen grab: batch the steps, say what will take the screen and for how long, and ask first.
+
+## Keep the login instead of repeating it
+
+```bash
+agent-browser --session "$S" --restore --restore-check-text "Dashboard" open http://localhost:5173
+```
+
+`--restore` auto-saves and reloads cookies and `localStorage` under the session key, so a logged-in session survives `close`. Verified against the admin portal: the token lives in `localStorage`, and a reopened session landed on the app rather than the login form. `--restore-check-text` (or `--restore-check-url`, `--restore-check-fn`) makes a stale restore fail loudly instead of leaving you on a login page you then read as a bug.
+
+Credentials on the command line land in shell history. For anything not a local throwaway account use the vault — `agent-browser auth save <name> --password-stdin`, then `agent-browser auth login <name>`.
+
+## Evidence comes off the same session
+
+| Evidence | Command |
 | --- | --- |
-| `--headless=new` launch | unchanged |
-| Headed launch via `open -g -j -n` | **the browser** — `-g` and `-j` do not stop Chromium activating itself |
-| Headed launch with `--no-startup-window` | unchanged |
-| `Target.createTarget` with `background: true` | unchanged |
-| `Target.createTarget` without it, or `PUT /json/new` | **the browser** |
-| `Page.bringToFront` | **the browser** |
+| Screenshot — page, element, full scroll height | `screenshot [selector] [path]`, `--full` |
+| Screenshot for a multimodal read | `screenshot --annotate` — label `[N]` maps to ref `@eN` |
+| Retina capture | `set viewport 1440 900 2` first (verified: a 1440×900 viewport wrote a 2880×1800 PNG) |
+| Console output | `console`, `console --json` |
+| Uncaught page errors | `errors` |
+| Every API call the UI made, with status | `network requests --type xhr,fetch`, `--status 400-599` |
+| A whole run's traffic, bodies included | `network har start` / `har stop out.har` |
+| Visual regression against a baseline | `diff screenshot --baseline before.png` |
+| Accessibility | `a11y --tags wcag2a,wcag2aa` |
 
-So: `open -g -j -n` **and** `--no-startup-window` for a headed run, and never a foreground target. `PUT /json/new` is the convenient HTTP shortcut and it is the one that raises the window — use `cdp.mjs open` instead.
+`network requests` is per browser lifetime — a relaunch empties it, so capture before you close.
 
-Check it yourself rather than trusting a window that looks quiet: `lsappinfo info -only name $(lsappinfo front)` before and after the step.
+## Still needs the user's screen
 
-**Headed is best-effort, headless is the guarantee.** Chromium's macOS window code activates the app with `activateIgnoringOtherApps:YES` on its show-and-activate path, and there are long-lived Chromium bugs about CDP calls raising a window even with `bringToFront` off. No flag turns activation off. The recipe above measured clean on this machine and this version; it is not a promise about the next one, so re-measure with `lsappinfo` when you go headed, and reach for headed only for something in the next section.
+Re-measured under agent-browser; the list did not shrink.
 
-## Needs the user's screen
-
-Most things people assume need a human do not — the toolbar click included. What is genuinely left:
-
-- **The real OS clipboard.** `navigator.clipboard.writeText` is denied outright in headless ("Write permission denied") and needs a genuinely focused document when headed, so a check that reads the macOS pasteboard back needs the screen. The pasteboard is also one shared resource: two such checks at once read each other's writes.
-- **A native permission prompt** (clipboard, camera, notifications). Headless draws no prompt UI, so the request is simply denied — pre-grant with CDP `Browser.grantPermissions` instead. Headed, `grantPermissions` does not suppress a first-time prompt, and a pending prompt hangs the promise behind it forever rather than rejecting.
-- **A platform authenticator**: Touch ID, the passkey sheet, any native WebAuthn UI. It is browser chrome, not DOM. A virtual authenticator (`WebAuthn.addVirtualAuthenticator`) covers the whole flow except the dialog itself, and works headless.
+- **The real OS clipboard.** `clipboard read` and `clipboard write` both fail headless with `NotAllowedError: ... permission denied`. A check that reads the macOS pasteboard back needs the screen, and the pasteboard is one shared resource — two such checks at once read each other's writes.
+- **A native permission prompt** (clipboard, camera, notifications). Headless draws no prompt UI, so the request is denied outright.
+- **A platform authenticator**: Touch ID, the passkey sheet, any native WebAuthn UI. It is browser chrome, not DOM.
 - **Anything else the browser draws itself**: a download shelf, a print dialog, a file picker.
 
-Batch every such step into one block, tell the user what will take the screen and for roughly how long, and ask before starting it. Never open one mid-conversation.
+## Unpacked MV3 extensions
+
+agent-browser has no extension commands. Load the extension at launch, then attach `scripts/cdp.mjs` to the same browser for the two things only CDP can do — reading back the id the browser gave a dist, and a real toolbar-icon click.
+
+```bash
+S=$(agent-browser session id --scope worktree --prefix ext)
+agent-browser --session "$S" --args "--load-extension=$DIST,--disable-extensions-except=$DIST" open about:blank
+PORT=$(agent-browser --session "$S" get cdp-url | sed 's|.*127.0.0.1:\([0-9]*\)/.*|\1|')
+
+node scripts/cdp.mjs $PORT extid "$DIST"      # EXT_ID=... , read back from the browser
+node scripts/cdp.mjs $PORT action $EXT_ID     # real toolbar click; prints the popup's targetId
+```
+
+All three steps verified working headless against agent-browser's Chrome 152. Never recompute an extension id locally: a manifest that pins a `key` gets an id derived from that key, one without gets a hash of its absolute dist path, so any formula is wrong half the time.
+
+`cdp.mjs` carries `targets`, `extid` and `action`; its `open`, `eval`, `click`, `type` and `shot` commands predate agent-browser and are the slower way to do what `agent-browser` now does. Reach for it only for the extension work above.
 
 ## Teardown
 
-Kill by the PID that owns your port, never by a pattern that matches every browser or worker on the machine — a broad `pkill -f` takes down other people's sessions too.
-
 ```bash
-kill $(pgrep -f "remote-debugging-port=9333")
-lsof -nP -iTCP:9333 -sTCP:LISTEN || echo "port free"
-rm -rf "$UDD"
+agent-browser --session "$S" close     # this session's browser
+agent-browser session list             # what is still up, machine-wide
 ```
 
-Stop the app's own processes the same way, by their own port, and say in the writeup that each port came back free.
+Close only your own session. `close --all` takes down every agent's browser on the machine. An idle daemon exits on its own after an hour; that is not a substitute for closing.
 
-## Flags, and why each one is there
+The app or server under test is the project's own business — read its `CLAUDE.md` or `AGENTS.md` for how to start it, give it its own port, and stop it in the teardown.
 
-| Flag | Reason |
-| --- | --- |
-| `--use-mock-keychain`, `--password-store=basic` | Without them macOS raises a Keychain prompt through `SecurityAgent` on first launch, which takes focus even in headless. Measured here; both are also in puppeteer's and playwright's own default flag lists. |
-| `--disable-features=MediaRouter` | Cast/DIAL discovery triggers the macOS "accept incoming network connections" dialog, which takes focus. |
-| `--no-startup-window` | A startup window activates the app. Headed runs only. |
-| `--user-data-dir` (throwaway) | Never touch the user's real profile, and let two testers run at once. Since Chrome 136 `--remote-debugging-port` is ignored without a non-default profile directory, so this one is not optional. |
-| `--disable-backgrounding-occluded-windows`, `--disable-renderer-backgrounding`, `--disable-background-timer-throttling` | A background tab is throttled, which stretches or stalls anything on a timer. |
-| `--no-first-run`, `--no-default-browser-check` | First-run UI and a default-browser prompt. |
+## Gotchas, measured here
 
-## Gotchas
-
-- **A background target is not loaded when `createTarget` returns.** A click on an empty document silently does nothing and the check quietly passes or fails for the wrong reason. `cdp.mjs` waits for `document.readyState === "complete"`; a hand-rolled driver has to as well.
-- **`readyState === "complete"` is not hydrated.** A click on a client-side-routed link right after load can land before the framework has attached its handlers, and nothing happens — no error, no navigation. Assert on the state you expect (`location.pathname`, a node that only exists once mounted) and click again rather than reading the first miss as a broken link.
-- **A full page load loses in-memory state.** An app that keeps a key or session only in memory bounces to its lock screen when you navigate by setting `location.href`. Click its own links so routing stays client-side.
-- **An MV3 service worker idles out** after ~30s and leaves `/json/list`. Nothing wakes it until an event arrives; a `chrome.runtime.sendMessage` from the extension's own page does, even a message its router rejects.
-- **Extensions load in headless.** `--headless=new` runs an unpacked MV3 extension, its service worker and its popup page. Verify the extension is really there before reading anything into a failure.
+- **Refs go stale on every page change.** `@e1` is assigned fresh by each `snapshot`. Re-snapshot after any click that navigates, submits or re-renders, or the next command acts on the wrong element.
+- **`batch` takes command strings, not JSON arrays, as arguments.** `batch "fill @e5 x" "click @e3"` works; `batch '["fill","@e5","x"]'` fails with `Unknown command: [fill,@e5,x]`. The JSON form is stdin only, with `--json`.
+- **A rendered table is often not a `<table>`.** `find first "table tbody tr" click` found nothing on a div-grid list that looks exactly like a table. Snapshot first and click a ref or a row's text.
+- **`readyState === "complete"` is not hydrated.** A click on a client-side-routed link right after load can land before the framework attached its handlers, and nothing happens — no error, no navigation. `wait --load networkidle`, or `wait --text` on something that only exists once mounted.
+- **A full page load loses in-memory state.** An app that keeps a key or session only in memory bounces to its lock screen when you navigate by URL. Click its own links so routing stays client-side, or use `--restore`.
 - **Find the element, do not infer it.** `input.name` falls back to nothing when the attribute is absent, so a probe like `i.name || i.type` quietly reports the *type* as a name and the selector built from it matches nothing. Read the attributes you are about to select on, then select.
-- **A missing extension looks like a broken URL.** `chrome-extension://<id>/...` answers `ERR_BLOCKED_BY_CLIENT` or `ERR_FILE_NOT_FOUND` when the id belongs to nothing, which reads as a page bug rather than a load that never happened.

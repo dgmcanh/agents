@@ -17,7 +17,8 @@ Two questions the run has to answer, every time:
 | You need | Read |
 | --- | --- |
 | The gate, the three phases, what counts as evidence, the write-back, the checklist | [references/workflow.md](references/workflow.md) — the runbook, owner of all of it |
-| A check that needs a real browser (UI screenshots, clicking the real screen, an unpacked MV3 extension) | [references/browser.md](references/browser.md) — the launch recipe, the CDP driver in `scripts/`, what still needs the user's own screen, and the teardown |
+| A check that needs a real browser (UI screenshots, clicking a real page, an unpacked MV3 extension) | [references/browser.md](references/browser.md) — `agent-browser`, the session rule, evidence capture, what still needs the user's own screen, and the teardown |
+| A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
 | The suite and build commands for a repo | that repo's own `CLAUDE.md` / `AGENTS.md` |
 | Where the cases, evidence and artifacts get written | `docs/agents/doc-rules.md` |
 | What the pull request says about the run, and when the run happens around it | `docs/agents/pr-workflow.md` |
