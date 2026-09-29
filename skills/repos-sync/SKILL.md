@@ -15,9 +15,9 @@ description: Sync every checkout under a workspace's `source/` folder, then brin
 
 Run from the workspace root. The scripts do the git work; this page is what their output means and what stays yours.
 
-- **Phase 1 — sync.** Fetches every repo under `source/` and fast-forwards every tracking branch, inside its worktree when one has it checked out. Never switches a branch. A dirty tree or a diverged branch is reported and skipped. `docs/` and `bench/` repos are not touched.
+- **Phase 1 — sync.** Fetches every repo under `source/` and fast-forwards every tracking branch, inside its worktree when one has it checked out. Never switches a branch. A dirty tree or a diverged branch is reported and skipped. First it adds nested worktree folders and `node_modules` symlinks to the repo's `.git/info/exclude`, so they no longer make a checkout read dirty. `docs/` and `bench/` repos are not touched.
 - **Phase 2 — PRs.** Per open PR with a local head branch: push unpushed local commits (fast-forward only; a diverged local branch is reported, not pushed), merge the PR's own base — not always `main` — into head in a detached worktree under `$TMPDIR/pr-update/`, push, fast-forward the local head and base. A stack is walked bottom-up. Lines read `OK`, `SKIP`, `FAIL` or `CONFLICT`.
-- **Phase 3 — prune.** Removes a worktree and branch only when its PR merged, the local tip is the merged head or an ancestor, no open PR uses the name, and the worktree is clean. A branch with commits after the merge is kept as `commits-after-merge`.
+- **Phase 3 — prune.** Removes a worktree and branch only when its PR merged, the local tip is the merged head or an ancestor, no open PR uses the name, and the worktree is clean. A local branch under any name whose tip is a merged PR's head counts as merged too, for example `pr-424-review`. A detached worktree is removed when it is clean and its HEAD is on a remote branch or is a merged PR's head. A branch with commits after the merge is kept as `commits-after-merge`. A dirty worktree is always kept: its untracked files are someone's, so ask before you `--force` it.
 
 ## What stays yours
 

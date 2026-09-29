@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Guard for the Plain English rule "do not count the things you are about to name".
 
-Two events, one scanner. PreToolUse on Edit/MultiEdit/Write refuses a markdown write whose new
-text counts named things, and states the rule once per session on the first markdown Read or
-write. PostToolUse on Bash re-reads every markdown file the command named and touched, and
-blocks on the lines that write added. Fails open on any internal error.
+One scanner, three surfaces. PreToolUse refuses a markdown write or a code-comment write that counts
+named things, and text about to leave the machine (Jira, Confluence, Slack, a `gh` PR or issue body).
+PostToolUse on Bash re-reads every markdown or code file the command touched and blocks on the lines it
+added. States the rule once per session. Fails open on any internal error.
 """
-import json, os, re, subprocess, sys, tempfile, time
+import json, os, re, sys, tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import CODE, added_lines, comment_text, in_scope, touched  # noqa: E402
 
 WORDS = (
     "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
@@ -55,23 +58,23 @@ COUNT = re.compile(
 )
 INLINE_CODE = re.compile(r"`[^`]*`")
 MD = re.compile(r"\.md$", re.I)
-SKIP_PARTS = ("artifacts", "node_modules", "temp", ".git")
-RECENT_S = 180
-
-
-def scope_root():
-    """The folder holding every workspace, so a file outside it, a memory file say, is not gated."""
-    project = os.environ.get("CLAUDE_PROJECT_DIR")
-    return os.path.dirname(os.path.abspath(project)) if project else None
+SKIP_PARTS = ("artifacts", "node_modules", "temp", ".git", "dist", "build", "vendor")
+# Outbound tools and the input fields that carry prose a reader sees.
+OUTBOUND = re.compile(r"(createJiraIssue|editJiraIssue|addCommentToJiraIssue|createConfluencePage|updateConfluencePage|createConfluenceFooterComment|createConfluenceInlineComment|slack_send_message|slack_schedule_message|slack_send_message_draft)$")
+PROSE_KEYS = {"summary", "description", "body", "commentBody", "text", "message", "title", "fields"}
+GH_WRITE = re.compile(r"\bgh\s+(pr|issue)\s+(create|edit|comment|review)\b")
 
 
 def skip(path):
     parts = path.replace("\\", "/").split("/")
-    root = scope_root()
-    outside = root is not None and not os.path.abspath(path).startswith(root + os.sep)
-    return outside or not MD.search(path) or any(
+    return not in_scope(path) or not (MD.search(path) or CODE.search(path)) or any(
         p in SKIP_PARTS or p == "draft" or p.startswith("draft-") for p in parts
     )
+
+
+def scanned(path, text):
+    """What the rule reads in a file: all of a markdown file, only the comments of a code file."""
+    return text if MD.search(path) else comment_text(text, path)
 
 
 def hits(text, only_lines=None):
@@ -95,7 +98,7 @@ RULE = (
     "digits with its unit or its source: `3 attempts`, `30 seconds`, `100 rows`, `0.5 RCU`. Same "
     "for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line."
 )
-REMINDER = "Counting rule in this workspace, enforced on every markdown write. " + RULE
+REMINDER = "Counting rule in this workspace, enforced on markdown, code comments and every text sent to Jira, Confluence, Slack or a PR, Bash writes included. " + RULE
 
 
 def refusal(path, found, how):
@@ -112,14 +115,53 @@ def remind_once(session_id):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": REMINDER}}))
 
 
+def prose(value):
+    """Every string inside a tool input value, flattened."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from prose(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from prose(v)
+
+
+def outbound(data):
+    """Refuse text about to leave the machine before it is sent: nothing posted can be fixed quietly."""
+    ti = data.get("tool_input", {}) or {}
+    if data.get("tool_name") == "Bash":
+        command = ti.get("command", "") or ""
+        if not GH_WRITE.search(command):
+            return 0
+        texts = [m.group(2) for m in re.finditer(r"--(?:body|title)\s+(['\"])(.*?)\1", command, re.S)]
+        for m in re.finditer(r"--body-file\s+([^\s;&|]+)", command):
+            try:
+                texts.append(open(os.path.expanduser(m.group(1)), encoding="utf-8", errors="replace").read())
+            except OSError:
+                pass
+        where = "the gh command"
+    else:
+        texts = [t for k, v in ti.items() if k in PROSE_KEYS for t in prose(v)]
+        where = data.get("tool_name", "").split("__")[-1]
+    found = [h for t in texts for h in hits(t)]
+    if found:
+        print(refusal(where, found, "Rewrite the text without the count, then send it."), file=sys.stderr)
+        return 2
+    return 0
+
+
 def pre(data):
+    name = data.get("tool_name", "")
+    if name == "Bash" or OUTBOUND.search(name):
+        return outbound(data)
     ti = data.get("tool_input", {}) or {}
     path = ti.get("file_path", "")
     if skip(path):
         return 0
     written = [ti.get("content", ""), ti.get("new_string", "")]
     written += [e.get("new_string", "") for e in (ti.get("edits") or [])]
-    found = [h for t in written if t for h in hits(t)]
+    found = [h for t in written if t for h in hits(scanned(path, t))]
     if found:
         how = (
             "Rewrite the phrase without the count. A pre-existing count you are not changing may "
@@ -131,59 +173,19 @@ def pre(data):
     return 0
 
 
-def added_lines(path):
-    """Line numbers a git diff against HEAD adds, or None when the whole file is new to git."""
-    path = os.path.abspath(path)
-    d = os.path.dirname(path)
-    try:
-        top = subprocess.run(["git", "-C", d, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5)
-        if top.returncode != 0:
-            return None
-        tracked = subprocess.run(["git", "-C", d, "ls-files", "--error-unmatch", path], capture_output=True, text=True, timeout=5)
-        if tracked.returncode != 0:
-            return None
-        diff = subprocess.run(["git", "-C", d, "diff", "-U0", "HEAD", "--", path], capture_output=True, text=True, timeout=10)
-    except Exception:
-        return None
-    lines = set()
-    for m in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff.stdout, re.M):
-        start, count = int(m.group(1)), int(m.group(2) or 1)
-        lines.update(range(start, start + count))
-    return lines
-
-
-def candidates(command, cwd, project):
-    """Markdown paths the command names, resolved against cwd, the project dir and every `cd` target."""
-    bases = [cwd, project]
-    for m in re.finditer(r"\bcd\s+([\w./~-]+)", command):
-        bases.append(os.path.join(cwd, os.path.expanduser(m.group(1))))
-    seen, out = set(), []
-    for tok in re.findall(r"[\w./~-]+\.md\b", command):
-        for base in bases:
-            p = os.path.abspath(os.path.join(base, os.path.expanduser(tok)))
-            if p in seen or skip(p) or not os.path.isfile(p):
-                continue
-            if time.time() - os.path.getmtime(p) > RECENT_S:
-                continue
-            seen.add(p)
-            out.append(p)
-    return out
-
 
 def post(data):
     ti = data.get("tool_input", {}) or {}
     command = ti.get("command", "") or ""
-    if ".md" not in command:
-        return 0
     cwd = data.get("cwd") or os.getcwd()
     project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
     reasons = []
-    for p in candidates(command, cwd, project):
+    for p in touched(command, cwd, project, re.compile(r"\.md$|" + CODE.pattern), skip):
         try:
             text = open(p, encoding="utf-8", errors="replace").read()
         except OSError:
             continue
-        found = hits(text, added_lines(p))
+        found = hits(scanned(p, text), added_lines(p))
         if found:
             reasons.append(refusal(os.path.relpath(p, project), found, "Fix those lines now, before anything else."))
     if reasons:
@@ -193,8 +195,7 @@ def post(data):
 
 def main():
     data = json.load(sys.stdin)
-    event = data.get("hook_event_name", "")
-    if event == "PostToolUse" or data.get("tool_name") == "Bash":
+    if data.get("hook_event_name") == "PostToolUse":
         return post(data)
     return pre(data)
 

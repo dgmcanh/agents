@@ -16,6 +16,7 @@ for repo in "${repos[@]}"; do
     echo "$name: FETCH FAILED: $out"
     continue
   fi
+  ignore_noise "$repo"
   cur=$(git -C "$repo" branch --show-current)
   dirty=$(git -C "$repo" status --porcelain | head -1)
   ff=""; skip=""

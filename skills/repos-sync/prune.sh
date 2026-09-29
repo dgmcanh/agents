@@ -2,16 +2,22 @@
 # Remove spent worktrees and local branches. No flag = report; --branches deletes branches; --yes deletes both.
 # Safety rules live in SKILL.md, phase 3: merged PR holds the tip, no open PR, worktree clean.
 set -uo pipefail
+. "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 wt_yes=0; br_yes=0
 case "${1:-}" in
   --yes) wt_yes=1; br_yes=1 ;;
   --branches) br_yes=1 ;;
 esac
 
-# true when the branch tip is, or is an ancestor of, the head of one of its merged PRs
+# true when the commit is the head of any merged PR, whatever its branch was called
+merged_head() { awk -v t="$1" '$2==t{f=1} END{exit !f}' <<< "$merged"; }
+
+# true when the branch tip is a merged PR's head, or an ancestor of the head of one of its
+# own merged PRs (an ancestor check against every merged PR would cost one call per PR)
 landed() {
   local tip oid
   tip=$(git -C "$1" rev-parse -q --verify "refs/heads/$2") || return 1
+  merged_head "$tip" && return 0
   for oid in $(awk -v b="$2" '$1==b{print $2}' <<< "$merged"); do
     [ "$tip" = "$oid" ] && return 0
     git -C "$1" cat-file -e "$oid^{commit}" 2>/dev/null &&
@@ -27,6 +33,7 @@ for repo in source/*/ bench/*/; do
 
   # stale admin records for directories that are already gone
   git -C "$repo" worktree prune
+  ignore_noise "$repo"
 
   slug=$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##')
   [ -z "$slug" ] && continue
@@ -58,6 +65,24 @@ for repo in source/*/ bench/*/; do
       echo "FAIL   $path ($branch): worktree remove"
     fi
   done <<< "$wts"
+
+  # detached worktrees: nothing is lost when clean and HEAD is on a remote branch or a merged PR's head
+  dets=$(git -C "$repo" worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} /^detached/{print p}')
+  while IFS= read -r path; do
+    { [ -z "$path" ] || [ "$path" = "$main" ]; } && continue
+    head=$(git -C "$path" rev-parse HEAD 2>/dev/null) || { echo "keep   $path (detached: unreadable)"; continue; }
+    if [ -z "$(git -C "$repo" for-each-ref --contains "$head" --count 1 refs/remotes)" ] && ! merged_head "$head"; then
+      echo "keep   $path (detached: HEAD on no remote branch)"; continue
+    fi
+    [ -n "$(git -C "$path" status --porcelain)" ] && { echo "keep   $path (detached: dirty)"; continue; }
+    if [ "$wt_yes" = 0 ]; then
+      echo "would remove $path (detached, clean, HEAD on remote)"
+    elif git -C "$repo" worktree remove "$path"; then
+      echo "removed $path (detached)"
+    else
+      echo "FAIL   $path (detached): worktree remove"
+    fi
+  done <<< "$dets"
 
   # branches no worktree has checked out, the main checkout included
   busy=" $(git -C "$repo" worktree list --porcelain | awk '/^branch /{printf "%s ", substr($0,19)}')"

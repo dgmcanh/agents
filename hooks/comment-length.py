@@ -1,30 +1,21 @@
 #!/usr/bin/env python3
-"""PreToolUse guard: refuses a comment block over two lines, or one very long comment line.
+"""Guard for the comment cap: refuses a comment block over two lines, or one very long comment line.
 
-Says the cap once per session, the first time an agent touches a code file, so the rule is in
-context before the writing rather than after. Fails open on any internal error: a bug here must
-never wedge a session.
+PreToolUse on Edit/MultiEdit/Write refuses before the write lands, and states the cap once per session
+on the first code-file Read. PostToolUse on Bash re-reads every code file the command named and touched
+and blocks on the comment blocks that write added, so a heredoc or a script is not a way round it.
+Fails open on any internal error: a bug here must never wedge a session.
 """
 import json, os, re, sys, tempfile
 
-CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf)$")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import CODE, added_lines, in_scope, is_comment, touched  # noqa: E402
+
 LIMIT = 2
 # One line can carry a paragraph, so cap its width too. Generous: a real one-liner fits.
 WIDTH = 160
-
-
-def is_comment(line, in_block):
-    """(is a comment line, still inside a block) for one stripped line."""
-    if in_block:
-        return True, "*/" not in line
-    if line.startswith("/*"):
-        return True, "*/" not in line
-    if line.startswith(("//", "#", "--")) and not line.startswith("#!"):
-        return True, False
-    return False, False
-
-
 MARKER = re.compile(r"^[/*#\-\s]+")
+SKIP_PARTS = ("node_modules", ".git", "dist", "build", "vendor")
 
 
 def is_tag_block(lines):
@@ -34,81 +25,104 @@ def is_tag_block(lines):
     return bool(body) and all(l.startswith("@") for l in body)
 
 
-def worst(text):
-    """(longest comment run, longest comment line) in text."""
-    longest = widest = 0
-    block, in_block = [], False
-
-    def flush(acc, best):
-        # A machine-read tag header is neither prose nor code, so it is not capped.
-        return best if is_tag_block(acc) else max(best, len(acc))
-
-    for raw in text.splitlines():
+def blocks(text, path=None):
+    """[(first line, last line, widest line)] of every comment run that is prose."""
+    out, run, start, in_block = [], [], 0, False
+    lines = text.splitlines()
+    for n, raw in enumerate(lines + [""], 1):
         line = raw.strip()
-        commented, in_block = is_comment(line, in_block)
+        commented, in_block = is_comment(line, in_block, path) if n <= len(lines) else (False, False)
         if commented:
-            block.append(line)
-            widest = max(widest, len(line))
-        else:
-            longest = flush(block, longest)
-            block = []
-    return flush(block, longest), widest
+            if not run:
+                start = n
+            run.append(line)
+            continue
+        if run and not is_tag_block(run):
+            out.append((start, start + len(run) - 1, max(len(l) for l in run)))
+        run = []
+    return out
 
 
-REMINDER = (
-    "Comment cap in this workspace, enforced on every write to a code file: at most two comment "
-    "lines in a row, delimiters counted, so `/** one line */` or two `//` lines; no comment line "
-    "over %d characters. Reasoning that needs a paragraph goes in the doc or the pull request."
-) % WIDTH
+def offences(text, only_lines=None, path=None):
+    """[(line, message)] for each block over the cap, limited to blocks touching only_lines."""
+    found = []
+    for first, last, widest in blocks(text, path):
+        if only_lines is not None and not only_lines.intersection(range(first, last + 1)):
+            continue
+        size = last - first + 1
+        if size > LIMIT:
+            found.append((first, f"a comment block of {size} lines"))
+        elif widest > WIDTH:
+            found.append((first, f"a comment line of {widest} characters"))
+    return found
+
+
+HOW = (
+    f"The cap is {LIMIT} lines, delimiters included, and a JSDoc or TSDoc block counts: a compliant "
+    f"block is `/** one line */` or two `//` lines, each under {WIDTH} characters. Name the gotcha in "
+    f"one line, or delete the comment and let the code say it; reasoning goes in the doc or the pull "
+    f"request."
+)
+REMINDER = "Comment cap in this workspace, enforced on every code write, Bash included. " + HOW
+
+
+def refusal(path, found, tail):
+    shown = "; ".join(f"line {n}: {what}" for n, what in found[:6])
+    return f"{path}: refused — {shown}. {HOW} {tail}"
 
 
 def remind_once(session_id):
-    """The cap, once per session, before the first code file is written rather than after."""
     marker = os.path.join(tempfile.gettempdir(), "claude-comment-cap-%s" % re.sub(r"\W", "", session_id))
     if os.path.exists(marker):
         return
     open(marker, "w").close()
-    ctx = {"hookEventName": "PreToolUse", "additionalContext": REMINDER}
-    print(json.dumps({"hookSpecificOutput": ctx}))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": REMINDER}}))
 
 
-def main():
-    data = json.load(sys.stdin)
+def skip(path):
+    parts = path.replace("\\", "/").split("/")
+    return not CODE.search(path) or not in_scope(path) or any(p in SKIP_PARTS for p in parts)
+
+
+def pre(data):
     ti = data.get("tool_input", {}) or {}
     path = ti.get("file_path", "")
     if not CODE.search(path):
         return 0
-
     written = [ti.get("content", ""), ti.get("new_string", "")]
     written += [e.get("new_string", "") for e in (ti.get("edits") or [])]
-    measured = [worst(t) for t in written if t]
-    if not measured:
-        # a Read, or a write with nothing in it: the reminder is the whole point of the call
-        remind_once(data.get("session_id", ""))
-        return 0
-    lines = max(m[0] for m in measured)
-    width = max(m[1] for m in measured)
-
-    if lines > LIMIT:
-        print(
-            f"{path}: refused — a comment block of {lines} lines. The cap is {LIMIT}, and a JSDoc "
-            f"or TSDoc block counts, delimiters included — a compliant block is one line, "
-            f"`/** like this */`, or two `//` lines. Cut it to that, naming the gotcha, or delete it and "
-            f"let the code say it. Reasoning that needs a paragraph goes in the doc or the pull "
-            f"request, never the code. Keeping a pre-existing block you are not changing is fine — "
-            f"re-send the edit so the block sits outside new_string.",
-            file=sys.stderr,
-        )
-        return 2
-    if width > WIDTH:
-        print(
-            f"{path}: refused — a comment line of {width} characters. The cap is {WIDTH}. "
-            f"One long line is a paragraph with the newlines removed; say the one thing or drop it.",
-            file=sys.stderr,
-        )
+    found = [o for t in written if t for o in offences(t, path=path)]
+    if found:
+        tail = "Keeping a pre-existing block you are not changing is fine — re-send the edit so it sits outside new_string."
+        print(refusal(path, found, tail), file=sys.stderr)
         return 2
     remind_once(data.get("session_id", ""))
     return 0
+
+
+def post(data):
+    command = (data.get("tool_input", {}) or {}).get("command", "") or ""
+    cwd = data.get("cwd") or os.getcwd()
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+    reasons = []
+    for p in touched(command, cwd, project, CODE, skip):
+        try:
+            text = open(p, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        found = offences(text, added_lines(p), p)
+        if found:
+            reasons.append(refusal(os.path.relpath(p, project), found, "Fix those blocks now, before anything else."))
+    if reasons:
+        print(json.dumps({"decision": "block", "reason": " ".join(reasons)}))
+    return 0
+
+
+def main():
+    data = json.load(sys.stdin)
+    if data.get("hook_event_name") == "PostToolUse" or data.get("tool_name") == "Bash":
+        return post(data)
+    return pre(data)
 
 
 if __name__ == "__main__":

@@ -7,3 +7,7 @@
 .github/skills/open-knowledge/
 .opencode/skills/open-knowledge/
 .pi/skills/open-knowledge/
+
+# Python bytecode from hooks and skill scripts
+__pycache__/
+*.pyc

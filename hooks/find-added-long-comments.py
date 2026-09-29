@@ -4,8 +4,12 @@ Usage: added-long-comments.py <worktree> <base-ref>
 A block is yours if you added it, or if after your edit no line of the original survives.
 Matched by text rather than line number, so a block that only moved counts as neither.
 """
+import os
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import is_comment  # noqa: E402
 
 LIMIT = 2
 worktree, base = sys.argv[1], sys.argv[2]
@@ -15,21 +19,12 @@ def run(args):
     return subprocess.run(args, cwd=worktree, capture_output=True, text=True).stdout
 
 
-def blocks(lines):
+def blocks(lines, path):
     found, run_lines, start, in_block = [], [], 0, False
     for i, raw in enumerate(lines, 1):
         line = raw.strip()
-        is_comment = False
-        if in_block:
-            is_comment = True
-            if "*/" in line:
-                in_block = False
-        elif line.startswith("/*"):
-            is_comment = True
-            in_block = "*/" not in line
-        elif line.startswith("//") or line.startswith("#"):
-            is_comment = True
-        if is_comment:
+        commented, in_block = is_comment(line, in_block, path)
+        if commented:
             if not run_lines:
                 start = i
             run_lines.append(line)
@@ -49,7 +44,7 @@ for path in changed:
         continue
     branch_text = run(["git", "show", f"HEAD:{path}"])
     base_text = run(["git", "show", f"{base}:{path}"])
-    base_blocks = [text for _, _, text in blocks(base_text.splitlines())]
+    base_blocks = [text for _, _, text in blocks(base_text.splitlines(), path)]
     # A delimiter is not content: every block opens with `/**`, so counting it as a
     # survivor would make every rewritten block read as merely touched.
     trivial = {"/**", "*/", "*", "//", "/*"}
@@ -59,7 +54,7 @@ for path in changed:
         for line in text.splitlines()
         if line not in trivial
     }
-    for start, end, text in blocks(branch_text.splitlines()):
+    for start, end, text in blocks(branch_text.splitlines(), path):
         if text in base_blocks:
             continue
         # Yours only where no line of any original block survives in it.

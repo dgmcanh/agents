@@ -36,3 +36,19 @@ push_local() {
   git -C "$repo" merge-base --is-ancestor "$remote" "$cur" || { echo diverged; return; }
   git -C "$repo" push -q "$url" "$cur:refs/heads/$branch" && echo pushed || echo fail
 }
+
+# ignore_noise <repo>: exclude nested worktree folders and node_modules symlinks (`node_modules/` misses a symlink),
+# which otherwise make the checkout read dirty, so every branch in it is skipped.
+ignore_noise() {
+  local repo=$1 main ex wt top
+  main=$(cd "$repo" && pwd -P)
+  ex=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)/info/exclude
+  mkdir -p "$(dirname "$ex")"
+  grep -qx 'node_modules' "$ex" 2>/dev/null || echo 'node_modules' >> "$ex"
+  git -C "$repo" worktree list --porcelain | awk '/^worktree /{print substr($0,10)}' |
+    while IFS= read -r wt; do
+      case "$wt" in "$main"/*) ;; *) continue ;; esac
+      top=${wt#"$main"/}; top=${top%%/*}
+      git -C "$repo" check-ignore -q "$top/" || echo "/$top/" >> "$ex"
+    done
+}
