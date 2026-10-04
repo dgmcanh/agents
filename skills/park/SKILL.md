@@ -1,6 +1,6 @@
 ---
 name: park
-description: Park a topic — write the one file a person pastes into a fresh session so the topic carries on with nothing lost. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", or when a session is ending with work still open. Not for a status report and not for a doc under `docs/` — this file is an instruction to the next session, and the `writing` skill owns everything that leaves the machine.
+description: Park a topic — write the one file a person pastes into a fresh session so the topic carries on with nothing lost. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", or when a session is ending with work still open — and when that session coordinates a crew of sessions, "park the crew", "hand the crew's work to one agent", it parks the whole crew. Not for a status report and not for a doc under `docs/` — this file is an instruction to the next session, and the `writing` skill owns everything that leaves the machine.
 ---
 
 # Park a topic
@@ -15,9 +15,7 @@ starts from:
 `<topic>` is the topic's own name, the one its `docs/` folder carries — `rig`, `dunning`,
 `flow-filter`. One file per topic, overwritten every time the topic is parked, never a second one
 beside it. **The workspace root is the only place it goes** — every parked topic sits together, so a
-person opening the workspace sees what is open without knowing which `docs/` folders to look in. A
-topic that used to keep this file inside its docs folder moves it. `rig.prompt.md`, written from
-`docs/rig/next.prompt.md`, is the worked example.
+person opening the workspace sees what is open without knowing which `docs/` folders to look in.
 
 ## What it is
 
@@ -83,6 +81,31 @@ order — the next session reads top to bottom and acts before it finishes.
   exception.
 - **Overwrite the file.** Do not append a new run to the bottom — the file is the state now, and the
   history lives in the run documents and the decision log.
+
+## Parking a crew
+
+When this session coordinates other sessions — peers it messages, named teammates, subagents it
+briefed — the topic belongs to the crew, and the park covers the whole crew, not this session alone.
+Still one file per topic.
+
+1. **Pause every member first.** Each one finishes, or stops where the tree builds, writes down
+   where it stopped, releases its claims and kills what it started, then answers in one line. Every
+   message wakes a session and spends the user's usage, so keep the rounds few and never answer an
+   acknowledgement.
+2. **Collect from each member in a file, not a message**: the traps it hit that no doc holds yet,
+   the results it is unsure of, what it built that nobody else has read, and what it would do first.
+   A summary in a message loses the evidence; a file keeps it and costs one read.
+3. **Move what lives in a member's scratchpad** into a tracked or persistent place before the prompt
+   names it: drive scripts, runners, helper servers, a test workspace as a recipe. A scratchpad path
+   in the prompt is a dependency on a session that is gone.
+4. **Check each member's claims as you check your own.** A member's "verified" is a claim until the
+   plan, the board or the log shows it.
+5. **Write the prompt for whoever comes next, solo or crew.** It names each role's open item, the
+   coordination files (boards, role cards, state files) and whether they still apply, and every
+   claim or lock a member left behind. Taking the work solo also takes the testing: an item built and
+   tested by the same session is not proved until a full exit pass shows it.
+6. **Leave the members paused.** The prompt says which of them may be retired; parking deletes no
+   session's files.
 
 ## After writing it
 

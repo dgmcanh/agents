@@ -1,6 +1,6 @@
 """Long comment blocks a branch is answerable for, split from ones it merely touched.
 
-Usage: added-long-comments.py <worktree> <base-ref>
+Usage: find-added-long-comments.py <worktree> <base-ref>
 A block is yours if you added it, or if after your edit no line of the original survives.
 Matched by text rather than line number, so a block that only moved counts as neither.
 """

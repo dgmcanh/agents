@@ -274,7 +274,7 @@ if (Math.abs(swipeAmount) >= SWIPE_THRESHOLD || velocity > 0.11) {
 element.style.transform = `translateY(${distance}px)`;
 ```
 
-Four details that separate a good drag from a bad one:
+The details that separate a good drag from a bad one:
 
 - **Pointer capture** once the drag starts, so it continues when the pointer leaves the element's bounds.
 - **Multi-touch protection** — `if (isDragging) return` on new touch points, or switching fingers mid-drag makes the element jump.

@@ -1,6 +1,6 @@
 # Driving a real browser
 
-Every browser check runs through **`agent-browser`** — a Rust CLI over CDP with its own Chrome for Testing. It replaced the hand-rolled `launch.sh` + puppeteer recipe.
+Every browser check runs through **`agent-browser`** — a Rust CLI over CDP with its own Chrome for Testing.
 
 ```bash
 npm i -g agent-browser && agent-browser install   # once per machine
@@ -58,8 +58,6 @@ Credentials on the command line land in shell history. For anything not a local 
 `network requests` is per browser lifetime — a relaunch empties it, so capture before you close.
 
 ## Still needs the user's screen
-
-Re-measured under agent-browser; the list did not shrink.
 
 - **The real OS clipboard.** `clipboard read` and `clipboard write` both fail headless with `NotAllowedError: ... permission denied`. A check that reads the macOS pasteboard back needs the screen, and the pasteboard is one shared resource — two such checks at once read each other's writes.
 - **A native permission prompt** (clipboard, camera, notifications). Headless draws no prompt UI, so the request is denied outright.

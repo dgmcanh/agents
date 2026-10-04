@@ -79,15 +79,15 @@ def main():
     if MERGE.search(run):
         return deny("Refused: merging a pull request is the user's, never an agent's (../agents/rules.md). Report the PR as ready instead.")
     if NO_VERIFY.search(run):
-        return deny("Refused: `--no-verify` skips commitlint, prettier and Gitleaks. Fix what the hook reports and commit again.")
+        return deny("Refused: `--no-verify` skips the repository's commit hooks. Fix what the hook reports and commit again.")
     if FORCE.search(run):
-        return ask("Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the squash-merge restack in the Alteos PR page, and it needs the user's yes.")
+        return ask("Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the stacked-PR flow that the workspace's docs/agents/pr-workflow.md owns, and it needs the user's yes.")
     msg = message(command)
     if msg is None:
         return 0
     found = problems(msg)
     if found:
-        return deny("Refused commit message: " + "; ".join(found) + ". Compliant: `fix(invoice): log a refused cancellation at warn [DPT-9529]`, then a blank line and the Co-Authored-By trailer. Details go in the PR description.")
+        return deny("Refused commit message: " + "; ".join(found) + ". Compliant: `fix(<scope>): <one-line summary>`, plus any id the workspace requires, then a blank line and the Co-Authored-By trailer. Details go in the PR description.")
     return 0
 
 

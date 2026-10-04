@@ -1,0 +1,33 @@
+# Driving a Tauri app
+
+A Tauri app is a webview over a Rust process, so almost every check runs inside the webview — DOM clicks, locators, assertions through a socket into the app — with no pointer, no focus steal and no human interruption. The pointer recipe in [macos-app.md](macos-app.md) stays what it is: the tool for the native shell — menus, traffic lights, window placement, full screen, native dialogs — and for any app with no webview. Which of the two may run at all is the drive-mode rule in `SKILL.md`.
+
+## The drive
+
+[tauri-plugin-playwright](https://github.com/srsholmes/tauri-playwright) embeds a drive server in the app behind a cargo feature, and `@srsholmes/tauri-playwright` gives tests a Playwright-shaped API over its Unix socket (`/tmp/tauri-playwright.sock`): auto-waiting locators (`locator(css)`, `getByTestId`, `getByRole`), `fill`, `click`, `press`, retrying `expect` matchers, `listWindows()` and `waitForWindow(predicate)` for windows made at runtime, `window(label)` to scope to one. Everything executes as JavaScript in the real WKWebView — DOM events, not OS input — so the human keeps the pointer and the keyboard.
+
+The wiring, with magit as the first instance:
+
+- **Cargo**: the plugin is an optional dependency behind an `e2e-testing` feature; the builder registers it under `#[cfg(feature = "e2e-testing")]`. A shipped bundle never contains it.
+- **No focus steal — the policy alone is not enough.** The e2e build sets the macOS accessory activation policy in `setup` (`app.set_activation_policy(ActivationPolicy::Accessory)`), which stops the launch activating the app; but every explicit `set_focus()` in the app still takes the user's focus, accessory or not. Route them through one helper that no-ops under the feature, and clear `WindowConfig.focus` on windows the app builds at runtime. Proof is measured, not felt: `lsappinfo front` before and after the launch, the window opens and the spec run — all the same — and the human at the machine confirming they never lost focus.
+- **Capabilities**: the plugin's ACL permission (`playwright:default`, windows covering every label tests target) lives **inline in the overlay config** (`tauri.e2e.conf.json`, under `app.security.capabilities`, next to the `"default"` identifier). Never as a file under `capabilities/` — `tauri-build` validates every file there on every build, selection or not, and a plain build fails on the unknown plugin's permission. The overlay only exists for runs that pass `--config`, so plain builds never see it.
+- **Tests**: `playwright.config.ts` with one project, `use: { mode: "tauri" }`, specs under `e2e/`. The fixture comes from `createTauriTest({ devUrl })`; in tauri mode it assumes the app is already running. Specs are plain node — they may also read the app's data files and spawn its CLI, which turns a UI click into a full-stack assertion.
+
+## The shape of a run
+
+1. **Start the app under test**: `bun run tauri dev --features e2e-testing --config src-tauri/tauri.e2e.conf.json`, in the background. Its windows appear wherever the app last saved them and, under the accessory policy, take no focus. A debug build keeps its own helper socket and CLI, so the installed release app is untouched.
+2. **Readiness is the plugin socket**: wait until `/tmp/tauri-playwright.sock` exists; never a fixed sleep.
+3. **Arrange state through the app's own surfaces** — its CLI, its files — not through the UI, unless the UI is the thing under test.
+4. **Run the specs**: `bunx playwright test`. Evidence: the spec output, the state files the spec asserted, and window captures.
+5. **Captures**: `screencapture -x -o -l <window id>` reads any window without touching focus or pointer, human present or not. The plugin's own `screenshot()` needs the app granted Screen Recording — the grant prompt interrupts, so take it only in a free-machine session.
+6. **Tear down what you started, scoped**: stop the dev task you spawned and check its ports are free. Never a broad `pkill`.
+
+## Gotchas from the first run
+
+- **The plugin's `fill` throws on a `<textarea>`** (`The HTMLInputElement.value setter can only be used on instances of HTMLInputElement`), and a plain value assignment is swallowed by React's value tracker besides. Fill a React field through `locator.evaluate`: the `HTMLTextAreaElement.prototype` (or `HTMLInputElement.prototype`) value setter, then `dispatchEvent(new Event("input", { bubbles: true }))`.
+- **The installed release and the dev build under test can run at once.** The pointer driver and window listings match by name, so pick windows by title or by the labels the plugin reports, and never kill by a name pattern.
+- **A failed spec is the harness's bite proof**: the first run failed on the textarea fill before anything passed, which is the expected-fail evidence the testing runbook asks for.
+
+## What still needs the pointer
+
+The webview cannot reach the native shell. Menu-bar items, traffic lights, window dragging between displays, full screen, and native file dialogs stay on [macos-app.md](macos-app.md)'s driver — batch those checks and run them in a free-machine session. A UI whose only trigger is a native menu is a pointer case, not a reason to bend the webview drive.

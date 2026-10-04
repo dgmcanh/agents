@@ -2,7 +2,7 @@
 
 An item is workable: clear input, clear work, clear output somebody else can test. An item is cut by topic, not by step.
 
-**An item is one independent topic inside its block.** This is the rule the whole chain hangs on, and it is the only sizing rule you have — there are no points to cut against. One person owns the topic from start to finish and one review closes it, and that person does several days of work inside it. Cut by topic here; the delivery plan orders what this job hands it.
+**An item is one independent topic inside its block.** This is the rule the whole chain hangs on, and it is the only sizing rule you have — there are no points to cut against. One person owns the topic from start to finish and one review closes it. Cut by topic here; the delivery plan orders what this job hands it.
 
 **Aim for five or six items per block.** A block that comes out with a dozen or more has been split by step, which is the failure this job exists to prevent. Group the steps of one subject into one item and let its `Done when` carry several checks.
 

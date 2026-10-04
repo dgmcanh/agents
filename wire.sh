@@ -30,12 +30,20 @@ link .claude/skills/manual-test/scripts ../../../../agents/skills/manual-test/sc
 [ -e .claude/skills/manual-test/SKILL.md ] ||
   link .claude/skills/manual-test/SKILL.md ../../../../agents/skills/manual-test/SKILL.md
 
+# The crew roles (leader, architect, researcher, developer, tester): one directory link,
+# never over a real .claude/agents folder the workspace already owns.
+if [ -d .claude/agents ] && [ ! -L .claude/agents ]; then
+  echo "  skip .claude/agents: a real folder, the workspace's own"
+else
+  link .claude/agents ../../agents/agents
+fi
+
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in create-interactive-page park planning-work verify-a-claim; do
+for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
-for f in mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code; do
+for f in mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code crew.md definition-of-done.md work-size.md; do
   link "docs/agents/$f" "../../../agents/docs/$f"
 done
 
@@ -76,9 +84,20 @@ else:
 post = d["hooks"].setdefault("PostToolUse", [])
 if not any(h.get("command") == COUNT for g in post for h in g.get("hooks", [])):
     post.append({"matcher": "Bash", "hooks": [{"type": "command", "command": COUNT}]})
+# the Definition of Done: at every submission (commit, push, PR, tracker transition, status cell) and at a done claim
+DOD = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/dod-gate.py"'
+for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "PreToolUse"),
+                       (".*transitionJiraIssue", "PreToolUse"), (None, "Stop"), (None, "SubagentStop")):
+    groups = d["hooks"].setdefault(event, [])
+    group = next((g for g in groups if g.get("matcher") == matcher), None)
+    if group is None:
+        group = {"hooks": []} if matcher is None else {"matcher": matcher, "hooks": []}
+        groups.append(group)
+    if not any(h.get("command") == DOD for h in group["hooks"]):
+        group["hooks"].append({"type": "command", "command": DOD})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: SessionStart, comment-cap and no-counting hooks, ../agents in additionalDirectories")
+print("  .claude/settings.json: SessionStart, comment-cap, no-counting and Definition of Done hooks, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

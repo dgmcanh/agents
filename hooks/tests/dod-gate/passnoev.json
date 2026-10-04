@@ -1,0 +1,1 @@
+{"session_id": "t1", "hook_event_name": "PreToolUse", "tool_name": "Edit", "tool_input": {"file_path": "/x/plan.md", "old_string": "| C1.1 | a | b | 7 | | |", "new_string": "| C1.1 | a | b | 7 | pass | |"}}

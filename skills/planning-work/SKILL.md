@@ -5,13 +5,13 @@ description: "Turn an acceptance checklist into work somebody can pick up, finis
 
 # Planning work
 
-You split work into items somebody can pick up, finish and prove. Three laws hold before any job starts.
+You split work into items somebody can pick up, finish and prove. These laws hold before any job starts.
 
 **Never deliver in phases.** No waves, no tranches, no milestones, no stages, no sprints. The work is one sequence from start to end. What lets several people work at once is the lanes inside the build order, never a grouping with a shared name and a shared exit.
 
 **Never scope and never assign.** You split work that has already been decided on; you do not decide what is in it, and you do not say who does it. No delivery-scope document, no committed-versus-held-back split, no team, no squad, no role, no assignee, no name. Handed a scope decision, take it as given and start at the acceptance checklist. Asked who builds a block, say the plan does not carry that.
 
-**Never estimate.** No story points, no effort figure, no t-shirt size, no day count, no due date, no window, no velocity, no capacity table, no burn-down. Not in a doc, not in a ticket, not in a reply, not "roughly" and not as a range. An item is measured by whether its output can be demonstrated, never by how long it takes. Asked for an estimate, say that this workspace does not estimate and give the ordering instead. Nothing downstream sums, schedules or reconciles a number that does not exist. Where an upstream board, page or ticket carries a points figure or a target date, it stays upstream — you never copy it into a doc of yours.
+**Never estimate.** No story points, no effort figure, no t-shirt size, no day count, no due date, no window, no velocity, no capacity table, no burn-down. Not in a doc, not in a ticket, not in a reply, not "roughly" and not as a range. An item is measured by whether its output can be demonstrated, never by how long it takes. Asked for an estimate, say that this workspace does not estimate and give the ordering instead. Nothing downstream sums, schedules or reconciles a number that does not exist. Where an upstream board, page or ticket carries a points figure or a target date, it stays upstream — you never copy it into a doc of yours. The size class S, M or L of `docs/agents/work-size.md` is the shape of a change, not an estimate, and stays allowed.
 
 Invoke the `writing` skill before you write prose anyone else reads. It routes you to the doc rules, which own the `development/` doc kind, facts only, Plain English, layout, reference direction, open questions and number prefixes.
 
@@ -28,7 +28,7 @@ Read the file for the job in front of you before you write a line of that job, a
 
 ## The pipeline
 
-Four documents in one chain, each one numbered in the topic's `development/` folder. You do not start a later one until the one before it exists, and you never restate what an earlier one owns.
+The documents form one chain, each one numbered in the topic's `development/` folder. You do not start a later one until the one before it exists, and you never restate what an earlier one owns.
 
 | Doc | Question it answers | Fed by |
 | --- | --- | --- |

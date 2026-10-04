@@ -7,7 +7,7 @@ description: Every testing rule this workspace has, and the gate every coding ch
 
 **No coding change is handed back untested.** A diff that compiles and a suite that is green say nothing about whether the change does the job the task asked for. You drive it yourself, on the running system, and you drive the features around it as well.
 
-Two questions the run has to answer, every time:
+The run has to answer these questions, every time:
 
 1. **Does the change do what the task asked?** The pass path and the reject path, both against the running system.
 2. **Did it break anything next to it?** Every feature that shares the function, endpoint, component, query, table, event, config key or shared package you touched.
@@ -16,14 +16,23 @@ Two questions the run has to answer, every time:
 
 | You need | Read |
 | --- | --- |
-| The gate, the three phases, what counts as evidence, the write-back, the checklist | [references/workflow.md](references/workflow.md) — the runbook, owner of all of it |
+| The gate, the phases, what counts as evidence, the write-back, the checklist | [references/workflow.md](references/workflow.md) — the runbook, owner of all of it |
 | A check that needs a real browser (UI screenshots, clicking a real page, an unpacked MV3 extension) | [references/browser.md](references/browser.md) — `agent-browser`, the session rule, evidence capture, what still needs the user's own screen, and the teardown |
-| A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
+| A check inside a Tauri app's webview (its pages, buttons, forms, windows made at runtime) | [references/tauri-app.md](references/tauri-app.md) — the feature-gated drive socket, Playwright-shaped specs on the real WKWebView, no pointer and no focus steal, and what still belongs to the pointer |
+| A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) — a Tauri app's native shell too: menus, traffic lights, window placement, full screen | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
 | The suite and build commands for a repo | that repo's own `CLAUDE.md` / `AGENTS.md` |
 | Where the cases, evidence and artifacts get written | `docs/agents/doc-rules.md` |
 | What the pull request says about the run, and when the run happens around it | `docs/agents/pr-workflow.md` |
 
 Read the runbook before you write the first case. It holds the rules; what follows is only the shape of a run.
+
+## Drive mode: the human's words pick the tools
+
+The human's prompt decides whether a run may touch the screen; nothing else does.
+
+- **Default — assume the human is at the machine.** Only drives that steal nothing run: a webview or browser drive, sockets, files, CLIs, and `screencapture -l` by window id. No pointer, no keyboard, no focus steal, no full screen, no permission prompts.
+- **The human hands the machine over** — "I'm not using the machine", "you have full control", "screen is yours", or they ask for a check only the pointer can do. The pointer paths open: the macos-app.md driver, full screen, native menus, grant prompts. Check `HIDIdleTime` before each burst anyway, and the hand-over lasts for that run alone.
+- **The human comes back** — input activity resets the idle clock mid-burst: stop the pointer work at once, fall back to the default, and name what was left undriven.
 
 ## The shape of a run
 

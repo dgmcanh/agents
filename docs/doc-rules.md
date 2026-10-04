@@ -28,7 +28,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 - **Every kind carries only what is settled.** Anything undecided is a row in the topic's `open-questions.md` and appears in no doc of any kind — never hedged prose ("probably", "seems to", "TBD"), never a link to the register. Rule in "Open questions" below.
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
-- **The three settled folders split by what makes each one stale.** Design rulings, the decision log, the delivery plan, the build order and the phase and story breakdowns go to `development`. The architecture, data model, interfaces and configuration shapes stay in `technical-specs`. The acceptance checklist of what has to work goes to `business-specs`, whatever the size of the topic. Split `development` off only once the build docs are big enough to crowd the design docs; a small topic keeps its design in `technical-specs`.
+- **The settled folders split by what makes each one stale.** Design rulings, the decision log, the delivery plan, the build order and the phase and story breakdowns go to `development`. The architecture, data model, interfaces and configuration shapes stay in `technical-specs`. The acceptance checklist of what has to work goes to `business-specs`, whatever the size of the topic. Split `development` off only once the build docs are big enough to crowd the design docs; a small topic keeps its design in `technical-specs`.
 
 ## Frontmatter — Open Knowledge Format
 
@@ -73,7 +73,7 @@ type: Finding
 
 ## Who reads a doc
 
-The body of a doc is written for two readers, and it serves both. A developer reads a topic in order, so the terms are already known when the next doc starts. An agent opens one doc from a search, reads that file alone, and never sees the rest of the topic.
+The body of a doc is written for a developer and for an agent, and it serves each of them. A developer reads a topic in order, so the terms are already known when the next doc starts. An agent opens one doc from a search, reads that file alone, and never sees the rest of the topic.
 
 - **A doc stands on its own.** What a reader needs to act on it is in the file or one link away. Never `as covered above` pointing outside the file.
 - **Name the file when you point at another doc, never its position.** Write `the run store, defined in <link to 1-architecture.md>`, not `the doc before this one` or `the previous spec`. Pointing at a section of the same file is unaffected.
@@ -101,7 +101,7 @@ A doc states what is true. It never argues for what it states. Applies to every 
 - **One idea per sentence.** A sentence packing three ideas becomes three sentences. Say who does what: `the engine drops the answer`, not `the answer is dropped`.
 - **No metaphor, no inverted word order.** The test: if the meaning of a phrase does not follow from the plain dictionary meaning of its words, replace it with the plain thing. Phrases to kill, as an example set: `falls out of the keys`, `the only way in`, `a visible resting place`, `one lap of the loop`, `before anything real meets it`, `the parts stop composing`. This is about the prose around the terms; it is never a licence to drop a term.
 - **Same word for the same thing, every time.** Domain vocabulary is shared across a topic's docs: if a spec says `parked`, do not switch to `on hold` mid-doc to sound simpler.
-- **Banned word: `author`, in every form.** `author` and `authors` become `whoever writes it` or the role that writes it; `authored` becomes `written`; `authoring` becomes `writing`; `author-time` becomes `creation-time`, which pairs with `load-time`, and `load-time` is unchanged. The grep is `\bauthor` case-insensitive, minus two carve-outs that stay exactly as they are: any word starting `authoris`, `authoriz` or `authorit`, and any identifier the system already spells that way — a vendor field, a database column, a config key, a state name — which the "never paraphrase a term away" rule above keeps.
+- **Banned word: `author`, in every form.** `author` and `authors` become `whoever writes it` or the role that writes it; `authored` becomes `written`; `authoring` becomes `writing`; `author-time` becomes `creation-time`, which pairs with `load-time`, and `load-time` is unchanged. The grep is `\bauthor` case-insensitive, minus these carve-outs, which stay exactly as they are: any word starting `authoris`, `authoriz` or `authorit`, and any identifier the system already spells that way — a vendor field, a database column, a config key, a state name — which the "never paraphrase a term away" rule above keeps.
 - **Do not count the things you are about to name.** Write `the routes`, not `the five routes`; `the items`, not `the 6 items`; `bugs found so far`, not `15 bugs found`. The reader counts the list; the number in the sentence only goes stale. It goes stale the moment anybody adds a route, and then the doc is wrong about something it did not need to say. Same for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line. A hook refuses a markdown write that does it and re-reads a file a shell command wrote, so the phrase has to go, not the tool: `hooks/no-counting.py` in the shared agents folder holds the pattern, a number word or `the <digits>` before a noun a doc lists things by, and a figure written in digits with its unit passes.
 - **The number stays when it is the fact itself.** A measured figure (`0.5 RCU`, `66s cold start`, `2,677 policies`), a version, a limit, a port, an id, a quantity a reader acts on. The test: if the number came from a measurement, a spec or a system, keep it; if you got it by counting your own bullets, drop it.
 - **A count you do keep must match what follows it.** After any edit, re-check every `four kinds`, `three steps`, `both services` still standing against the list under it.
@@ -147,7 +147,7 @@ Links between docs point one way only, so no two docs ever depend on each other.
 ## Topic layout
 
 - **One folder per topic** — every child of `docs/` is a project, feature, subsystem or initiative, never a loose file.
-- **Entry point**: a multi-doc topic has a `README.md` index in prose linking the docs it names; a single-doc topic is just that file. Add the topic to the tables in [../README.md](../README.md) under the right kind.
+- **Entry point**: a multi-doc topic has a `README.md` index in prose linking the docs it names; a single-doc topic is just that file. Add the topic to the tables in the workspace's `docs/README.md` under the right kind.
 - **Topic-root files besides the index**: `glossary.md`, `open-questions.md`, `sync-log.md`, `known-issues.md`, `todo.md`. One each per topic, nowhere else in it. `todo.md` is the unplanned-work register — its own section below. `known-issues.md` holds the gaps a topic ships with — settled, deliberate, and each one named by what it costs and what closes it. A gap belongs there only once it is decided; anything undecided is an open question and lives in the register instead.
 - **Start flat, grow into the folders above** only when a flat list gets hard to scan. Skip folders a topic does not need.
 
@@ -218,7 +218,7 @@ A finding was true when written; code moves on. A stale one wastes the next agen
 An undecided thing is not documentation. Ask, and park only what nobody can answer yet.
 
 - **Interview before writing it down.** A fork, a "TBD", an unsettled rule means asking the user — batched, each option stating its consequence. Their answer becomes a dated decision in the doc.
-- **One register per topic** at the topic root, `open-questions.md`, and it is the only file in the workspace that holds open questions. It carries no Settled table and no history. One entry per question, four things and nothing else:
+- **One register per topic** at the topic root, `open-questions.md`, and it is the only file in the workspace that holds open questions. It carries no Settled table and no history. One entry per question, holding these and nothing else:
   - **The question.** One sentence, answerable. What is undecided, not a description of the area it sits in.
   - **The proposed answer.** The reading the work runs on today. A proposal, never a fact, so it lives here and nowhere else.
   - **Opened.** The absolute date the question was raised.
@@ -261,6 +261,6 @@ A `draft-` prefix marks a parked, unaccepted doc agents must not read for contex
 
 ## When you move or add docs
 
-- **A move breaks three things, and the file name changes in none of them, so no grep finds the last two.** Inbound links, per the Links rule above. The moved doc's own relative links, which now resolve from the new folder: test every one and fix those that named a sibling of the old folder. And the sentences describing where the doc used to sit — `the tables above`, `this index`, `the section below` — each is now false, and a link checker cannot see them.
+- **A move breaks more than its inbound links, and a grep for the file name finds only those.** Inbound links, per the Links rule above. The moved doc's own relative links, which now resolve from the new folder: test every one and fix those that named a sibling of the old folder. And the sentences describing where the doc used to sit — `the tables above`, `this index`, `the section below` — each is now false, and a link checker cannot see them.
 - **Adding a topic starts with its placement**: the steps under "Sub-topics" above decide whether it is a sub-topic, before its folder exists.
-- Update the tables in [../README.md](../README.md) after adding a topic or changing its entry point.
+- Update the tables in the workspace's `docs/README.md` after adding a topic or changing its entry point.

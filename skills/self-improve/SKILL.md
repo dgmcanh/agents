@@ -30,7 +30,7 @@ For each candidate, run `context` to see what the agent actually did. A consiste
 
 Grep the skills, `CLAUDE.md`, `../agents/rules.md`, `docs/agents/` and memory for each candidate before proposing anything. A rule that exists and still failed needs a better trigger or a gate, not a second copy.
 
-**Hunt for duplicates too, not only gaps.** The same rule stated in more than one skill, in a skill and `CLAUDE.md`, or in a workspace file and `../agents/` — for example the `docker logs --since` trap in both `local-up` and `local-watch`. Grep a distinctive phrase of each rule you touch. Keep the one owner the "Writing a rule for agents" section names, cut the others to a pointer or nothing, and fix any copy that has drifted into a contradiction (such as `writing` still saying "wait for the go-ahead" after `CLAUDE.md` moved to ask-once).
+**Hunt for duplicates too, not only gaps.** The same rule stated in more than one skill, in a skill and `CLAUDE.md`, or in a workspace file and `../agents/`. Grep a distinctive phrase of each rule you touch. Keep the one owner the "Writing a rule for agents" section names, cut the others to a pointer or nothing, and fix any copy that has drifted into a contradiction.
 
 Show the user the list — new skills, edits, gates, duplicates to merge — and what you are leaving out, then wait for the go.
 

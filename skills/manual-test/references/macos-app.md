@@ -1,6 +1,6 @@
 # Driving a macOS app
 
-A check on a native window — a hover, a click, full screen, a transition — runs against the real app with a real pointer, and reads the result off pixels and off the view tree, never off what the code says should happen. This page holds the recipe and the tools; the first run of it is the prok full screen toolbar work, and its measurements sit in `source/prok/docs/findings/full-screen-toolbar-dressing.md`.
+A check on a native window — a hover, a click, full screen, a transition — runs against the real app with a real pointer, and reads the result off pixels and off the view tree, never off what the code says should happen. This page holds the recipe and the tools; the measurements behind it sit in the `self` workspace at `source/prok/docs/findings/full-screen-toolbar-dressing.md`.
 
 ## The tools
 
