@@ -81,6 +81,9 @@ order — the next session reads top to bottom and acts before it finishes.
   exception.
 - **Overwrite the file.** Do not append a new run to the bottom — the file is the state now, and the
   history lives in the run documents and the decision log.
+- **Never restate a mode-scoped rule without its mode.** "Keep no board" holds for a one-session crew
+  and not for a peer crew; a parked prompt names the mode the next work runs in and points at
+  `docs/agents/crew.md` and the `mode-pick` skill for what that mode keeps, instead of copying the rule.
 
 ## Parking a crew
 

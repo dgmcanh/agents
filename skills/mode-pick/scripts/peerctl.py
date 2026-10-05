@@ -9,7 +9,7 @@ USAGE = """usage: peerctl.py <command> ...
   type <name> <text>         type text, then Enter
   key <name> esc|enter|up|down
   screen <name> [chars]      the tail of the peer's terminal, escape codes stripped
-  context <name> [window]    context in use, from the peer's transcript (window default 200000)
+  context <name|transcript> [window]    context in use, from the peer's transcript or the transcript file given (window default 200000)
   watch <name> [file] [minutes]   wait until the peer stops at a permission prompt, exits, or writes file (default 90 min)
   stop <name>                /exit, then SIGTERM after 15 s
   list"""
@@ -111,7 +111,7 @@ def transcript(name):
 
 
 def context(name, window):
-    p = transcript(name)
+    p = name if os.path.isfile(name) else transcript(name)
     if not p:
         return print(f"{name}: no transcript yet")
     last = None

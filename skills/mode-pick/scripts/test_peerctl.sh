@@ -12,5 +12,10 @@ refused "start --help" start --help
 refused "start with no name" start
 refused "an unknown option" start pc-test --bogus 1
 refused "an option with no value" start pc-test --model
+T=$(mktemp)
+printf '%s\n' '{"type":"assistant","message":{"usage":{"input_tokens":100,"cache_read_input_tokens":300,"cache_creation_input_tokens":0}}}' > "$T"
+out=$(python3 "$P" context "$T" 1000 2>&1)
+case "$out" in *"400 of 1000 tokens"*) echo "ok   context reads a transcript file";; *) echo "FAIL context on a transcript file: $out"; fail=1;; esac
+rm -f "$T"
 rm -rf "$PEERCTL_STATE"
 exit $fail

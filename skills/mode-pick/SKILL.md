@@ -1,66 +1,60 @@
 ---
 name: mode-pick
-description: Pick how a piece of work runs — one session alone, one leader with subagents, peer sessions a person starts, or peer sessions a leader starts and replaces — and run that mode: who may start sessions, which model and effort each member gets, how to read a peer's context window, how to close a peer and start a fresh one from a handover, and how a leader renews itself. Load it at the start of every piece of work, after sizing it per `docs/agents/work-size.md`, before work that more than one session or subagent will share, when the user says "size this work", "which mode", "which way should we run this", "one session or a crew", "auto spawn sessions", "promote this session to leader", "renew the leader", "the peer is out of context", or "pick the model and effort", and before any `claude` process is started from a shell. The crew protocol itself (state files, claim board, messages, permissions) stays in `docs/agents/crew.md`.
+description: 'Pick how a piece of work runs — one session alone, one leader with subagents, peer sessions a person starts, or peer sessions a leader starts and replaces — and run that mode: who may start sessions, each member''s model and effort, reading a peer''s context window, replacing a peer from a handover, renewing a leader. Load it at the start of every piece of work, after sizing it per `docs/agents/work-size.md`, before work that more than one session or subagent will share, before any `claude` process is started from a shell, and when the user says "size this work", "which mode", "which way should we run this", "one session or a crew", "auto spawn sessions", "promote this session to leader", "renew the leader", "the peer is out of context", or "pick the model and effort".'
 ---
 
 # Work modes
 
-The ways a piece of work runs, how to pick one, and how to run each. Every crew mode also follows the crew protocol, `docs/agents/crew.md` (shared copy `../agents/docs/crew.md`), and every handed-over unit meets `docs/agents/definition-of-done.md`.
+The ways a piece of work runs, how to pick one, and how to run each. Every crew mode follows `docs/agents/crew.md`, and every unit handed over meets `docs/agents/definition-of-done.md`.
 
 ## The modes
 
 | Mode | Who starts sessions | Who coordinates |
 | --- | --- | --- |
-| **Independent** | the person starts one session with no `--agent` role (`claude -n <name>`) | that session, with Claude Code's default behavior under the workspace's rules |
-| **One-session crew** | the person starts one leader (`claude --agent leader`) | the leader, through subagents it spawns with the Agent tool |
-| **Peer manual** | the person starts every session (`claude --agent <role> -n <name>`) and promotes one to leader | the leader, through `SendMessage` and files |
+| **Independent** | the person: one session, no `--agent` role (`claude -n <name>`) | that session |
+| **One-session crew** | the person: one `claude --agent leader` | the leader, through subagents it spawns with the Agent tool |
+| **Peer manual** | the person: every session, `claude --agent <role> -n <name>`, one promoted to leader | the leader, through `SendMessage` and files |
 | **Peer auto** | the person starts the leader; the leader starts and stops the peers with `scripts/peerctl.py` | the leader |
 
-**In a crew, only the leader starts a peer or spawns a subagent.** The crew protocol owns that rule.
+In a crew, only the leader starts a peer or spawns a subagent.
 
 ## Picking a mode
 
-The size of the work picks the mode. Size the work first, per `docs/agents/work-size.md`, from the ask and a first read of the code it touches, and name the size and the mode in the first line of your reply and in the item's row or brief. No plan is written for the pick.
+Size first, per `docs/agents/work-size.md`, from the ask and a first read of the code it touches. Name the size and the mode in the first line of your reply and in the item's row or brief. No plan is written for the pick.
 
 | Size | Mode |
 | --- | --- |
-| **S** | Independent. Before it ships, a final pass of its cases runs on a fresh build. |
-| **M** | One-session crew: a developer and a tester, never the same agent; an architect only where the change crosses a boundary. |
-| **L** | One-session crew with an architect's design note before the build and its review after; peer auto when the work splits into blocks that share no files. |
+| **S** | Independent. You are your own second prover: a final pass of the cases on a fresh build before it ships. |
+| **M** | Independent build, then one fresh `tester` subagent, spawned without a `name`, re-runs the cases and the neighbours on a fresh build and reports to a file; you fix and re-run what it finds. A design note only on a module boundary, a write path or a secret path. |
+| **L** | One-session crew: one design note per block, a developer and a tester per item, the structural review beside the test, one review of the block's diff at the end, one final pass per block. Peer auto when the blocks share no files. |
 
-- **One-session crew or peer auto, within M and L**: one-session crew when the items in hand touch one tree, or when the work is one item whose design, build and test follow each other. Peer auto when the backlog holds blocks that share no files and each gets its own `git worktree` and build target, or when a member must outlive one item, such as a tester holding the one window across lanes. Peer auto needs the `peerctl` allow rule in the workspace's `settings.local.json`; without it, run a one-session crew and tell the person what the rule would be.
-- **Peer auto is the default of the peer modes.** Peer manual only on the person's word: when they want to watch or steer a peer in a terminal of their own, or a block needs a tool or a permission an off-screen peer cannot be given. A peer that reaches a permission prompt stops there with nobody to answer.
-- **Re-size when the work grows.** An edit that reaches a second module, an interface, a stored format, or a write, secret or boundary path moves the item up a size: stop at a point where the tree builds, write the new size, and switch to that size's mode with the work so far named in the brief.
+- **Peer auto over a one-session crew** when the blocks share no files and each gets its own `git worktree` and build target, or when a member must outlive one item. It needs the `peerctl` allow rule in the workspace's `settings.local.json`; without it, run a one-session crew and name the rule. Peer manual only on the person's word.
+- **Re-size when the work grows**: a second module, an interface, a stored format, or a write, secret or boundary path moves the item up a size; stop where the tree builds, write the new size, switch mode with the work so far named in the brief.
 - **The person's word beats this table**, and a workspace may set its own default.
 
-## Model and effort per member
+## Keeping a crew fast
 
-The leader picks the model and the effort of each member from the work, and writes the pick and its reason in its log. Size is the class of `docs/agents/work-size.md`.
+Measured on the flow-builder crew of 2026-10-05: about 1 h per item, mostly preambles, long reports and a re-review per fix. Measured on the flow-content-full-test crew of 2026-10-06 (`docs/agents/testing/ways-of-working-2026-10-06.md`): building, fixing and landing every item took 2 h 25 min with each developer in its own worktree; the final pass took 5 h 15 min, about 4 h of it the coverage recorder and its harness.
+
+- **Per item**: build; test and structural review at the same time; one fix pass; a re-run of the failed cases and the areas the fix touched. No re-review per fix: the architect reads the fix diffs in the block review.
+- **A brief** follows the subagent rules of `../agents/rules.md`: that file itself (a subagent gets no `SessionStart` hook), the item text, the spec and design-note sections by `path:line`, the files in play, its own worktree, port, browser session and data prefix, the Definition of Done section of its unit, and "write your results to a file and reply in one line naming it". `docs/agents/crew.md` only when the member shares a live tree. Spawn without a `name`: a named subagent never returns its report.
+- **A design note and a report are a screenful each**: the result line, the files, the test names, each failure with its line, the decisions, the items not met. Evidence goes in files beside it.
+- **A one-session crew keeps no board, cards or `now` files; a peer crew, manual or auto, keeps every file of the `docs/agents/crew.md` table, the board included.** The tester of an item is never its builder. Each developer takes its own worktree and build target; the tree the stack serves changes only by a land (`docs/agents/crew.md`).
+- **One machine, one budget.** A full suite runs with `--maxWorkers=2` while the crew runs, a developer iterating runs only the test files it touched, and recordings and full suites take turns. The plain gate runs once at the freeze, with every recorder and browser paused for it, never held for a quiet machine.
+- **A tool the crew builds for itself is an item.** It is sized, noted, tested by a member that did not build it, and its owner stays until the last result that rests on it is in.
+- **The freeze ends the crew.** The final pass starts at the freeze; every member with an empty queue writes its catches file and stops; the tail (the final pass, the run document, the pull requests) is one prover plus the leader.
+
+## Model and effort per member
 
 | Work | Model | Effort |
 | --- | --- | --- |
 | A lookup, a file read, a mechanical runner pass, a re-run of cases that exist | Haiku | `low` |
 | A bounded build or fix of size S, a test pass of one area, a doc edit | Sonnet | `medium` |
-| A design note, a build of size M or larger, a review, a write path, a secret path, a module boundary, a final pass | Opus | `high` |
+| A design note, a build of size M or larger, a review, a write or secret path, a module boundary, a final pass | Opus | `high` |
 
-A member moves up a row when its first result comes back wrong. A peer takes `--model` and `--effort`. A subagent takes the model and effort of its role card (`agents/<role>.md`: `leader`, `architect`, `researcher` and `developer` at Opus `high`, `tester` at Sonnet `medium`); the Agent call's `model` overrides the card's model, and nothing overrides its effort per call. A tester's final pass is spawned with `model: "opus"`.
+A member moves up a row when its first result comes back wrong. A peer takes `--model` and `--effort`. A subagent takes its role card's (`leader`, `architect`, `researcher`, `developer` at Opus `high`, `tester` at Sonnet `medium`); the Agent call's `model` overrides the model only. A tester's final pass runs with `model: "opus"`. The leader logs each pick and its reason.
 
-## One-session crew
+## The peer modes
 
-- **Spawn every subagent without a `name`.** A named subagent never returns its report.
-- **Every brief names** `../agents/rules.md` (a subagent gets no `SessionStart` hook), `docs/agents/crew.md`, `docs/agents/definition-of-done.md`, the item, the spec sections, the case ids and the files in play, and "write your results to a file and reply in one line naming it". In a crew this bends the `../agents/rules.md` rule that a subagent's report is the only thing that comes back and nobody sees the files it wrote: the file is the report, and the leader reads it. It names nothing the item does not need.
-- **The tester of an item is never its builder.** An architect writes a design note before an item above size S and before a change to a write path, a secret path or a module boundary, and reviews the diff after.
-- **One developer edits a tree at a time**, or each takes its own `git worktree` and build target.
-
-## Peer manual
-
-- **The person starts each session** from the workspace root with `claude --agent <role> -n <name>` and pastes its brief.
-- **Promoting a session to leader**: the person starts it with `claude --agent leader -n <name>`, or tells a running session it is the leader and hands it the crew files. From then on that session alone briefs, decides and parks the crew.
-- **The crew protocol runs in full**: the crew `README.md`, a `now` file per member, the claim board, messages that carry a handoff and not state.
-
-## Peer auto
-
-The leader starts, drives, measures and stops each peer with `scripts/peerctl.py`, the way the `peer-spawn` skill says; load it before the first `peerctl start`. [references/peer-auto.md](references/peer-auto.md) holds what a crew adds: closing a peer and starting a fresh one, and renewing the leader.
-
-- **Never approve a peer's permission prompt.** That approves for the person. The reference says how to deny it.
-- **The person owns the renewal limit and the allow rule** that lets a leader start a peer that may itself run `peerctl`.
+- **Peer manual**: the person starts each session from the workspace root and pastes its brief, and promotes one to leader by starting it with `--agent leader` or by telling a running session so and handing it the crew files. The crew protocol runs in full.
+- **Peer auto**: the leader starts, drives, measures and stops each peer with `peerctl.py` the way the `peer-spawn` skill says; [references/peer-auto.md](references/peer-auto.md) adds closing a peer, starting a fresh one from its handover, and refreshing a session on "refresh yourself" or at 60% context: the old one parks and starts its successor, the successor closes the old one. Never approve a peer's permission prompt: that approves for the person. The person owns the renewal limit and the allow rule.
