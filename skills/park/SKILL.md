@@ -81,7 +81,7 @@ order — the next session reads top to bottom and acts before it finishes.
   exception.
 - **Overwrite the file.** Do not append a new run to the bottom — the file is the state now, and the
   history lives in the run documents and the decision log.
-- **Never restate a mode-scoped rule without its mode.** "Keep no board" holds for a one-session crew
+- **Never restate a mode-scoped rule without its mode.** "Keep no `now` files" holds for a one-session crew
   and not for a peer crew; a parked prompt names the mode the next work runs in and points at
   `docs/agents/crew.md` and the `mode-pick` skill for what that mode keeps, instead of copying the rule.
 
@@ -102,9 +102,9 @@ Still one file per topic.
    names it: drive scripts, runners, helper servers, a test workspace as a recipe. A scratchpad path
    in the prompt is a dependency on a session that is gone.
 4. **Check each member's claims as you check your own.** A member's "verified" is a claim until the
-   plan, the board or the log shows it.
+   plan, the board (`board.py show <id>`) or the log shows it.
 5. **Write the prompt for whoever comes next, solo or crew.** It names each role's open item, the
-   coordination files (boards, role cards, state files) and whether they still apply, and every
+   coordination files (the board items, role cards, state files) and whether they still apply, and every
    claim or lock a member left behind. Taking the work solo also takes the testing: an item built and
    tested by the same session is not proved until a full exit pass shows it.
 6. **Leave the members paused.** The prompt says which of them may be retired; parking deletes no

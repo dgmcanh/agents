@@ -22,9 +22,9 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 | `findings/` | **Why** | Why something behaves as it does — bug notes, root causes, gotchas, code surveys. Dated. | Its spine is Symptom / Root cause / Fix. |
 | `how-to/` | — | Task runbooks: ordered steps to get a result. | A reader follows it start to finish. |
 | `testing/` | — | Test plans and run records — case table (# / Action / Expected / Source / Result / Evidence) plus pass/fail. | Its whole purpose is proving one change works. |
-| `artifacts/` | — | Non-md assets the docs reference (SQL, XML, images, prompts, scripts) — per-kind subfolder when many. | Not a markdown file. |
+| `artifacts/` | — | Non-md assets a doc needs to make its point (SQL, XML, a diagram source, a prompt, a script) — per-kind subfolder when many. Never run evidence: that lives in the board item's `evidence/`. | Not a markdown file. |
 
-- **Testing results record an outcome** — not a spec, not a reference, not a finding. They are the one exception to one-question-per-kind. Run records go in the topic's `testing/`, evidence under `artifacts/<run>/`. They belong to whoever proved the run.
+- **Testing results record an outcome** — not a spec, not a reference, not a finding. They are the one exception to one-question-per-kind. The run record goes in the topic's `testing/`; the evidence it cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `evidence/` folder (`.workspace/board/<topic>/<block>/<id>/evidence/`, the run-files rule in `rules.md`), and the record links it there. Never under `docs/`: a `docs/` artifact is a thing a doc needs to make its point, not the proof of a run. They belong to whoever proved the run.
 - **Every kind carries only what is settled.** Anything undecided is a row in the topic's `open-questions.md` and appears in no doc of any kind — never hedged prose ("probably", "seems to", "TBD"), never a link to the register. Rule in "Open questions" below.
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
@@ -81,7 +81,7 @@ The body of a doc is written for a developer and for an agent, and it serves eac
 
 ## Facts only — no rationale, no traceability tags
 
-A doc states what is true. It never argues for what it states. Applies to every kind and every topic under `docs/`, no exception. This page is the agent rulebook, not a topic doc, so it carries the reasoning behind its own rules.
+A doc states what is true. It never argues for what it states. Applies to every kind and every topic under `docs/`, and to every rule file for agents (`rules.md`, a `CLAUDE.md`, a `SKILL.md`, this page), no exception.
 
 - **The test.** Delete the clause and read the sentence again. Same claim, still complete? It was rationale — it stays deleted. Lost a number, a name, a condition or an ordering? It was a fact — keep it, as its own sentence. `The sweep runs every 15 minutes, because a shorter interval costs more than the latency saves` becomes `The sweep runs every 15 minutes.`
 - **Grep for the clause**: `because`, `so that`, `since`, `the reason is`, `which means we`, `rather than X because`, `X is a different case from Y`. Then run the test on each hit.

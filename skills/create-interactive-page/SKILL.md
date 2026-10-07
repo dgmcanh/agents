@@ -1,6 +1,6 @@
 ---
 name: create-interactive-page
-description: "Build a plan, a set of findings or a technical write-up as an interactive HTML page, published as an Artifact so the link can be shared with the team — the page shape that works, side-by-side before/after diagrams, the SVG mechanics that silently break, and the render check that catches what reading the markup cannot. Load it when asked for an interactive page, a plan page, a visual or shareable page for a piece of work, and before updating one that already exists. Not for a page that stays in `docs/` as markdown, and not for a design mockup — the `design` skill owns those. Also load it when the user says \"create an artifact to share\", \"make an interactive page to share with the team\", \"put the before / after in an artifact\", or \"make sure you updated the artifact\"."
+description: "Build a plan, a set of findings, a technical write-up or a user guide as an interactive HTML page, published as an Artifact so the link can be shared with the team — the page shape that works, side-by-side before/after diagrams, the SVG mechanics that silently break, and the render check that catches what reading the markup cannot. Load it when asked for an interactive page, a plan page, a visual or shareable page for a piece of work, and before updating one that already exists. Not for a page that stays in `docs/` as markdown, not for test evidence, which stays a local page and is never published, and not for a design mockup — the `design` skill owns those. Also load it when the user says \"create an artifact to share\", \"make an interactive page to share with the team\", \"create an artifact as a user guide / feature introduction\", or \"make sure you updated the artifact\"."
 ---
 
 # Create an interactive page
@@ -24,6 +24,10 @@ Written for a delivery plan; a findings page or a write-up uses the same spine w
 7. **What "done" means** — the checks, as a short list.
 
 Drop any section the work does not have. Never pad one to fill the shape.
+
+## A user guide or a feature introduction
+
+A page that teaches end users or ops to use a feature shows the feature as it is now: what it is for, then each task as steps with a screenshot of the screen they act on. It has no before/after, no "what changed", no "what is broken today" and no list of defects found on the way (Canh, 2026-10-08). The reader has never seen an earlier version, so a comparison only adds noise. The plan shape above does not apply.
 
 ## Before and after, side by side
 

@@ -1,8 +1,9 @@
 #!/bin/bash
-# Usage: IDS="<ids>" [ALLOW_TEST_LOSS=1] [RESTART_MATCH=<regex>] land.sh <dev tree> <served tree> <crew folder> <message> <path>...
-# Commits only the named paths in the dev tree, cherry-picks onto the served tree, logs the land, resets a clean dev tree.
+# Usage: IDS="<ids>" [ALLOW_TEST_LOSS=1] [RESTART_MATCH=<regex>] land.sh <dev tree> <served tree> <board> <message> <path>...
+# Commits only the named paths in the dev tree, cherry-picks onto the served tree, marks the ids landed on the board, resets a clean dev tree.
 set -euo pipefail
-DEV=$1; SERVED=$2; CREW=$3; MSG=$4; shift 4
+HERE=$(cd "$(dirname "$0")" && pwd)
+DEV=$1; SERVED=$2; BOARD=$3; MSG=$4; shift 4
 cd "$DEV"
 git add -N -- "$@"
 if [ -z "${ALLOW_TEST_LOSS:-}" ]; then
@@ -24,8 +25,7 @@ fi
 NEW=$(git rev-parse --short HEAD)
 echo "landed $SHA as $NEW: $(git log -1 --format=%s)"
 git show --stat --format= HEAD
-[ -z "${IDS:-}" ] || printf "%s\t%s\n" "$IDS" "$NEW" >> "$CREW/landed.tsv"
-[ ! -d "$CREW/board" ] || python3 "$(dirname "$0")/board.py" "$CREW" > /dev/null || echo "board.py failed; run it by hand"
+[ -z "${IDS:-}" ] || python3 "$HERE/../../board/scripts/board.py" --root "$BOARD" land "$NEW" $IDS || echo "board.py failed; run it by hand: board.py land $NEW $IDS"
 if [ -n "${RESTART_MATCH:-}" ] && git show --name-only --format= HEAD | grep -q "$RESTART_MATCH"; then echo "RESTART NEEDED: this land touches $RESTART_MATCH"; fi
 cd "$DEV"
 if [ -z "$(git status --short)" ]; then git reset -q --hard "$NEW"; echo "dev branch reset to $NEW"; else echo "dev tree not clean: no reset"; fi

@@ -15,6 +15,8 @@ LIMIT = 2
 # One line can carry a paragraph, so cap its width too. Generous: a real one-liner fits.
 WIDTH = 160
 MARKER = re.compile(r"^[/*#\-\s]+")
+# A delimiter on its own line is not content, so a `/**` block with up to 2 prose lines passes.
+DELIMITERS = {"/**", "/*", "*/", "*"}
 SKIP_PARTS = ("node_modules", ".git", "dist", "build", "vendor")
 
 
@@ -26,7 +28,7 @@ def is_tag_block(lines):
 
 
 def blocks(text, path=None):
-    """[(first line, last line, widest line)] of every comment run that is prose."""
+    """[(first line, last line, content lines, widest line)] of every comment run that is prose."""
     out, run, start, in_block = [], [], 0, False
     lines = text.splitlines()
     for n, raw in enumerate(lines + [""], 1):
@@ -38,7 +40,8 @@ def blocks(text, path=None):
             run.append(line)
             continue
         if run and not is_tag_block(run):
-            out.append((start, start + len(run) - 1, max(len(l) for l in run)))
+            content = sum(1 for l in run if l not in DELIMITERS)
+            out.append((start, start + len(run) - 1, content, max(len(l) for l in run)))
         run = []
     return out
 
@@ -46,10 +49,9 @@ def blocks(text, path=None):
 def offences(text, only_lines=None, path=None):
     """[(line, message)] for each block over the cap, limited to blocks touching only_lines."""
     found = []
-    for first, last, widest in blocks(text, path):
+    for first, last, size, widest in blocks(text, path):
         if only_lines is not None and not only_lines.intersection(range(first, last + 1)):
             continue
-        size = last - first + 1
         if size > LIMIT:
             found.append((first, f"a comment block of {size} lines"))
         elif widest > WIDTH:
@@ -58,8 +60,9 @@ def offences(text, only_lines=None, path=None):
 
 
 HOW = (
-    f"The cap is {LIMIT} lines, delimiters included, and a JSDoc or TSDoc block counts: a compliant "
-    f"block is `/** one line */` or two `//` lines, each under {WIDTH} characters. Name the gotcha in "
+    f"The cap is {LIMIT} lines of prose, each under {WIDTH} characters; a delimiter on its own line "
+    f"(`/**`, `*/`) does not count. A function or class comment is a `/** */` block with the delimiters "
+    f"on their own lines; elsewhere `/** one line */` or `//` lines. Name the gotcha in "
     f"one line, or delete the comment and let the code say it; reasoning goes in the doc or the pull "
     f"request."
 )

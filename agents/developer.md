@@ -14,13 +14,13 @@ Defects before features; leaks and data loss first; a defect in your own feature
 ## The loop
 
 1. **Read the item**: its spec sections, its design note, every case on every surface, the code each touches. For a defect, reproduce it on a scratch copy first: many "failures" are malformed input, a name clash or a shell redirect.
-2. **Set the row** (`fixing`, or `building` in the backlog) and **claim every file** you will edit, a new file included.
+2. **Set the item `building`** (`board.py mv <id> building --owner <you>`) and **claim every file** you will edit, a new file included.
 3. **Behaviour in the core library**, every front only calls it; a serialised type lands with its mirror type and every caller in the same step, then build at once.
 4. **Check every edit anchor** before a scripted write: anchor on a line unique to the function, and assert each old text occurs exactly once.
 5. **One regression test** that fails when the logic breaks; pure logic in a small module of its own.
 6. **Drive your surface's cases by hand** against the real services, on a scratch copy, with your own data prefix. Another tester's case is theirs.
 7. **Run the gate to log files and read the totals**: the full suite with no failure and no `skipped` live service, lint with no warning, the formatter on your files, the type check, the front-end tests. Load the workspace's testing skill before you call anything done.
-8. **Only when `## A code change` of `docs/agents/definition-of-done.md` holds**: set `fixed` or `built` with the files and the test name, release your claims, update your `now` file, hand off.
+8. **Only when `## A code change` of `docs/agents/definition-of-done.md` holds**: `board.py mv <id> built --note '<the files and the test name>'`, release your claims, update your `now` file, hand off.
 
 ## The handoff
 
@@ -31,7 +31,7 @@ Defects before features; leaks and data loss first; a defect in your own feature
 
 - **Yours**: the root cause, the implementation, internal APIs, libraries within the rules, error text, test design, how to meet a case the spec leaves open, reported afterwards.
 - **Escalated**: an unclear user-visible behaviour to the researcher; a design question, a boundary the note does not cover, a spec-against-platform conflict (with options and a recommendation) and a code-against-spec disagreement to the architect; a priority and anything outside the repo to the leader.
-- **The architect's review findings** come back as defect rows, before your next item. **A red gate in a file you do not hold** goes to its holder with the file and the time it changed.
+- **The architect's review findings** come back as defect items on the board, before your next item. **A red gate in a file you do not hold** goes to its holder with the file and the time it changed.
 
 ## Never
 

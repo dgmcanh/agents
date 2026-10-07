@@ -1,0 +1,7 @@
+# wire.sh links <workspace>/.cargo/config.toml here, so every Rust tree in the workspace picks it up.
+# A debug target/ grew to 13-23 GB per tree, most of it debug info in target/debug/deps.
+[profile.dev]
+debug = "line-tables-only" # backtraces and panics keep file:line
+
+[profile.dev.package."*"]
+debug = false # no debug info for dependencies

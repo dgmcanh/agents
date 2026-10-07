@@ -20,13 +20,13 @@ In a crew, only the leader starts a peer or spawns a subagent.
 
 ## Picking a mode
 
-Size first, per `docs/agents/work-size.md`, from the ask and a first read of the code it touches. Name the size and the mode in the first line of your reply and in the item's row or brief. No plan is written for the pick.
+Size first, per `docs/agents/work-size.md`, from the ask and a first read of the code it touches. Name the size and the mode in the first line of your reply, with the board item id, and in the item's log line (`board.py mv … --note`) or brief. No plan is written for the pick.
 
 | Size | Mode |
 | --- | --- |
-| **S** | Independent. You are your own second prover: a final pass of the cases on a fresh build before it ships. |
-| **M** | Independent build, then one fresh `tester` subagent, spawned without a `name`, re-runs the cases and the neighbours on a fresh build and reports to a file; you fix and re-run what it finds. A design note only on a module boundary, a write path or a secret path. |
-| **L** | One-session crew: one design note per block, a developer and a tester per item, the structural review beside the test, one review of the block's diff at the end, one final pass per block. Peer auto when the blocks share no files. |
+| **S** | Independent. One fresh subagent, spawned without a `name`, re-runs the cases on a fresh build and reviews the diff before the PR, and reports to a file; you fix what it finds. |
+| **M** | Independent build, then one fresh `tester` subagent, spawned without a `name`, re-runs the cases and the neighbours on a fresh build and reports to a file; you fix and re-run what it finds. A second fresh subagent reviews the diff before the PR. A design note only on a module boundary, a write path or a secret path. |
+| **L** | One-session crew: one design note per block, a developer and a tester per item, the structural review beside the test, one review of the block's diff at the end by a peer session that built none of it, one final pass per block. Peer auto when the blocks share no files. |
 
 - **Peer auto over a one-session crew** when the blocks share no files and each gets its own `git worktree` and build target, or when a member must outlive one item. It needs the `peerctl` allow rule in the workspace's `settings.local.json`; without it, run a one-session crew and name the rule. Peer manual only on the person's word.
 - **Re-size when the work grows**: a second module, an interface, a stored format, or a write, secret or boundary path moves the item up a size; stop where the tree builds, write the new size, switch mode with the work so far named in the brief.
@@ -39,7 +39,7 @@ Measured on the flow-builder crew of 2026-10-05: about 1 h per item, mostly prea
 - **Per item**: build; test and structural review at the same time; one fix pass; a re-run of the failed cases and the areas the fix touched. No re-review per fix: the architect reads the fix diffs in the block review.
 - **A brief** follows the subagent rules of `../agents/rules.md`: that file itself (a subagent gets no `SessionStart` hook), the item text, the spec and design-note sections by `path:line`, the files in play, its own worktree, port, browser session and data prefix, the Definition of Done section of its unit, and "write your results to a file and reply in one line naming it". `docs/agents/crew.md` only when the member shares a live tree. Spawn without a `name`: a named subagent never returns its report.
 - **A design note and a report are a screenful each**: the result line, the files, the test names, each failure with its line, the decisions, the items not met. Evidence goes in files beside it.
-- **A one-session crew keeps no board, cards or `now` files; a peer crew, manual or auto, keeps every file of the `docs/agents/crew.md` table, the board included.** The tester of an item is never its builder. Each developer takes its own worktree and build target; the tree the stack serves changes only by a land (`docs/agents/crew.md`).
+- **Every mode keeps its items on the workspace board (the `board` skill). A one-session crew keeps no `now` files; a peer crew, manual or auto, keeps every file of the `docs/agents/crew.md` table.** The tester of an item is never its builder. Each developer takes its own worktree and build target; the tree the stack serves changes only by a land (`docs/agents/crew.md`).
 - **One machine, one budget.** A full suite runs with `--maxWorkers=2` while the crew runs, a developer iterating runs only the test files it touched, and recordings and full suites take turns. The plain gate runs once at the freeze, with every recorder and browser paused for it, never held for a quiet machine.
 - **A tool the crew builds for itself is an item.** It is sized, noted, tested by a member that did not build it, and its owner stays until the last result that rests on it is in.
 - **The freeze ends the crew.** The final pass starts at the freeze; every member with an empty queue writes its catches file and stops; the tail (the final pass, the run document, the pull requests) is one prover plus the leader.

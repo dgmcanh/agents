@@ -39,9 +39,17 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn; do
+for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn board tauri-builds; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
+
+# The cargo profile from tauri-builds, for every Rust tree in the workspace;
+# never over a real .cargo/config.toml the workspace already owns.
+if [ -f .cargo/config.toml ] && [ ! -L .cargo/config.toml ]; then
+  echo "  skip .cargo/config.toml: a real file, the workspace's own"
+else
+  link .cargo/config.toml ../../agents/skills/tauri-builds/cargo-config.toml
+fi
 
 for f in mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code crew.md definition-of-done.md work-size.md; do
   link "docs/agents/$f" "../../../agents/docs/$f"
@@ -84,6 +92,13 @@ else:
 post = d["hooks"].setdefault("PostToolUse", [])
 if not any(h.get("command") == COUNT for g in post for h in g.get("hooks", [])):
     post.append({"matcher": "Bash", "hooks": [{"type": "command", "command": COUNT}]})
+# the board gate: an edit in a tree whose branch carries a ticket id needs a board item at building
+GATE = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/board-gate.py"'
+for g in pre:
+    if g.get("matcher") == "Edit|MultiEdit|Write|Read":
+        if not any(h.get("command") == GATE for h in g.get("hooks", [])):
+            g["hooks"].append({"type": "command", "command": GATE})
+        break
 # the Definition of Done: at every submission (commit, push, PR, tracker transition, status cell) and at a done claim
 DOD = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/dod-gate.py"'
 for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "PreToolUse"),
@@ -97,7 +112,7 @@ for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "Pr
         group["hooks"].append({"type": "command", "command": DOD})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: SessionStart, comment-cap, no-counting and Definition of Done hooks, ../agents in additionalDirectories")
+print("  .claude/settings.json: SessionStart, comment-cap, no-counting, board gate and Definition of Done hooks, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

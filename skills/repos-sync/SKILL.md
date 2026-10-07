@@ -25,5 +25,5 @@ Run from the workspace root. The scripts do the git work; this page is what thei
 - **A `CONFLICT` line**: the worktree is left mid-merge. Resolve, then run the command printed on the line. A conflict low in a stack means re-run the PRs above it afterwards. A re-run skips a PR whose conflict worktree still exists.
 - **A conflicted lockfile is regenerated**, never hand-merged: take the base's copy, re-run the install with the version the repo's `CLAUDE.md` pins.
 - **Never force.** A rejected push means the head moved; re-run that PR.
-- **The worktrees live in `.workspace/<topic>/wt/`**, and one topic's folder can hold several repos' worktrees; a path missing from one repo's `worktree list` is not an orphan. Never `rm -rf` one.
+- **The worktrees live in `.workspace/.wt/<name>`**, flat, several repos' trees side by side; a path missing from one repo's `worktree list` is not an orphan. Never `rm -rf` one.
 - **`remote: Repository not found` on every repo is the wrong `gh` account**, not a deleted repo. `gh auth status`; switch to `canhextalteos` (work) from `dgmcanh` (personal) with `gh auth switch -h github.com -u canhextalteos`.

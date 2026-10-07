@@ -13,6 +13,7 @@ Do not open a PR on an untested change.
 
 - **If the change has not been tested by hand, test it now.** Load the `manual-test` skill and follow it end to end. It owns what "tested" means and which paths a run covers.
 - **Keep the evidence and repro steps.** Save them while testing, where the `manual-test` skill's Phase 3 puts them.
+- **A fresh prover and a fresh reviewer, neither the builder, have passed it**: a subagent in an independent mode, a peer session in a crew (the `mode-pick` skill); the board item's log line names them. `definition-of-done.md` owns the rule.
 - **Only open the PR once the cases pass.** If a case fails or could not be run, fix it or say so — do not open the PR and hope.
 
 ## Opening the PR
@@ -22,7 +23,7 @@ Do not open a PR on an untested change.
 
 ## After opening the PR — bots and CI
 
-An open PR is not handed back until the review bots and CI are settled. Poll it (`gh pr checks`, `gh pr view --comments`, the review-thread API) until both are done — bots take minutes to post, so a first look right after opening proves nothing.
+An open PR is not handed back until the review bots and CI are settled. **Start watching in the same turn the PR opens, without being asked, and again after every push to it.** Poll it (`gh pr checks`, `gh pr view --comments`, the review-thread API) until both are done.
 
 - **Every bot comment gets checked, not trusted** — a claim is a lead until you verify it against the code, and against a run when the behaviour is ambiguous. A wrong or stale claim is dropped.
 - **Apply the fix where the claim is valid**, then push it to the branch once the person has said yes to that push, per `## Anything that leaves the machine` in `docs/agents/definition-of-done.md`.
