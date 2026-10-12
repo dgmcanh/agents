@@ -48,7 +48,7 @@ done
 if [ -f .cargo/config.toml ] && [ ! -L .cargo/config.toml ]; then
   echo "  skip .cargo/config.toml: a real file, the workspace's own"
 else
-  link .cargo/config.toml ../../agents/skills/tauri-builds/cargo-config.toml
+  link .cargo/config.toml ../../agents/skills/tauri-builds/assets/cargo-config.toml
 fi
 
 for f in mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code crew.md definition-of-done.md work-size.md; do
@@ -102,7 +102,7 @@ for g in pre:
 # the Definition of Done: at every submission (commit, push, PR, tracker transition, status cell) and at a done claim
 DOD = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/dod-gate.py"'
 for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "PreToolUse"),
-                       (".*transitionJiraIssue", "PreToolUse"), (None, "Stop"), (None, "SubagentStop")):
+                       (".*transitionJiraIssue", "PreToolUse"), (None, "Stop")):
     groups = d["hooks"].setdefault(event, [])
     group = next((g for g in groups if g.get("matcher") == matcher), None)
     if group is None:
@@ -110,9 +110,17 @@ for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "Pr
         groups.append(group)
     if not any(h.get("command") == DOD for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": DOD})
+# a subagent spawns no agent of its own; the hook refuses only calls that carry agent_id
+NEST = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/no-nested-agents.py"'
+group = next((g for g in pre if g.get("matcher") == "Agent"), None)
+if group is None:
+    group = {"matcher": "Agent", "hooks": []}
+    pre.append(group)
+if not any(h.get("command") == NEST for h in group["hooks"]):
+    group["hooks"].append({"type": "command", "command": NEST})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: SessionStart, comment-cap, no-counting, board gate and Definition of Done hooks, ../agents in additionalDirectories")
+print("  .claude/settings.json: SessionStart, comment-cap, no-counting, board gate, nested-agent and Definition of Done hooks, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

@@ -34,6 +34,16 @@ macOS drops pointer events posted by a process without the Accessibility grant: 
 - **The grant follows the binary's path.** Compile to the same path every time, `.build/driver/macapp-driver`, and the grant survives a rebuild.
 - **Never assume a run reached the app.** A test that "passed" by pointer while the grant was missing measured the resting state. Check `trusted=true` in the driver's first output line.
 
+## Check the user is away before each pointer burst
+
+A hand-over does not stop the user touching the machine. Read the seconds since the last keyboard or pointer input right before each burst, and again after it:
+
+```bash
+ioreg -c IOHIDSystem | awk '/HIDIdleTime/ {print int($NF/1000000000); exit}'
+```
+
+A low or falling number means the user is back: stop the pointer work and fall back to the default drive mode.
+
 ## Full screen takes the user's screen
 
 Entering full screen puts the app over the display the pointer is on, and the pointer moves during the run. That is the screen grab the shared rules forbid without asking. Say what will happen and how long it takes, ask, and keep the run short: enter, drive, capture, exit.

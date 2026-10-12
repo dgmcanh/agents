@@ -4,6 +4,23 @@ Ready-to-build implementations for the cases that come up most. Start from the r
 
 Curves are the `--ease-out`, `--ease-in-out`, and `--ease-drawer` tokens defined in SKILL.md.
 
+## Contents
+
+- [Button press](#button-press)
+- [Dropdown, popover, menu, select](#dropdown-popover-menu-select)
+- [Tooltip](#tooltip)
+- [Modal](#modal)
+- [Drawer / sheet](#drawer--sheet)
+- [Toast](#toast)
+- [Accordion / collapse](#accordion--collapse)
+- [Stagger a group entrance](#stagger-a-group-entrance)
+- [Hold to confirm](#hold-to-confirm)
+- [Tab indicator with a color transition](#tab-indicator-with-a-color-transition)
+- [Scroll reveal](#scroll-reveal)
+- [Drag to dismiss](#drag-to-dismiss)
+- [Masking a crossfade that won't settle](#masking-a-crossfade-that-wont-settle)
+- [Programmatic, without a library](#programmatic-without-a-library)
+
 ---
 
 ## Button press
@@ -291,7 +308,7 @@ Settle with a spring so an interrupted drag keeps its velocity:
 
 ## Masking a crossfade that won't settle
 
-When two states overlap visibly during a transition and no amount of easing or duration tuning fixes it, blur the seam:
+When the outgoing and incoming states overlap visibly during a transition and no amount of easing or duration tuning fixes it, blur the seam:
 
 ```css
 .content {

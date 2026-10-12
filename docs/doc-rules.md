@@ -22,9 +22,9 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 | `findings/` | **Why** | Why something behaves as it does — bug notes, root causes, gotchas, code surveys. Dated. | Its spine is Symptom / Root cause / Fix. |
 | `how-to/` | — | Task runbooks: ordered steps to get a result. | A reader follows it start to finish. |
 | `testing/` | — | Test plans and run records — case table (# / Action / Expected / Source / Result / Evidence) plus pass/fail. | Its whole purpose is proving one change works. |
-| `artifacts/` | — | Non-md assets a doc needs to make its point (SQL, XML, a diagram source, a prompt, a script) — per-kind subfolder when many. Never run evidence: that lives in the board item's `evidence/`. | Not a markdown file. |
+| `artifacts/` | — | Non-md assets a doc needs to make its point (SQL, XML, a diagram source, a prompt, a script) — per-kind subfolder when many. Never run evidence: that lives in the board item's `artifacts/evidence/`. | Not a markdown file. |
 
-- **Testing results record an outcome** — not a spec, not a reference, not a finding. They are the one exception to one-question-per-kind. The run record goes in the topic's `testing/`; the evidence it cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `evidence/` folder (`.workspace/board/<topic>/<block>/<id>/evidence/`, the run-files rule in `rules.md`), and the record links it there. Never under `docs/`: a `docs/` artifact is a thing a doc needs to make its point, not the proof of a run. They belong to whoever proved the run.
+- **Testing results record an outcome** — not a spec, not a reference, not a finding. They are the one exception to one-question-per-kind. The run record goes in the topic's `testing/`; the evidence it cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `artifacts/evidence/` folder (`.workspace/board/<topic>/…/<id>/artifacts/evidence/`, the item folder of the `board` skill's layout, the run-files rule in `rules.md`), and the record links it there. Never under `docs/`: a `docs/` artifact is a thing a doc needs to make its point, not the proof of a run. They belong to whoever proved the run.
 - **Every kind carries only what is settled.** Anything undecided is a row in the topic's `open-questions.md` and appears in no doc of any kind — never hedged prose ("probably", "seems to", "TBD"), never a link to the register. Rule in "Open questions" below.
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
@@ -81,7 +81,7 @@ The body of a doc is written for a developer and for an agent, and it serves eac
 
 ## Facts only — no rationale, no traceability tags
 
-A doc states what is true. It never argues for what it states. Applies to every kind and every topic under `docs/`, and to every rule file for agents (`rules.md`, a `CLAUDE.md`, a `SKILL.md`, this page), no exception.
+A doc states what is true. It never argues for what it states. Applies to every kind and every topic under `docs/`, no exception. A rule file for agents (`rules.md`, a `CLAUDE.md`, a `SKILL.md`, this page) keeps the no-tag rule and follows the "Writing a rule for agents" section of `rules.md` for reasons.
 
 - **The test.** Delete the clause and read the sentence again. Same claim, still complete? It was rationale — it stays deleted. Lost a number, a name, a condition or an ordering? It was a fact — keep it, as its own sentence. `The sweep runs every 15 minutes, because a shorter interval costs more than the latency saves` becomes `The sweep runs every 15 minutes.`
 - **Grep for the clause**: `because`, `so that`, `since`, `the reason is`, `which means we`, `rather than X because`, `X is a different case from Y`. Then run the test on each hit.
@@ -111,6 +111,21 @@ A doc states what is true. It never argues for what it states. Applies to every 
 **A worked example sits in [plain-english-example.md](plain-english-example.md)** — the same paragraph written twice, the default English an LLM writes and the plain English this section asks for, plus what changed between them. Read it once to calibrate the tone.
 
 **Rewriting an existing doc for plainness** — the recipe is the `writing` skill's `references/rewriting-for-plainness.md`: commit the baseline first, split the doc between rewriters, then validate with fresh agents for fidelity, plainness and terminology.
+
+## Concise — how much a doc says
+
+**A doc is as short as its facts allow, and no shorter.** A reader finishes a runbook in one sitting and finds a fact in a spec without reading the spec; a fact in a doc nobody finishes is a fact nobody has. This section holds the full rule. A workspace that applies it to everything else it writes carries the one-line version in its own `CLAUDE.md`.
+
+- **Every fact once.** State a fact in the doc that owns it, once, and link to it from everywhere else: never restated in another section, another doc, a summary or a gotcha list. A gotcha list holds the traps alone, one line each.
+- **Fewer words, never fewer facts.** Cut rationale, narrative, hedges, repeated glosses and meta text (`as described above`, `the following`, `note that`). Keep every qualifier that changes the claim: `only`, `always`, `at the top level`, `on success`, a type, a default, a unit, a scope. A rewrite that shortens a doc runs the `writing` skill's `references/rewriting-for-plainness.md` recipe, whose fidelity pass is what finds a dropped qualifier.
+- **The picture before the detail.** A doc for a reader new to the topic opens with the whole path in one code-fenced diagram or one short list, then the parts, then the steps, then the checks before shipping.
+- **A table for things that share attributes.** Fields, filters, variables, contexts, commands, status codes, env variables: one row per thing, one column per attribute the reader looks up (`name | does | example`; `root | holds | present on`). Prose is for the one-off claim.
+- **One example per idea, taken from a real file.** A config, a message, a command, as the system holds it and trimmed to the point. Never invented.
+- **The runbook and the lookup are separate docs.** The steps a newcomer follows go in a how-to; what they look up while following them (every field, every filter, every variable root) goes in the spec the how-to links. That split is what keeps each one short.
+- **A sentence carries one claim, and a bullet stays short, with a bold lead.** The layout rules below give the shape; this rule caps the length.
+- **Size.** A how-to or a topic index fits on a few screens. A spec past about 200 lines splits by the question each part answers, per the one-purpose rule.
+
+**A worked example sits in [plain-english-example.md](plain-english-example.md)**, beside the Plain English one: the same section written long and concise.
 
 ## How a doc is laid out
 

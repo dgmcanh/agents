@@ -18,4 +18,12 @@ Run it before you report done on any doc or any draft that leaves the machine, a
 | Untypeable character | `§` and friends | How a doc is laid out |
 | Broken inbound link | grep the topic for the old file name after a move or rename | Links |
 | Missing findings header | no `Status:` line, no Validity check section | Keeping findings fresh |
+| Who-and-when tag in a rule | `(<person>, <date>)`, `as <person> asked`, a dated figure from one run, the story of the incident — in a `CLAUDE.md`, a skill or a rules file | Writing a rule for agents |
+| Restated fact | the same claim in a second section, doc, summary or gotcha list; keep the owner's copy and link the rest | Concise |
+| Dropped qualifier | after a shortening rewrite, diff the previous version claim by claim for a lost `only`, `always`, a type, a default, a scope | Concise |
+| Prose where a table fits | a run of bullets or sentences that each give the same attributes of different things | Concise |
+| No picture before the detail | a doc for a newcomer that opens with detail and no whole-path diagram or list | Concise |
+| Invented example | an example value not taken from a real file, message or command | Concise |
+| Measured number in words | `five policies` for a run result; write the digits with the unit | Plain English |
+| Rename damage | after a regex rename, grep code spans, fenced blocks and proper names for the new word | Rewriting for plainness |
 | Local reference in outbound text | a local path, a `docs/` link, a local-env detail or a scratchpad note in a PR body, a ticket or an issue | Anything that leaves this machine |

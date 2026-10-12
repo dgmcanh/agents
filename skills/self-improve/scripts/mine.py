@@ -4,6 +4,7 @@
   mine.py prompts [N]            every real user prompt of the last N sessions (default 100), one line each
   mine.py context <regex> [N]    each prompt matching regex, the commands that followed, and the final reply
   mine.py hits [N] [name=regex]  tool results that tripped a hook, a commit check or a permission gate
+  mine.py lint <dir>             check the frontmatter of every SKILL.md under dir; exit 1 on any failure
 """
 import collections, json, os, re, sys
 
@@ -105,10 +106,60 @@ def cmd_hits(n, extra):
         print("   e.g.", " ".join(sample[k].split())[:300])
 
 
+def frontmatter(path):
+    """A minimal parser for the top `---` block: plain, quoted and block-scalar values."""
+    lines = open(path, encoding="utf-8").read().split("\n")
+    if not lines or lines[0].strip() != "---":
+        return None
+    meta, key = {}, None
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        if m:
+            key, v = m.group(1), m.group(2).strip()
+            if v[:1] in "|>" and v.rstrip("+-") in ("|", ">"):
+                meta[key] = ""
+            elif v[:1] == "'" and v.endswith("'") and len(v) > 1:
+                meta[key] = v[1:-1].replace("''", "'")
+            elif v[:1] == '"' and v.endswith('"') and len(v) > 1:
+                meta[key] = json.loads(v) if "\\" in v else v[1:-1]
+            else:
+                meta[key] = v
+        elif key and line.startswith((" ", "\t")):
+            meta[key] = (meta[key] + " " + line.strip()).strip()
+    return meta
+
+
+def cmd_lint(root):
+    bad = 0
+    for d, dirs, files in os.walk(root, followlinks=True):
+        dirs[:] = [x for x in dirs if not (x == "draft" or x.startswith("draft-"))]
+        if "SKILL.md" not in files:
+            continue
+        path = os.path.join(d, "SKILL.md")
+        meta = frontmatter(path)
+        problems = ["no frontmatter"] if meta is None else []
+        for k in ("name", "description"):
+            if meta is not None and not meta.get(k):
+                problems.append(f"no {k}")
+        desc = (meta or {}).get("description", "")
+        if "<" in desc or ">" in desc:
+            problems.append("angle bracket in description")
+        if len(desc) > 1024:
+            problems.append(f"description is {len(desc)} chars, over 1024")
+        for p in problems:
+            print(f"{path}: {p}")
+        bad += bool(problems)
+    sys.exit(1 if bad else 0)
+
+
 def main(argv):
     if not argv:
         sys.exit(__doc__)
     mode, rest = argv[0], argv[1:]
+    if mode == "lint" and rest:
+        return cmd_lint(rest[0])
     nums = [int(a) for a in rest if a.isdigit()]
     n = nums[0] if nums else 100
     if mode == "prompts":

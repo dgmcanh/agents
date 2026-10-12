@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Start, drive, measure and stop interactive Claude Code peer sessions; usage in the mode-pick skill."""
-import fcntl, glob, json, os, pty, re, select, signal, struct, sys, tempfile, termios, time
+import fcntl, glob, json, os, pty, re, select, shutil, signal, struct, sys, tempfile, termios, time
 
 STATE = os.environ.get("PEERCTL_STATE", os.path.join(tempfile.gettempdir(), "peerctl"))
 KEYS = {"esc": b"\x1b", "enter": b"\r", "up": b"\x1b[A", "down": b"\x1b[B"}
@@ -11,7 +11,7 @@ USAGE = """usage: peerctl.py <command> ...
   screen <name> [chars]      the tail of the peer's terminal, escape codes stripped
   context <name|transcript> [window]    context in use, from the peer's transcript or the transcript file given (window default 200000)
   watch <name> [file] [minutes]   wait until the peer stops at a permission prompt, exits, or writes file (default 90 min)
-  stop <name>                /exit, then SIGTERM after 15 s
+  stop <name>                /exit, then SIGTERM after 15 s; removes the peer's state folder
   list"""
 OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent")
 
@@ -133,14 +133,22 @@ def stop(name):
     send(name, b"/exit")
     time.sleep(0.5)
     send(name, b"\r")
+    how = "exited on /exit"
     for _ in range(30):
         if not alive(claude):
-            return print(f"{name}: exited on /exit")
+            break
         time.sleep(0.5)
-    for p in (claude, driver):
-        if alive(p):
-            os.kill(p, signal.SIGTERM)
-    print(f"{name}: stopped by SIGTERM")
+    else:
+        for p in (claude, driver):
+            if alive(p):
+                os.kill(p, signal.SIGTERM)
+        how = "stopped by SIGTERM"
+    for _ in range(10):
+        if not alive(driver):
+            break
+        time.sleep(0.5)
+    shutil.rmtree(d(name), ignore_errors=True)
+    print(f"{name}: {how}, state folder removed")
 
 
 def watch(name, path, minutes):

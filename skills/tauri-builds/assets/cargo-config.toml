@@ -1,0 +1,7 @@
+# wire.sh links <workspace>/.cargo/config.toml to this file (tauri-builds/assets/), for every Rust tree there.
+# A debug target/ grows without limit, and dependency debug info is most of it.
+[profile.dev]
+debug = "line-tables-only" # backtraces and panics keep file:line
+
+[profile.dev.package."*"]
+debug = false # no debug info for dependencies

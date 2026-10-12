@@ -1,6 +1,6 @@
 ---
 name: peer-spawn
-description: Start one peer Claude Code session from this session and drive it to a result — its name, its brief, its narrow tool list, the start, the first task, the watch, reading its report and stopping it, all with `peerctl.py`. Load it when the user says "spawn a peer", "spawn a peer tester / reviewer / developer", "start a peer session", "start a peer to <task>", "run <task> in a peer", "stop the peer", "is the peer stuck", and before any `peerctl.py` call. Not for picking the work mode — the `mode-pick` skill owns that — and not for a subagent, which the Agent tool starts.
+description: Start one peer Claude Code session from this session and drive it to a result — its name, its brief, its narrow tool list, the start, the first task, the watch, reading its report and stopping it, all with `peerctl.py`. Load it when the user says "spawn a peer", "spawn a peer tester / reviewer / developer", "start a peer session", "start a peer to run a task", "run this in a peer", "stop the peer", "is the peer stuck", and before any `peerctl.py` call. Not for picking the work mode — the `mode-pick` skill owns that — and not for a subagent, which the Agent tool starts.
 ---
 
 # Spawn a peer
@@ -19,13 +19,7 @@ Call `ListAgents`. Its first line names this session ("This session is `<name>`"
 
 ## 2. Write the brief to a file
 
-Put it in the topic's run-files folder, `.workspace/<topic>/crew/brief-<peer>.md`, never in the scratchpad. The brief holds:
-
-- **Who it is and who started it**: "You are `<peer>`, a peer started by `<parent>`."
-- **What to read first**: `../agents/rules.md`, the skill the job needs (`pr-review`, `manual-test`, …), and the topic's hand-over or plan files.
-- **The job**: the targets with their exact heads or paths, and what to check.
-- **The limits**: what it must never do — post, push, `checkout` in a shared checkout, approve anything, print a secret.
-- **The report**: one file it writes, `.workspace/<topic>/crew/<job>-<peer>.md`, then one `SendMessage` line to `<parent>` naming the file, then wait.
+Copy [assets/brief-template.md](assets/brief-template.md) to the crew's run folder, `.workspace/board/<topic>/runs/<crew>/brief-<peer>.md`, never the scratchpad, and fill every section: who it is and who started it, what to read first, the job, the limits, and the report — its path, `.workspace/board/<topic>/runs/<crew>/<job>-<peer>.md`, and its shape (result line, files, failures, unproved).
 
 ## 3. Build the tool list
 
@@ -44,7 +38,7 @@ The peer runs with nobody at its permission prompts, so give it exactly what the
 
 ## 4. Pick the model and effort
 
-Use the table in the `mode-pick` skill: Haiku `low` for a lookup or a re-run, Sonnet `medium` for a bounded build or a doc edit, Opus `high` for a review, a design or a final pass. A role card (`--agent tester`, `developer`, `architect`, `researcher`) adds that role's rules.
+Use the `mode-pick` table. A role card (`--agent tester`, `developer`, `architect`, `researcher`) adds that role's rules.
 
 ## 5. Start it, then type the first task
 
@@ -76,13 +70,12 @@ It returns when the peer writes the report file, exits, or waits at a permission
 
 - Its `SendMessage` arrives as a new turn. Read the report file it names; the message is a pointer, not the result.
 - Check its claims the way the `verify-a-claim` skill says before you relay them.
-- Stop it when its job is done: `python3 $P stop <peer>`. Then remove its state folder, `$TMPDIR/peerctl/<peer>`.
+- Stop it when its job is done: `python3 $P stop <peer>`. It also removes the peer's state folder.
 
 ## Traps
 
 - **A process listing (`ps aux`, `pgrep -fl`) prints every session's command line**, prompts included. Never run one, and forbid it in the brief.
 - **Stop a peer by `peerctl stop` or the PIDs in `list`**, never by a name pattern.
-- **`peerctl` keeps the exact start command** in `$TMPDIR/peerctl/<peer>/cmd`. Read it to check what a peer was given.
+- **`peerctl` keeps the exact start command** in `$TMPDIR/peerctl/<peer>/cmd` until `stop`. Read it to check what a peer was given.
 - **A headless `claude -p` peer** sends one result and exits, so it takes no second task. Use `peerctl` for anything longer.
-- **A peer that may itself run `peerctl`** is refused by the auto-mode classifier ("Create Unsafe Agents") unless the person added the allow rule. Only a crew leader starts peers.
 - **macOS has no `timeout` command.** `watch` takes its own limit in minutes.

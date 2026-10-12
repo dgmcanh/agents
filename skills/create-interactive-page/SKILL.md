@@ -9,7 +9,7 @@ A plan, an investigation or a review is read by people deciding whether to appro
 
 **Where a doc in `docs/` covers the same ground, that doc stays the source of truth.** The page is a second rendering of it for a different reader, not a replacement, and the two say the same things.
 
-Load `artifact-diagramming` before drawing anything.
+Load the brand skill the workspace `CLAUDE.md` names, then `artifact-design`, and `artifact-diagramming` before drawing anything.
 
 ## The shape that works
 
@@ -27,7 +27,7 @@ Drop any section the work does not have. Never pad one to fill the shape.
 
 ## A user guide or a feature introduction
 
-A page that teaches end users or ops to use a feature shows the feature as it is now: what it is for, then each task as steps with a screenshot of the screen they act on. It has no before/after, no "what changed", no "what is broken today" and no list of defects found on the way (Canh, 2026-10-08). The reader has never seen an earlier version, so a comparison only adds noise. The plan shape above does not apply.
+A page that teaches end users or ops to use a feature shows the feature as it is now: what it is for, then each task as steps with a screenshot of the screen they act on. It has no before/after, no "what changed", no "what is broken today" and no list of defects found on the way. The reader has never seen an earlier version, so a comparison only adds noise. The plan shape above does not apply.
 
 ## Before and after, side by side
 
@@ -51,6 +51,8 @@ Every one of these shipped at least once and was only caught by rendering the pa
 - **An upward connector needs its endpoint below the target box**, not above it, or the arrowhead lands outside and points the wrong way.
 - **Size by `viewBox` and check the widest column fits.** Columns of 158px each need their total width in units, and the overflow is simply cut off.
 - **Cap the rendered width.** A 330-unit `viewBox` stretched to a 500px column scales the text with it and the diagram reads as twice the size it was designed at.
+- **A local page defines `[hidden] { display: none !important; }` itself.** The publish skeleton adds that rule only on publish, and an author `display: grid` on a tab panel beats the browser's own hidden rule, so every panel shows at once.
+- **Force the theme per screenshot with `data-theme` on the root element.** Headless Chrome follows the OS theme, so a "light" shot taken on a dark machine comes out dark.
 
 ## Say only what was measured
 
@@ -71,13 +73,13 @@ A plan page is quoted back at people. These rules keep it honest.
 Reading the markup does not tell you whether the page is right. Render it headless and look.
 
 ```bash
-node <this skill>/scripts/audit-artifact.mjs <file.html> [outDir]
+node "$HOME"/workspace/agents/skills/create-interactive-page/scripts/audit-artifact.mjs <file.html> [outDir]
 ```
 
-It reports: page errors, text overlapping a box, text outside its `viewBox`, whether the body scrolls sideways, and counts of the elements you expect. It screenshots the first of each repeated block so you can look at one rather than all.
+It drives `agent-browser`, which must be on `PATH`; the `manual-test` skill's `references/browser.md` holds the setup. It reports: page errors, text overlapping a box, text outside its `viewBox`, whether the body scrolls sideways, and counts of the elements you expect. It screenshots the first of each repeated block so you can look at one rather than all.
 
 **Then open the screenshots.** The audit catches geometry; it cannot tell you a label is wrong or an arrow points at the wrong box. Check both themes — the page renders in the reader's, not yours.
 
 ## Publishing
 
-The page is delivered only when published and the link handed back. Ask once before the first publish, per the workspace's outbound rule; a republish in the same session needs no second ask. Republish from the same file path to keep the URL, and keep the page and its source doc in step.
+The page is delivered only when published and the link handed back. The workspace's outbound rule covers the ask. Republish from the same file path to keep the URL, and keep the page and its source doc in step.

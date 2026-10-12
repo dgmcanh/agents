@@ -17,5 +17,9 @@ printf '%s\n' '{"type":"assistant","message":{"usage":{"input_tokens":100,"cache
 out=$(python3 "$P" context "$T" 1000 2>&1)
 case "$out" in *"400 of 1000 tokens"*) echo "ok   context reads a transcript file";; *) echo "FAIL context on a transcript file: $out"; fail=1;; esac
 rm -f "$T"
+sh -c 'exit 0' & dead=$!; wait $dead
+mkdir -p "$PEERCTL_STATE/pc-gone" && echo "driver $dead claude $dead" > "$PEERCTL_STATE/pc-gone/pid"
+out=$(python3 "$P" stop pc-gone 2>&1)
+if [ -e "$PEERCTL_STATE/pc-gone" ]; then echo "FAIL stop left the state folder: $out"; fail=1; else echo "ok   stop removes the state folder"; fi
 rm -rf "$PEERCTL_STATE"
 exit $fail

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-check for push_local. Builds a throwaway repo plus a bare "remote" and asserts each outcome.
 set -uo pipefail
-. "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+. "$(cd "$(dirname "$0")/.." && pwd)/lib.sh"
 
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 rem="$t/remote.git"; git init -q --bare "$rem"

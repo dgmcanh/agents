@@ -54,13 +54,13 @@ def main():
     if not m or m.group(1).endswith("-0"):
         return 0
     key = m.group(1)
-    for item in glob.glob(os.path.join(board, "*", "*", "*", "item.md")):
+    for item in glob.glob(os.path.join(board, "*", "*", "item.md")) + glob.glob(os.path.join(board, "*", "*", "*", "item.md")):
         mt = meta(item)
         if key in (mt.get("id"), mt.get("jira")) and mt.get("status") in OPEN:
             return 0
     reason = (f"No board item holds {key} at building, built or testing, and this tree's branch is `{branch}`. Register the work first: "
-              f"`python3 ../agents/skills/board/scripts/board.py add <topic> adhoc {key} --title … --jira {key} --status building --owner <your session>` "
-              f"(the `board` skill), then repeat this edit.")
+              f"`python3 ../agents/skills/board/scripts/board.py add <topic> {key} --title … --jira {key} --status building --owner <your session>` "
+              f"(the `board` skill; for an epic key the block is `epic`, never the key), then repeat this edit.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}))
     return 0
 

@@ -10,11 +10,11 @@ gate() { printf '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an edit on a ticket branch with no item is refused"
 ok "$(gate "$WS/source/plain/a.ts" | grep -c deny)" "0" "a DPT-0 branch is not gated"
 ok "$(gate "$WS/docs/x.md" | grep -c deny)" "0" "a file outside a git tree is not gated"
-python3 "$B" --root "$WS/.workspace/board" add t adhoc DPT-77 --title x --status building --owner me > /dev/null
+python3 "$B" --root "$WS/.workspace/board" add t DPT-77 --title x --status building --owner me > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "an item at building opens the tree"
 python3 "$B" --root "$WS/.workspace/board" mv DPT-77 done > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item at done closes it again"
-python3 "$B" --root "$WS/.workspace/board" add t adhoc X-1 --title y --jira DPT-77 --status building > /dev/null
+python3 "$B" --root "$WS/.workspace/board" add t epic X-1 --title y --jira DPT-77 --status building > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a jira field matches too"
-ok "$(gate "$WS/.workspace/board/t/adhoc/X-1/item.md" | grep -c deny)" "0" "a board file is never gated"
+ok "$(gate "$WS/.workspace/board/t/epic/X-1/item.md" | grep -c deny)" "0" "a board file is never gated"
 rm -rf "$T"; exit $fail

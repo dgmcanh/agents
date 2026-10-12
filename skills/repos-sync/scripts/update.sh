@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-# Pull each PR's head branch from the remote, merge its own base branch in, push it back.
-# Args: zero or more PR URLs. Zero = every open PR authored by the gh user.
-# A PR is only touched when its head branch exists as a local branch in a bench/ or source/ checkout.
-# Local commits the remote head lacks are pushed first, when they are a strict fast-forward of it.
-# After a push the checkout's own local branch is fast-forwarded to match — in its own
-# worktree when one has it checked out — unless it diverged or that worktree is dirty.
-# A stack is walked bottom-up: main into 1, the pushed 1 into 2, the pushed 2 into 3.
-# Conflicts stop that PR and leave the worktree for a human/agent; nothing is ever forced.
+# Merge each open PR's own base into its head and push it back; the repos-sync SKILL.md phase 2 says the rest.
+# Args: zero or more PR URLs; zero = every open PR the gh user opened.
 set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
@@ -16,9 +10,7 @@ map="$work/repos.tsv"
 queue="$work/queue.tsv"
 : > "$queue"
 
-# Fast-forward a local branch to $3 and print a note for the result line.
-# ff_branch moves a branch nothing has checked out, and ff-only merges one that
-# a worktree does have checked out. Silent when the branch is absent or already there.
+# Fast-forward a local branch to $3, inside its worktree when one has it checked out; prints a note for the result line.
 ff_local() {
   case $(ff_branch "$1" "$2" "$3") in
     ok)          printf ' + local %s' "$2" ;;
@@ -83,9 +75,7 @@ while IFS=$'\t' read -r pr num head base slug head_url repo; do
   git -C "$repo" fetch -q "$head_url" "$head" || { echo "FAIL $pr: fetch head"; continue; }
   head_sha=$(git -C "$repo" rev-parse FETCH_HEAD)
 
-  # local commits the remote head does not have, and nothing diverged -> push them first,
-  # so the PR carries the work before the base is merged in. Never a force: a local branch
-  # that is not a strict fast-forward of the remote head is left alone and reported.
+  # push local commits the remote head lacks first, fast-forward only, so the PR carries them before the merge
   push_note=""
   case $(push_local "$repo" "$head" "$head_url" "$head_sha") in
     pushed)   head_sha=$(git -C "$repo" rev-parse "refs/heads/$head"); push_note=" + pushed local $head" ;;

@@ -40,7 +40,9 @@ whose errors nobody catches — the next session believes it. So:
 ## The shape
 
 Not every topic needs every section, and a section with nothing true in it is left out. Keep the
-order — the next session reads top to bottom and acts before it finishes.
+order — the next session reads top to bottom and acts before it finishes. Start from
+[assets/prompt-template.md](assets/prompt-template.md), which holds these headings with a placeholder
+under each.
 
 1. **Title and the one paragraph under it.** What to carry on, which workspace to paste it into,
    which role the session takes, and the one thing that mattered most about the last run.
@@ -61,9 +63,8 @@ order — the next session reads top to bottom and acts before it finishes.
    earned it. Skip the ones already in a rulebook.
 10. **Running the work.** Team or solo and why, which paths parallel agents must not share, what the
     shared checkout costs.
-11. **The rules that bind you.** Name the rulebooks the hook loads and do not restate them. Name the
-    handful that bite in the first hour — a subagent gets none of that hook, so any brief must name
-    the shared rules file.
+11. **The rules that bind you.** Name the rulebooks and the rules that bite in the first hour; do
+    not restate them. What a subagent brief must carry is `rules.md`'s.
 12. **Do not.** The things a fresh session will reach for that this topic has already refused.
 13. **When the design is wrong.** How this topic handles a spec that disagrees with the code.
 
@@ -77,13 +78,11 @@ order — the next session reads top to bottom and acts before it finishes.
   the file.
 - **Absolute state, never relative.** Dates, shas, counts, exact commands. "Recently", "the other
   day" and "the last one" are unreadable in a fresh session.
-- **No estimates and no phases.** This workspace does neither, and a parked topic is not the
-  exception.
+- **No estimates and no phases** — the `planning-work` skill owns that ban, and a parked topic is
+  not the exception.
 - **Overwrite the file.** Do not append a new run to the bottom — the file is the state now, and the
   history lives in the run documents and the decision log.
-- **Never restate a mode-scoped rule without its mode.** "Keep no `now` files" holds for a one-session crew
-  and not for a peer crew; a parked prompt names the mode the next work runs in and points at
-  `docs/agents/crew.md` and the `mode-pick` skill for what that mode keeps, instead of copying the rule.
+- **Name the mode the next work runs in and point at its owner** (the `mode-pick` skill); never copy a mode-scoped rule into the prompt.
 
 ## Parking a crew
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-check for ff_branch. Builds a throwaway repo and asserts each outcome.
 set -uo pipefail
-. "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+. "$(cd "$(dirname "$0")/.." && pwd)/lib.sh"
 
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 r="$t/repo"; git init -q "$r"; cd "$r"

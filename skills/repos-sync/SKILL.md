@@ -6,24 +6,27 @@ description: Sync every checkout under a workspace's `source/` folder, then brin
 # Sync the repos, then update the pull requests
 
 ```bash
-../agents/skills/repos-sync/run.sh                        # sync, then every open PR you opened
-../agents/skills/repos-sync/run.sh <pr-url> [<pr-url> ...] # sync, then only those PRs
-../agents/skills/repos-sync/sync.sh                       # phase 1 alone
-../agents/skills/repos-sync/update.sh [<pr-url> ...]      # phase 2 alone
-../agents/skills/repos-sync/prune.sh [--branches | --yes] # phase 3 alone; no flag only reports
+S="$HOME"/workspace/agents/skills/repos-sync/scripts
+"$S"/run.sh                         # sync, then every open PR you opened
+"$S"/run.sh <pr-url> [<pr-url> ...] # sync, then only those PRs
+"$S"/sync.sh                        # phase 1 alone
+"$S"/update.sh [<pr-url> ...]       # phase 2 alone
+"$S"/prune.sh [--branches | --yes]  # phase 3 alone; no flag only reports
 ```
 
-Run from the workspace root. The scripts do the git work; this page is what their output means and what stays yours.
+Run from the workspace root. The scripts do the git work, with `scripts/lib.sh` holding the helpers they share; this page is what their output means and what stays yours.
 
-- **Phase 1 — sync.** Fetches every repo under `source/` and fast-forwards every tracking branch, inside its worktree when one has it checked out. Never switches a branch. A dirty tree or a diverged branch is reported and skipped. First it adds nested worktree folders and `node_modules` symlinks to the repo's `.git/info/exclude`, so they no longer make a checkout read dirty. `docs/` and `bench/` repos are not touched.
+Self-check after changing a script: run each of `scripts/tests/test-ff-branch.sh`, `test-ignore-noise.sh` and `test-push-local.sh` with `bash`. Each builds a throwaway repo, prints `ok` or `FAIL` lines and ends with `PASS` when all hold.
+
+- **Phase 1 — sync.** Fetches every repo under `source/` and fast-forwards every tracking branch, inside its worktree when one has it checked out. Never switches a branch. A dirty tree or a diverged branch is reported and skipped; nested worktrees and `node_modules` symlinks never count as dirty. `docs/` and `bench/` repos are not touched.
 - **Phase 2 — PRs.** Per open PR with a local head branch: push unpushed local commits (fast-forward only; a diverged local branch is reported, not pushed), merge the PR's own base — not always `main` — into head in a detached worktree under `$TMPDIR/pr-update/`, push, fast-forward the local head and base. A stack is walked bottom-up. Lines read `OK`, `SKIP`, `FAIL` or `CONFLICT`.
 - **Phase 3 — prune.** Removes a worktree and branch only when its PR merged, the local tip is the merged head or an ancestor, no open PR uses the name, and the worktree is clean. A local branch under any name whose tip is a merged PR's head counts as merged too, for example `pr-424-review`. A detached worktree is removed when it is clean and its HEAD is on a remote branch or is a merged PR's head. A branch with commits after the merge is kept as `commits-after-merge`. A dirty worktree is always kept: its untracked files are someone's, so ask before you `--force` it.
 
 ## What stays yours
 
-- **Run it end to end without asking.** Loading this skill answers the ask-before-push rule. Stop only for a decision the user has not made: a `CONFLICT` that is a real code call, a `FAIL`, a request to force.
+- **Run it end to end without asking.** The pushes are covered by the workspace `CLAUDE.md` exception "updating a pull request we opened needs no ask". Stop only for a decision the user has not made: a `CONFLICT` that is a real code call, a `FAIL`, a request to force.
 - **A `CONFLICT` line**: the worktree is left mid-merge. Resolve, then run the command printed on the line. A conflict low in a stack means re-run the PRs above it afterwards. A re-run skips a PR whose conflict worktree still exists.
 - **A conflicted lockfile is regenerated**, never hand-merged: take the base's copy, re-run the install with the version the repo's `CLAUDE.md` pins.
 - **Never force.** A rejected push means the head moved; re-run that PR.
 - **The worktrees live in `.workspace/.wt/<name>`**, flat, several repos' trees side by side; a path missing from one repo's `worktree list` is not an orphan. Never `rm -rf` one.
-- **`remote: Repository not found` on every repo is the wrong `gh` account**, not a deleted repo. `gh auth status`; switch to `canhextalteos` (work) from `dgmcanh` (personal) with `gh auth switch -h github.com -u canhextalteos`.
+- **`remote: Repository not found` on every repo is the wrong `gh` account**, not a deleted repo. Run `gh auth status`, then switch to the work account named in the workspace's user profile: `gh auth switch -h github.com -u <work login>`.

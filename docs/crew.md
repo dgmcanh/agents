@@ -15,7 +15,7 @@ A crew is a set of Claude Code sessions on one topic, each in one role, coordina
 
 ## The files that carry the state
 
-Files, not messages, hold what a member must remember, in the crew folder `.workspace/board/<topic>/runs/<crew>/`; an item's results go in the item's `evidence/` on the board, and worktrees in `.workspace/.wt/<name>`. Which files a mode keeps depends on the mode the `mode-pick` skill picked: a one-session crew of subagents keeps the first column's `yes` rows; a peer crew, manual or auto, keeps every row, because its members outlive an item or share a tree. An Independent session has no crew folder.
+Files, not messages, hold what a member must remember, in the crew folder `.workspace/board/<topic>/runs/<crew>/`; an item's results go in the item's `artifacts/evidence/` on the board, and worktrees in `.workspace/.wt/<name>`. Which files a mode keeps depends on the mode the `mode-pick` skill picked: a one-session crew of subagents keeps the first column's `yes` rows; a peer crew, manual or auto, keeps every row, because its members outlive an item or share a tree. An Independent session has no crew folder.
 
 | File | Holds | Written by | One-session crew | Peer crew |
 | --- | --- | --- | --- | --- |
