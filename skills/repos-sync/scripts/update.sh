@@ -70,10 +70,15 @@ done
 # --- update, in that order ---
 while IFS=$'\t' read -r pr num head base slug head_url repo; do
   wt="$work/$(echo "$slug" | tr / -)-$num"
-  [ -d "$wt" ] && { echo "SKIP $pr: worktree $wt still there (unresolved conflict?)"; continue; }
-
   git -C "$repo" fetch -q "$head_url" "$head" || { echo "FAIL $pr: fetch head"; continue; }
   head_sha=$(git -C "$repo" rev-parse FETCH_HEAD)
+
+  if [ -d "$wt" ]; then
+    [ "$(resolved_wt "$wt" "$head_sha")" = resolved ] || { echo "SKIP $pr: worktree $wt still there (unresolved conflict?)"; continue; }
+    echo "OK   $pr: conflict resolved and pushed$(ff_local "$repo" "$head" "$head_sha")"
+    git -C "$repo" worktree remove "$wt"
+    continue
+  fi
 
   # push local commits the remote head lacks first, fast-forward only, so the PR carries them before the merge
   push_note=""

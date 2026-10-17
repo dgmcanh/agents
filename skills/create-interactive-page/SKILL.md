@@ -9,19 +9,39 @@ A plan, an investigation or a review is read by people deciding whether to appro
 
 **Where a doc in `docs/` covers the same ground, that doc stays the source of truth.** The page is a second rendering of it for a different reader, not a replacement, and the two say the same things.
 
-Load the brand skill the workspace `CLAUDE.md` names, then `artifact-design`, and `artifact-diagramming` before drawing anything.
+Build the page on the house style below, then load `artifact-design`, and `artifact-diagramming` before drawing anything.
+
+## The house style
+
+Every page starts here, per the house-style rule in `../agents/rules.md`.
+
+- **Copy `assets/starter.html` to the page's path and fill in its body.** It holds the shadcn neutral theme in light and dark, the system font for every role with no web font, shadcn/typeset with the `typeset-docs` preset, the page frame (index, cards, badges, alerts, tabs) and the display controls.
+- **Put prose inside `<article class="typeset typeset-docs">`, with no classes on its elements.** The wrapper styles the headings, paragraphs, lists, tables, code and blockquotes.
+- **Mark a card row, a tab row or a diagram inside that article `not-typeset`.** Typeset re-spaces everything it reaches. The starter gives a `not-typeset` block the same space above as a paragraph.
+- **Wrap a wide table or code block in `<div class="typeset-scroll">`**, so it scrolls instead of squeezing.
+- **Never reset `p`, `h1` to `h6`, `ul`, `ol` or `table` in page CSS.** Typeset sits in `@layer components`, so any unlayered rule beats it and its spacing goes without a warning.
+- **Take every colour from the theme tokens**: `--foreground`, `--muted-foreground`, `--border`, `--card`, `--muted`, `--primary`, `--destructive`. A page that needs another hue, such as a diagram's status colours, adds it as a token in `:root` and in each dark block.
+- **No page header. The index on the right is the navigation.** It lists every `h2` with an `id` in `main` and marks the one in view, so give each section heading an `id`. Below 64rem the index hides.
+- **Keep the display controls**, bottom right: the readable line length toggle, off by default so the page fills the window, which caps prose at 42em when on, and the light / dark / system switch, on system by default. Both keep the reader's choice in `localStorage`.
+- **Set every font size in rem**, never px or em, so the page follows the reader's browser font size.
+- **Code is set in the system sans font too**, so a code block does not line up columns. Draw an aligned diagram as SVG, never as text art.
+- **The starter's typeset block is edited**: every font size is rem, the 1.125 phone bump is gone, and code in `h1` to `h3` keeps 0.85 of the heading size. To update typeset, download `https://ui.shadcn.com/typeset.css`, apply those edits again, and replace the block from `shadcn/typeset from` to `end shadcn/typeset`.
 
 ## The shape that works
 
 Written for a delivery plan; a findings page or a write-up uses the same spine with different sections. In this order — each earns its place by answering a question the one above it raises.
 
 1. **Masthead** — what the work is, in one paragraph a non-specialist finishes. Then a row of pull-request links, one per ticket, once they exist.
-2. **A number band** — the two or three figures the whole case rests on, as stat tiles, plus a meter where a figure sits against a limit. This is what a reader quotes afterwards.
-3. **What is broken today** — one card per root cause, each carrying its `path:line`. Three or four, not ten.
+2. **A number band** — only when the case rests on measured or specified figures, as stat tiles, plus a meter where a figure sits against a limit. A tile that counts things is not one; drop the band rather than fill it.
+3. **Faults today** — a bullet list, one bullet per root cause: a bold lead, the cause, its `path:line`. Three or four, not ten.
 4. **The work itself** — a sticky spine listing each ticket, and a detail panel for the selected one. Put the before/after diagram at the top of the panel, then what changes, then the traps, then the acceptance checklist.
 5. **A mechanism table** — for each kind of change, the route it takes and what it costs. This is the section people come back for.
 6. **A step-by-step runbook** — numbered, each step naming why it matters, the exact command, and the value to expect.
-7. **What "done" means** — the checks, as a short list.
+7. **Done criteria** — the checks, as a short list.
+
+**No heading is a question**, direct or indirect — not `What is broken today`, `How the flow gets its answer`, `Where each change ships`, `What changes`. Name the thing: `Faults today`, `Answer path options`, `Ship routes`, `Changes`.
+
+**A list of short points is bullets, never cards.** Faults, decisions, gaps, checks: one bullet each, a bold lead then the text. A card is for a block the reader acts on as a unit, such as an option with its for and against.
 
 Drop any section the work does not have. Never pad one to fill the shape.
 
@@ -58,12 +78,13 @@ Every one of these shipped at least once and was only caught by rendering the pa
 
 A plan page is quoted back at people. These rules keep it honest.
 
-- **Mark work that has not landed.** A chip saying `in flight` on the ticket, and a line under the diagram saying the after state is the design under build rather than a measured result. Update it when it lands.
+- **No progress chip on a plan.** Never a badge or line saying a plan or an item is unbuilt — `Plan, nothing built`, `not started`, `design, not built`, `No pull requests yet`. A plan is unbuilt by definition. Once work lands, the pull-request links in the masthead say so.
+- **No counting.** Never count the things you then name — not in a stat tile (`3 of 8`, `0 routes`), not in prose (`both mails`, `two calls`, `one call intent and one deadline intent`). Name them instead. A number stays only when it is a measured or specified fact, such as a configured duration.
 - **Numbers carry their provenance.** "Measured on a 10,141-document corpus, four consecutive runs" rather than "no writes are lost". Where a figure came from one environment, say which, so a reader compares against their own rather than adopting yours.
 
 ## Write it for any environment
 
-- **No fixed ports, container names, local paths or coordination files** — the local-reference ban.
+- **No fixed ports, container names, local paths, coordination files, or "proved on the local stack"** — the local-reference ban. State the fact without where it was proved.
 - **Name endpoints with variables** — `$SEARCH`, `$EDGE` — and set them in the setup block.
 - **Prefer the console syntax people actually use** for a datastore: `GET /index/_mapping` rather than a `curl` wrapped around a parser. It is shorter and it belongs to no environment.
 - **State expected values as measurements, not as facts about one stack.**

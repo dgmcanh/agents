@@ -40,6 +40,9 @@ for repo in source/*/ bench/*/; do
   merged=$(gh pr list --repo "$slug" --state merged --limit 1000 \
     --json headRefName,headRefOid --jq '.[] | "\(.headRefName) \(.headRefOid)"' 2>/dev/null) ||
     { echo "$repo: gh pr list failed, skipped"; continue; }
+  # --state closed includes merged PRs, hence the mergedAt filter
+  closed=$(gh pr list --repo "$slug" --state closed --limit 1000 --json headRefName,headRefOid,number,mergedAt \
+    --jq '.[] | select(.mergedAt == null) | "\(.headRefName) \(.headRefOid) \(.number)"' 2>/dev/null)
   open=" $(gh pr list --repo "$slug" --state open --limit 1000 \
     --json headRefName --jq '.[].headRefName' 2>/dev/null | tr '\n' ' ')"
 
@@ -50,7 +53,10 @@ for repo in source/*/ bench/*/; do
   while IFS=$'\t' read -r path branch; do
     { [ -z "$path" ] || [ "$path" = "$main" ]; } && continue
     case "$open" in *" $branch "*) echo "keep   $path ($branch: open PR)"; continue ;; esac
-    landed "$repo" "$branch" || { echo "keep   $path ($branch: no merged PR holding its tip)"; continue; }
+    if ! landed "$repo" "$branch"; then
+      c=$(closed_pr "$repo" "$branch" "$closed")
+      echo "keep   $path ($branch: ${c:-no merged PR holding its tip})"; continue
+    fi
     [ -n "$(git -C "$path" status --porcelain)" ] && { echo "keep   $path ($branch: dirty)"; continue; }
 
     if [ "$wt_yes" = 0 ]; then
@@ -97,6 +103,9 @@ for repo in source/*/ bench/*/; do
       fi
     elif awk -v b="$br" '$1==b{f=1} END{exit !f}' <<< "$merged"; then
       kept="$kept $br(commits-after-merge)"
+    else
+      c=$(closed_pr "$repo" "$br" "$closed")
+      [ -n "$c" ] && kept="$kept $br($c)"
     fi
   done
   if [ -n "$gone$kept" ]; then

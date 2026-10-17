@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn board tauri-builds; do
+for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn board tauri-builds self-improve; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -99,6 +99,19 @@ for g in pre:
         if not any(h.get("command") == GATE for h in g.get("hooks", [])):
             g["hooks"].append({"type": "command", "command": GATE})
         break
+# no (<person>, <date>) tag in a rule file: refused on Edit/Write, re-read after a Bash write
+ATTR = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/no-attribution.py"'
+for g in pre:
+    if g.get("matcher") == "Edit|MultiEdit|Write|Read":
+        if not any(h.get("command") == ATTR for h in g.get("hooks", [])):
+            g["hooks"].append({"type": "command", "command": ATTR})
+        break
+if not any(h.get("command") == ATTR for g in post for h in g.get("hooks", [])):
+    group = next((g for g in post if g.get("matcher") == "Bash"), None)
+    if group is None:
+        group = {"matcher": "Bash", "hooks": []}
+        post.append(group)
+    group["hooks"].append({"type": "command", "command": ATTR})
 # the Definition of Done: at every submission (commit, push, PR, tracker transition, status cell) and at a done claim
 DOD = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/dod-gate.py"'
 for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "PreToolUse"),

@@ -37,6 +37,31 @@ push_local() {
   git -C "$repo" push -q "$url" "$cur:refs/heads/$branch" && echo pushed || echo fail
 }
 
+# resolved_wt <wt> <remote-head-sha>: a CONFLICT worktree whose merge is committed, clean and pushed is done.
+# Echoes one word: resolved | pending
+resolved_wt() {
+  local wt=$1 remote=$2
+  git -C "$wt" rev-parse -q --verify MERGE_HEAD >/dev/null && { echo pending; return; }
+  [ -n "$(git -C "$wt" status --porcelain)" ] && { echo pending; return; }
+  [ "$(git -C "$wt" rev-parse HEAD)" = "$remote" ] && echo resolved || echo pending
+}
+
+# closed_pr <repo> <branch> <closed-list>: echo "closed-unmerged #<n>", plus ", local commits after it" when that PR misses the tip.
+# Echoes nothing when the branch has no closed-unmerged PR. <closed-list> lines: "<headRefName> <headRefOid> <number>".
+closed_pr() {
+  local tip oid n last=""
+  tip=$(git -C "$1" rev-parse -q --verify "refs/heads/$2") || return 0
+  while read -r _ oid n; do
+    last=$n
+    if [ "$tip" = "$oid" ] || { git -C "$1" cat-file -e "$oid^{commit}" 2>/dev/null &&
+        git -C "$1" merge-base --is-ancestor "$tip" "$oid"; }; then
+      echo "closed-unmerged #$n"; return 0
+    fi
+  done < <(awk -v b="$2" '$1==b' <<< "$3")
+  [ -n "$last" ] && echo "closed-unmerged #$last, local commits after it"
+  return 0
+}
+
 # ignore_noise <repo>: exclude nested worktree folders and node_modules symlinks (`node_modules/` misses a symlink),
 # which otherwise make the checkout read dirty, so every branch in it is skipped.
 ignore_noise() {

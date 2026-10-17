@@ -29,6 +29,7 @@ A cargo `target/` is the biggest thing a Rust or Tauri tree makes, and it grows 
 - **In a git worktree under `.workspace/.wt/`**, never in a board item's `artifacts/` folder. A scratch export that has to build takes `--target-dir` outside the board.
 - **One `target/` per tree that builds in parallel.** A shared `CARGO_TARGET_DIR` blocks each build on cargo's directory lock and rebuilds whatever the other tree changed, so lanes lose more time than they save disk.
 - **A tester or a freeze builds with `CARGO_INCREMENTAL=0`.** Incremental state only speeds up the next edit, and a frozen tree has none.
+- **A tree moved to another folder needs `cargo clean` before its next build.** Build-script output under `target/` keeps the old absolute path, so tauri's build script fails with "failed to read plugin permissions" naming the old folder, and clippy and `cargo test` fail with it.
 - **`tauri build --no-bundle`** when nothing needs the `.app` or the installer. A bundle is a full copy of the binary and its assets under `target/<profile>/bundle/`.
 
 ## What the board item keeps
