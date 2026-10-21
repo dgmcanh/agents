@@ -90,7 +90,7 @@ def skip(path):
 def pre(data):
     ti = data.get("tool_input", {}) or {}
     path = ti.get("file_path", "")
-    if not CODE.search(path):
+    if skip(path):
         return 0
     written = [ti.get("content", ""), ti.get("new_string", "")]
     written += [e.get("new_string", "") for e in (ti.get("edits") or [])]

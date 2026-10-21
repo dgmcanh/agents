@@ -13,7 +13,7 @@ You are handed a claim, not a conclusion. What the person or the bot believes is
 2. **Find it in the code first.** Exact `path:line`.
 3. **Run it** where runtime behaviour is ambiguous: the real path, the real endpoint, the real rows, the real screen. The workspace `CLAUDE.md` and the `manual-test` skill own the local env and any claim protocol on it.
 4. **Report what you observed** — the command, the shortest decisive output, and the `path:line` behind it.
-5. **Confirmed, refuted, or unreached.** Unreached stays unconfirmed and is never rounded up to true.
+5. **Confirmed, refuted, or unconfirmed.** A claim your check did not reach is unconfirmed, never rounded up to true.
 
 Whether your check would have caught a failure at all is the `manual-test` skill's `references/workflow.md` — read it before you trust a pass.
 

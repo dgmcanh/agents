@@ -39,8 +39,14 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn board tauri-builds self-improve; do
+for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn board tauri-builds remove-project; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
+done
+
+# Commands only the user starts; drop the skill link each one replaced.
+for c in repos-sync self-improve; do
+  [ -L ".claude/skills/$c" ] && rm ".claude/skills/$c"
+  link ".claude/commands/$c.md" "../../../agents/commands/$c.md"
 done
 
 # The cargo profile from tauri-builds, for every Rust tree in the workspace;
@@ -51,7 +57,7 @@ else
   link .cargo/config.toml ../../agents/skills/tauri-builds/assets/cargo-config.toml
 fi
 
-for f in mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code crew.md definition-of-done.md work-size.md; do
+for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code crew.md definition-of-done.md work-size.md; do
   link "docs/agents/$f" "../../../agents/docs/$f"
 done
 
@@ -61,11 +67,14 @@ p = pathlib.Path(".claude/settings.json")
 d = json.loads(p.read_text()) if p.exists() else {}
 d.setdefault("permissions", {})["additionalDirectories"] = sorted(
     set(d.get("permissions", {}).get("additionalDirectories", [])) | {"../agents"})
+# rules.md in chunks under the 10,000-character hook output cap; a single `cat` is cut to a 2 KB preview
 CAT = 'cat "$CLAUDE_PROJECT_DIR/../agents/rules.md"'
+LOAD = ['python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/load-rules.py" %d' % n for n in (1, 2, 3)]
 groups = d.setdefault("hooks", {}).setdefault("SessionStart", [])
-already = any(h.get("command") == CAT for g in groups for h in g.get("hooks", []))
-if not already:
-    groups.append({"hooks": [{"type": "command", "command": CAT}]})
+for g in groups:
+    g["hooks"] = [h for h in g.get("hooks", []) if h.get("command") not in [CAT] + LOAD]
+groups[:] = [g for g in groups if g["hooks"]]
+groups.append({"hooks": [{"type": "command", "command": c} for c in LOAD]})
 
 # the comment cap: PreToolUse, so it refuses the write instead of nagging after it,
 # and Read is in the matcher so the cap is stated before the first code file is written
@@ -123,6 +132,15 @@ for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "Pr
         groups.append(group)
     if not any(h.get("command") == DOD for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": DOD})
+# the confidence line: every reply that ends a turn carries one
+CONF = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/confidence-gate.py"'
+stops = d["hooks"].setdefault("Stop", [])
+group = next((g for g in stops if g.get("matcher") is None), None)
+if group is None:
+    group = {"hooks": []}
+    stops.append(group)
+if not any(h.get("command") == CONF for h in group["hooks"]):
+    group["hooks"].append({"type": "command", "command": CONF})
 # a subagent spawns no agent of its own; the hook refuses only calls that carry agent_id
 NEST = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/no-nested-agents.py"'
 group = next((g for g in pre if g.get("matcher") == "Agent"), None)
@@ -133,7 +151,7 @@ if not any(h.get("command") == NEST for h in group["hooks"]):
     group["hooks"].append({"type": "command", "command": NEST})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: SessionStart, comment-cap, no-counting, board gate, nested-agent and Definition of Done hooks, ../agents in additionalDirectories")
+print("  .claude/settings.json: SessionStart, comment-cap, no-counting, board gate, nested-agent, Definition of Done and confidence hooks, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

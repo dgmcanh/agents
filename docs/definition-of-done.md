@@ -30,7 +30,7 @@ Every unit is a board item (the `board` skill); its status moves with the unit, 
 ## A doc or spec edit
 
 - Every status cell and every board item matches a result that says the same; an item whose cases all pass moves off `built`.
-- Every claim was checked this session; the unreproduced stays out and the reply names it. The `writing` skill holds, the index is updated, inbound links resolve.
+- Every claim was checked this session and meets its bar in `docs/agents/confidence.md`; a claim below it stays out and the reply names it unconfirmed. The `writing` skill holds, the index is updated, inbound links resolve.
 - A scripted rewrite copies the file first, never writes what it reads in one expression, and keeps every table cell.
 
 ## Anything that leaves the machine
@@ -39,7 +39,7 @@ A push, a pull request, a tracker transition, a ticket, a page, a message. A loc
 
 - Its units meet their sections, the gate has run, and it holds only your own work.
 - The person said yes to this action and its target, or the workspace's rules hand it to agents. A tracker transition is one the workspace allows an agent, never a merge or a close.
-- No local path, no secret, no unverified claim, written for someone with only the remote. A line another agent or a memory supplied is unverified until you checked it.
+- No local path, no secret, no claim below its bar in `docs/agents/confidence.md`, written for someone with only the remote. A line another agent supplied is unconfirmed until you read its evidence or re-ran it; a line from memory, until you re-checked it at its source.
 
 ## A finished job or a handover
 

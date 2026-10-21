@@ -27,6 +27,14 @@ stopcase() { # stopcase <label> <bash command> <block|pass>
   [ "$got" = "$3" ] && echo "ok   stop after $1: $got" || { echo "FAIL stop after $1: $got, expected $3"; fail=1; }
   rm -f "$t"
 }
+t=$(mktemp); printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo x > src/a.ts"}}]}}' > "$t"
+o=$(python3 -c 'import json,sys; print(json.dumps({"session_id":"t-lag","hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[1],"last_assistant_message":"Done."}))' "$t" | python3 "$HOOK")
+case "$o" in *'"decision": "block"'*) echo "ok   stop reads the final reply from the payload";; *) echo "FAIL stop misses a final reply the transcript lacks"; fail=1;; esac; rm -f "$t"
+stopcase "a hook test script" "echo x > src/a.ts; sh hooks/tests/test_confidence_gate.sh" pass
+stopcase "a hook test runner" "echo x > src/a.ts; sh hooks/tests/dod-gate/run.sh" pass
+stopcase "a hook test script run by path" "echo x > src/a.ts; ./hooks/tests/test_confidence_gate.sh" pass
+stopcase "reading a test script" "echo x > src/a.ts; cat hooks/tests/test_x.sh" block
+stopcase "staging a test runner" "echo x > src/a.ts; git add tests/e2e/run.sh" block
 stopcase "python3 -c" "python3 -c 'print(1)'" pass
 stopcase "a redirect to /dev/null" "ls x 2>/dev/null" pass
 stopcase "a stdin script naming no code file" "$(printf "python3 - <<'EOF'\nprint(1)\nEOF")" pass
@@ -40,6 +48,29 @@ stopcase "a redirect into a scratch code file" "echo x > /private/tmp/scratchpad
 stopcase "a code script run into a log" "bash run-9.sh > out.log 2>&1" pass
 stopcase "tee into a code file" "echo x | tee -a src/a.ts" block
 stopcase "sed -i on a code file" "sed -i '' 's/a/b/' src/a.ts" block
+stopcase "GNU sed -i with -e on a code file" "sed -i.bak -e 's/a/b/' src/a.ts" block
+stopcase "sed -E -i on a code file after a doc read" "cat notes.md; sed -E -i '' 's/a/b/' src/a.ts" block
+stopcase "sed -i on a doc whose script names a code file" "sed -i '' 's/x/see kafka\/invoice-service.tf:75/' notes.md" pass
+stopcase "sed -i on a doc, then a read of a code file" "sed -i '' 's/a/b/' notes.md && cat src/a.ts" pass
+stopcase "sed -i on a doc with a comment naming a code file" "sed -i '' 's/a/b/' notes.md # see src/a.ts" pass
+stopcase "a comment line, then sed -i on a code file" "$(printf "# fix it, don't skip\nsed -i '' 's/a/b/' src/a.ts")" block
+stopcase "sed -i on a variable holding a code file" "F=src/a.ts; sed -i '' 's/a/b/' \$F" block
+stopcase "sed -i in a loop over code files" "for f in a.ts b.ts; do sed -i '' 's/x/y/' \"\$f\"; done" block
+stopcase "sed -i inside bash -c" "bash -c 'sed -i \"\" \"s/a/b/\" src/a.ts'" block
+stopcase "sed -i inside backticks" "x=\`sed -i '' 's/a/b/' src/a.ts\`" block
+stopcase "xargs sed -i over code files" "git ls-files '*.ts' | xargs sed -i '' 's/a/b/'" block
+stopcase "find -exec sed -i over code files" "find src -name '*.ts' -exec sed -i '' 's/a/b/' {} +" block
+stopcase "BSD sed -I on a code file" "sed -I .bak 's/a/b/' src/a.ts" block
+stopcase "sed -i inside a quoted command substitution" "echo \"\$(sed -i '' 's/a/b/' src/a.ts)\"" block
+stopcase "sed -i through eval" "eval \"sed -i '' 's/a/b/' src/a.ts\"" block
+stopcase "sed -i inside bash -l -c" "bash -l -c \"sed -i '' 's/a/b/' src/a.ts\"" block
+stopcase "sed -i in sh -c on a positional argument" "bash -c 'sed -i \"\" \"s/a/b/\" \"\$1\"' _ src/a.ts" block
+stopcase "find -exec sh -c sed -i over code files" "find src -name '*.ts' -exec sh -c 'sed -i \"\" \"s/a/b/\" \"\$1\"' _ {} \\;" block
+stopcase "sed -i with a command substitution in its script" "sed -i '' \"s#x#\$(python3 -c \"import os;print(1)\")#\" src/a.ts" block
+stopcase "sed with -i after the script" "sed 's/a/b/' -i src/a.ts" block
+stopcase "sed -i on a doc with a comment that has an apostrophe" "sed -i '' 's/a/b/' notes.md # don't touch src/a.ts" pass
+stopcase "grep for sed -i in a code file" "grep -rn \"sed -i\" src/a.ts" pass
+stopcase "a commit message naming sed -i and a code file" "git commit -m \"fix sed -i on src/a.ts\"" pass
 stopcase "a local commit alone" "git commit -m 'fix: x'" pass
 stopcase "a code edit then a test run" "$(printf "echo x > src/a.ts; npx vitest run > out.log 2>&1")" pass
 transcript() { # transcript <file> <row>...
@@ -76,6 +107,9 @@ transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$TESTER" "$DONE"
 stopon "a code edit with a tester subagent passes" "$tr" t-w4 pass
 transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$NOTE" "$DONE"
 stopon "a notification starts a new turn" "$tr" t-w5 pass
+SEP=$(python3 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":"line break"}}, ensure_ascii=False))')
+transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$DONE" "$SEP" "$DONE"
+stopon "a raw U+2028 in a prompt does not open the previous turn" "$tr" t-w6 pass
 rm -f "$tr"
 clean
 exit $fail

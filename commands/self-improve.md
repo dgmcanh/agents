@@ -1,16 +1,17 @@
 ---
-name: self-improve
 description: "Learn from this workspace's recent Claude Code sessions and turn it into better skills, rules and hooks — mine the transcripts for what the user keeps asking, correcting and hitting, check what the current skills already cover, then create or fix skills, sharpen their trigger phrases, cut rules the model follows by default, merge duplicated rules into one owner, and gate a hard ban that keeps being broken with a hook. Load it when the user says \"self-improve\", \"self-learn\", \"learn from the last N sessions\", \"improve the skills\", \"enhance the workspace\", \"agents keep ignoring this rule\", \"why do agents keep hitting this ban\", or \"simplify the skills\". Not for one skill's own content fix the user names directly — edit that skill."
+argument-hint: "[last N sessions]"
 ---
 
 # Self-improve
 
-The transcripts say what went wrong; the skills and hooks are where the fix lands. `scripts/mine.py` reads the last sessions of the current workspace (`~/.claude/projects/<cwd slug>/`), skipping this one:
+The transcripts say what went wrong; the skills and hooks are where the fix lands. `scripts/self-improve/mine.py` reads the last sessions of the current workspace (`~/.claude/projects/<cwd slug>/`), skipping this one:
 
 ```bash
-M="$HOME"/workspace/agents/skills/self-improve/scripts/mine.py
+M="$HOME"/workspace/agents/scripts/self-improve/mine.py
 python3 "$M" prompts [N]            # every user prompt, one line each
 python3 "$M" context 'REGEX' [N]    # prompt → commands run → final reply
+python3 "$M" confidence [N]         # scored replies against the prompt after them, per band
 python3 "$M" hits [N] [name=regex]  # hook refusals, commit checks, gate denials
 python3 "$M" lint DIR               # frontmatter of every SKILL.md under DIR; exit 1 on any failure
 ```
@@ -25,6 +26,7 @@ Read every prompt, then sort what you find:
 - **Corrections** — "you are not…", "why do we keep…", "still in draft?", "it's against our rule". Each is a rule the agent missed or does not have.
 - **Decisions** — "we only reject if…", "only high-level content on Confluence". A standing decision nobody wrote down.
 - **Ban hits** — `hits`. Count **sessions**, not lines, and check the sample is a real failure, not the rule text quoted back.
+- **Confidence misses** — `confidence`. "The track record" in `docs/agents/confidence.md` says when a band needs a stricter check.
 
 For each candidate, run `context` to see what the agent actually did. A consistent procedure across sessions is the skill's body.
 

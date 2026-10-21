@@ -79,7 +79,7 @@ Every one of these shipped at least once and was only caught by rendering the pa
 A plan page is quoted back at people. These rules keep it honest.
 
 - **No progress chip on a plan.** Never a badge or line saying a plan or an item is unbuilt — `Plan, nothing built`, `not started`, `design, not built`, `No pull requests yet`. A plan is unbuilt by definition. Once work lands, the pull-request links in the masthead say so.
-- **No counting.** Never count the things you then name — not in a stat tile (`3 of 8`, `0 routes`), not in prose (`both mails`, `two calls`, `one call intent and one deadline intent`). Name them instead. A number stays only when it is a measured or specified fact, such as a configured duration.
+- **The counting rule in `../agents/docs/doc-rules.md` covers stat tiles too**: never `3 of 8` or `0 routes`; name the things instead.
 - **Numbers carry their provenance.** "Measured on a 10,141-document corpus, four consecutive runs" rather than "no writes are lost". Where a figure came from one environment, say which, so a reader compares against their own rather than adopting yours.
 
 ## Write it for any environment

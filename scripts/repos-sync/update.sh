@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Merge each open PR's own base into its head and push it back; the repos-sync SKILL.md phase 2 says the rest.
+# Merge each open PR's own base into its head and push it back; the /repos-sync command, phase 2, says the rest.
 # Args: zero or more PR URLs; zero = every open PR the gh user opened.
 set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"

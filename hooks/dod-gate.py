@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Definition of Done gate: a push, a pull request or a tracker transition is refused once with a one-line pointer at its section;
 a status cell is checked; a done claim after a code edit with no check run is sent back once per cooldown. Never prints the doc."""
-import hashlib, json, os, re, sys, tempfile, time
+import hashlib, json, os, re, shlex, sys, tempfile, time
 
 DOC_PATH = "docs/agents/definition-of-done.md"
 WINDOW_S = 20 * 60
@@ -16,13 +16,15 @@ STATUS = re.compile(r"^(pass|verified|built|fixed|done)\b", re.I)
 PATHLIKE = re.compile(r"[\w./-]+\.\w+")
 # scratch and temp files are not the product
 SCRATCH = re.compile(r"(?:^|/)(?:scratchpad|tmp|private/tmp)/")
-# what a shell edit writes: a redirect or tee names its target; sed -i names its files on the line
+# what a shell edit writes: a redirect or tee names its target; sed -i writes the operands after its script
 TARGETS = re.compile(r"(?:^|[^\d&>])>>?\s*[\"']?([^\s;&|\"']+)|\btee\s+(?:-a\s+)?[\"']?([^\s;&|\"']+)")
-SED_EDIT = re.compile(r"\bsed\s+-i\b")
+SED_EDIT = re.compile(r"\bsed\s(?:[^;&|\n]*\s)?(?:-\w*[iI]|--in-place)")
+SHELL_OPS = set("();<>|&")
+WORD = re.compile(r"[^\s'\"`;&|()<>]+")
 STDIN_SCRIPT = re.compile(r"\bpython3?\s+-(?:\s|$)")
 # a write call in a stdin script, with its literal path when it has one
 WRITE_CALL = re.compile(r"\bopen\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"][wa]|Path\(\s*['\"]([^'\"]+)['\"]\s*\)\.write_(?:text|bytes)\(|\.write_(?:text|bytes)\(|\bos\.(?:replace|rename)\(|\bshutil\.(?:copy|move)")
-CHECK = re.compile(r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e))")
+CHECK = re.compile(r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e))|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./-]*(?:test_\w+\.sh|tests/[\w/-]*run\.sh)")
 CLAIM = re.compile(r"\b(done|finished|completed?|fixed|verified|implemented|shipped|ready (?:for|to)|all (?:pass|green)|passes)\b", re.I)
 
 
@@ -135,7 +137,7 @@ def last_turn(path):
         with open(path, "rb") as f:
             f.seek(0, 2)
             f.seek(max(0, f.tell() - 4_000_000))
-            lines = f.read().decode("utf-8", "replace").splitlines()
+            lines = f.read().decode("utf-8", "replace").split("\n")
     except OSError:
         return [], ""
     calls, text = [], ""
@@ -159,12 +161,70 @@ def product(path):
     return bool(CODE.search(path)) and not SCRATCH.search(path)
 
 
+def is_op(word):
+    return word != "" and set(word) <= SHELL_OPS
+
+
+def shell_words(text):
+    """The shlex words of a command line, or None when it does not lex even with its inline comments cut."""
+    for t in (text, re.sub(r"\s#[^\n]*", " ", text)):
+        lex = shlex.shlex(t.replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lex.whitespace_split, lex.commenters = True, ""
+        try:
+            return list(lex)
+        except ValueError:
+            pass
+    return None
+
+
+def sed_files(command):
+    """The files each `sed -i` on a command line writes; every word on the line when a target is not a literal path."""
+    text = re.sub(r"(?m)^\s*#.*$", "", re.sub(r"\\\n", " ", command)).replace("`", " ; ")
+    words = shell_words(text)
+    if words is None:
+        return WORD.findall(text) if SED_EDIT.search(text) else []
+    files, i = [], 0
+    while i < len(words):
+        w, i = words[i], i + 1
+        if w.startswith("#"):
+            while i < len(words) and not is_op(words[i]):
+                i += 1
+        elif w.rsplit("/", 1)[-1] in ("sed", "gsed"):
+            inplace = script = done = False
+            operands = []
+            while i < len(words) and not is_op(words[i]) and not words[i].startswith("#"):
+                w = words[i]
+                if done or w == "-" or not w.startswith("-"):
+                    operands.append(w)
+                elif w == "--":
+                    done = True
+                elif w in ("-e", "-f", "--expression", "--file"):
+                    script, i = True, i + 1
+                elif w[:2] in ("-e", "-f") or w.startswith(("--expression=", "--file=")):
+                    script = True
+                elif w.startswith("--in-place") or (not w.startswith("--") and re.search("[iI]", w)):
+                    inplace = True
+                    # BSD sed takes the backup suffix as its own word: -i '' or -I .bak
+                    if w[-1] in "iI" and i + 1 < len(words) and (words[i + 1] == "" or words[i + 1].startswith(".")):
+                        i += 1
+                i += 1
+            targets = operands if script else operands[1:]
+            if inplace and (not targets or any("$" in t or t in ("{}", "%") for t in targets) or any("$(" in o for o in operands)):
+                return WORD.findall(text)
+            if inplace:
+                files += targets
+        elif SED_EDIT.search(w) and ("$(" in w or (i >= 2 and (words[i - 2] == "eval" or re.fullmatch(r"-\w*c", words[i - 2])))):
+            # an in-place sed run from a string: eval, sh -c, or $( ) inside quotes
+            return WORD.findall(text)
+    return files
+
+
 def shell_edits_code(command):
     """True when a Bash command writes a code file: a redirect, tee, sed -i, or a stdin script with a write call."""
     live = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
     if any(product(a or b) for a, b in TARGETS.findall(live)):
         return True
-    if SED_EDIT.search(live) and any(product(p) for p in PATHLIKE.findall(live)):
+    if any(product(p) for p in sed_files(live)):
         return True
     if not STDIN_SCRIPT.search(live):
         return False
@@ -183,6 +243,7 @@ def stop(data):
     if data.get("stop_hook_active") or data.get("hook_event_name") == "SubagentStop":
         return 0
     calls, text = last_turn(data.get("transcript_path", ""))
+    text = data.get("last_assistant_message") or text  # the transcript can lag the final reply at Stop
     worked = checked = False
     for name, ti in calls:
         path = str(ti.get("file_path", ""))

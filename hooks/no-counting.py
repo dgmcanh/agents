@@ -60,8 +60,8 @@ INLINE_CODE = re.compile(r"`[^`]*`")
 MD = re.compile(r"\.md$", re.I)
 SKIP_PARTS = ("artifacts", "node_modules", "temp", ".git", "dist", "build", "vendor")
 # Outbound tools and the input fields that carry prose a reader sees.
-OUTBOUND = re.compile(r"(createJiraIssue|editJiraIssue|addCommentToJiraIssue|createConfluencePage|updateConfluencePage|createConfluenceFooterComment|createConfluenceInlineComment|slack_send_message|slack_schedule_message|slack_send_message_draft)$")
-PROSE_KEYS = {"summary", "description", "body", "commentBody", "text", "message", "title", "fields"}
+OUTBOUND = re.compile(r"(createJiraIssue|editJiraIssue|addOrEditJiraIssueComment|createConfluenceContent|updateConfluenceContent|executeWrite|slack_send_message|slack_schedule_message|slack_send_message_draft)$")
+PROSE_KEYS = {"summary", "description", "body", "commentBody", "text", "message", "title", "fields", "inputs"}
 GH_WRITE = re.compile(r"\bgh\s+(pr|issue)\s+(create|edit|comment|review)\b")
 
 
