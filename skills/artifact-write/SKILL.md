@@ -1,15 +1,17 @@
 ---
-name: create-interactive-page
-description: "Build a plan, a set of findings, a technical write-up or a user guide as an interactive HTML page, published as an Artifact so the link can be shared with the team — the page shape that works, side-by-side before/after diagrams, the SVG mechanics that silently break, and the render check that catches what reading the markup cannot. Load it when asked for an interactive page, a plan page, a visual or shareable page for a piece of work, and before updating one that already exists. Not for a page that stays in `docs/` as markdown, not for test evidence, which stays a local page and is never published, and not for a design mockup — the `design` skill owns those. Also load it when the user says \"create an artifact to share\", \"make an interactive page to share with the team\", \"create an artifact as a user guide / feature introduction\", or \"make sure you updated the artifact\"."
+name: artifact-write
+description: "Write content — a plan, a set of findings, a technical write-up, a user guide — as an HTML page, kept local by default and published as an Artifact only when the user asks for a link to share — the house style, the page shape that works, side-by-side before/after diagrams, the SVG mechanics that silently break, and the render check that catches what reading the markup cannot. Load it when asked for an HTML page, an interactive page, a plan page or a visual page for a piece of work, and before updating one that already exists. Not for a page that stays in `docs/` as markdown, not for test evidence, which stays a local page and is never published, and not for a design mockup — the `design` skill owns those. Also load it when the user says \"write it as html\", \"create an artifact to share\", \"make an interactive page to share with the team\", \"create an artifact as a user guide / feature introduction\", or \"make sure you updated the artifact\"."
 ---
 
-# Create an interactive page
+# Write an HTML page
 
-A plan, an investigation or a review is read by people deciding whether to approve it, reviewers picking up one piece of it, and whoever runs the checks. A markdown file serves the first badly and the third worse. This skill builds the same content as one page they can click through, then publishes it so a link reaches the team.
+A plan, an investigation or a review is read by people deciding whether to approve it, reviewers picking up one piece of it, and whoever runs the checks. A markdown file serves the first badly and the third worse. This skill builds the same content as one page they can click through, kept on this machine until the user asks for a link.
 
 **Where a doc in `docs/` covers the same ground, that doc stays the source of truth.** The page is a second rendering of it for a different reader, not a replacement, and the two say the same things.
 
 Build the page on the house style below, then load `artifact-design`, and `artifact-diagramming` before drawing anything.
+
+**A correction on a page's shape or wording fixes the page and the rule that made it, in the same turn, with no ask**: edit the page, re-run the render check, write the rule into this skill, report both.
 
 ## The house style
 
@@ -94,13 +96,16 @@ A plan page is quoted back at people. These rules keep it honest.
 Reading the markup does not tell you whether the page is right. Render it headless and look.
 
 ```bash
-node "$HOME"/workspace/agents/skills/create-interactive-page/scripts/audit-artifact.mjs <file.html> [outDir]
+node "$HOME"/workspace/agents/skills/artifact-write/scripts/audit-artifact.mjs <file.html> [outDir]
 ```
 
 It drives `agent-browser`, which must be on `PATH`; the `manual-test` skill's `references/browser.md` holds the setup. It reports: page errors, text overlapping a box, text outside its `viewBox`, whether the body scrolls sideways, and counts of the elements you expect. It screenshots the first of each repeated block so you can look at one rather than all.
 
 **Then open the screenshots.** The audit catches geometry; it cannot tell you a label is wrong or an arrow points at the wrong box. Check both themes — the page renders in the reader's, not yours.
 
-## Publishing
+## Local by default
 
-The page is delivered only when published and the link handed back. The workspace's outbound rule covers the ask. Republish from the same file path to keep the URL, and keep the page and its source doc in step.
+**The page stays local unless the user asks for a link** — "share", "publish", "artifact to share", "send to the team". This overrides the Artifact tool's own advice to publish finished work unasked.
+
+- **Write it into the workspace**, never the scratchpad: the path the ask names, or the board item's `artifacts/` folder. Hand back that path.
+- **Publish on the user's ask only**, through the workspace's outbound rule. Republish from the same file path to keep the URL, and keep the page and its source doc in step.

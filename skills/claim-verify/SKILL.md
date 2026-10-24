@@ -1,6 +1,6 @@
 ---
-name: verify-a-claim
-description: "Prove or refute a claim you were handed — a bot's theory, a ticket's root cause, a reviewer's finding, an \"already exists\", a fix somebody else says works. Load it when asked whether something is true, when a claim decides what you build next, and when you are hunting for what a change broke around it. Not for testing a change you just made — the `manual-test` skill owns that gate, and it owns whether a check bites. Also load it when the user asks \"are you sure?\", \"is this already fixed by that change?\", \"is it obsolete, right?\", \"should it be because of that change?\", or asks to re-validate recorded issues and drop the obsolete ones."
+name: claim-verify
+description: "Prove or refute a claim you were handed — a bot's theory, a ticket's root cause, a reviewer's finding, an \"already exists\", a fix somebody else says works. Load it when asked whether something is true, when a claim decides what you build next, and when you are hunting for what a change broke around it. Not for testing a change you just made — the `manual-test` skill owns that gate, and it owns whether a check bites. Also load it when the user asks \"are you sure?\", \"is this already fixed by that change?\", \"is it obsolete, right?\", \"what's the status of this ticket\", \"is it done yet?\", \"should it be because of that change?\", or asks to re-validate recorded issues and drop the obsolete ones."
 ---
 
 # Verify a claim
@@ -10,7 +10,7 @@ You are handed a claim, not a conclusion. What the person or the bot believes is
 ## Prove it
 
 1. **Restate the claim as something that can fail.** A claim that cannot fail is not a test, it is a sentence — send it back and say so.
-2. **Find it in the code first.** Exact `path:line`.
+2. **Find it in the code first.** Exact `path:line`. "Is this ticket done?" is a claim about the code: answer it from the default branch and what is deployed, never from the tracker status alone.
 3. **Run it** where runtime behaviour is ambiguous: the real path, the real endpoint, the real rows, the real screen. The workspace `CLAUDE.md` and the `manual-test` skill own the local env and any claim protocol on it.
 4. **Report what you observed** — the command, the shortest decisive output, and the `path:line` behind it.
 5. **Confirmed, refuted, or unconfirmed.** A claim your check did not reach is unconfirmed, never rounded up to true.

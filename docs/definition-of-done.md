@@ -3,9 +3,9 @@ type: Agent Rulebook
 ---
 # Definition of Done
 
-This page is the stop point of every unit an agent hands over: a unit is done when its section holds. `../agents/hooks/dod-gate.py` names the section at a push, a pull request, a tracker transition, and once when a turn edits code and claims done without a check. A workspace adds items, never removes one.
+This page is the stop point of every unit an agent hands over: a unit is done when its section holds. `../agents/hooks/dod-gate.py` lists the section's items at a push, a pull request and a status transition, and names the section once when a turn edits code and claims done without a check. A workspace adds items, never removes one.
 
-Every unit is a board item (the `board` skill); its status moves with the unit, by `board.py mv`, and `board.py check` exits 0 at every hand-over. Meet every item yourself. The second prover and the reviewer are never the builder: each is a fresh subagent (the `tester` and `reviewer` role cards), never a fork. At size S one fresh subagent may do both; above S they are separate agents. An item that names a spec, a status row or a case table applies only where the topic has one. Report only the items not met, one line each; the person is asked only for a permission or an action that leaves the machine.
+Every unit is a board item (the `board` skill); its status moves with the unit, by `board.py mv`, and `board.py check` exits 0 at every hand-over. Meet every item yourself. The second prover and the reviewer are never the builder: each is a fresh subagent (the `tester` and `reviewer` role cards), never a fork. At size S one fresh subagent may do both; above S they are separate agents. An item that names a spec or a case table applies only where the topic has one. Report only the items not met, one line each; the person is asked only for a permission or an action that leaves the machine.
 
 ## A code change
 
@@ -16,7 +16,7 @@ Every unit is a board item (the `board` skill); its status moves with the unit, 
 - Before the pull request, a fresh reviewer that did not write the change reads the whole diff against its spec on the `pr-review` rules, and no finding is left open. The item's log line names the prover and the reviewer.
 - The `manual-test` gate is green from its log totals: tests, lint, formatter, type check, front-end tests. A network, clock or race test passes several runs.
 - A secret's raw value reaches no new output: grep every log, output and written file.
-- The spec and the status row, where the topic has them, name the files, the test and each decision as a dated line. The board item is at `built`, its log line naming the files and the test; it reaches `done` only after the second prover, with the evidence in the item's `artifacts/evidence/`.
+- The spec, where the topic has one, names the files, the test and each decision as a dated line. The board item is at `built`, its log line naming the files and the test; it reaches `done` only after the second prover, with the evidence in the item's `artifacts/evidence/`.
 - Processes stopped by PID, machine files restored, prefixed test data listed or dropped.
 
 ## A test result or a defect

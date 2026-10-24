@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Definition of Done gate: a push, a pull request or a tracker transition is refused once with a one-line pointer at its section;
-a status cell is checked; a done claim after a code edit with no check run is sent back once per cooldown. Never prints the doc."""
+"""Definition of Done gate: a push, a pull request or a status transition is refused once with its section's items;
+a status cell is checked; a done claim after a code edit with no check run is sent back once per cooldown."""
 import hashlib, json, os, re, shlex, sys, tempfile, time
 
 DOC_PATH = "docs/agents/definition-of-done.md"
+DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "definition-of-done.md")
 WINDOW_S = 20 * 60
 STOP_COOLDOWN_S = 30 * 60
 LEAVES = "Anything that leaves the machine"
@@ -20,8 +21,9 @@ SCRATCH = re.compile(r"(?:^|/)(?:scratchpad|tmp|private/tmp)/")
 TARGETS = re.compile(r"(?:^|[^\d&>])>>?\s*[\"']?([^\s;&|\"']+)|\btee\s+(?:-a\s+)?[\"']?([^\s;&|\"']+)")
 SED_EDIT = re.compile(r"\bsed\s(?:[^;&|\n]*\s)?(?:-\w*[iI]|--in-place)")
 SHELL_OPS = set("();<>|&")
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
 WORD = re.compile(r"[^\s'\"`;&|()<>]+")
-STDIN_SCRIPT = re.compile(r"\bpython3?\s+-(?:\s|$)")
+STDIN_SCRIPT = re.compile(r"\bpython[\d.]*\s+-(?:\s|$)")
 # a write call in a stdin script, with its literal path when it has one
 WRITE_CALL = re.compile(r"\bopen\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"][wa]|Path\(\s*['\"]([^'\"]+)['\"]\s*\)\.write_(?:text|bytes)\(|\.write_(?:text|bytes)\(|\bos\.(?:replace|rename)\(|\bshutil\.(?:copy|move)")
 CHECK = re.compile(r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e))|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./-]*(?:test_\w+\.sh|tests/[\w/-]*run\.sh)")
@@ -46,11 +48,20 @@ def once(session, key, window=WINDOW_S):
     return first
 
 
+def items(title):
+    """The bullet items of one section of the Definition of Done; none when the doc cannot be read."""
+    try:
+        section = open(DOC).read().split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
+    except (OSError, IndexError):
+        return []
+    return [line for line in section.splitlines() if line.startswith("- ")]
+
+
 def refuse_once(data, key, title, what):
     if not once(data.get("session_id"), hashlib.sha1(key.encode()).hexdigest()):
         return 0
-    print(f"Definition of Done, before {what}: meet `## {title}` in {DOC_PATH}, then repeat the same call unchanged.",
-          file=sys.stderr)
+    head = f"Definition of Done, before {what}: meet each item of `## {title}` in {DOC_PATH}, then repeat the same call unchanged."
+    print("\n".join([head] + items(title)), file=sys.stderr)
     return 2
 
 
@@ -98,6 +109,9 @@ def pre(data):
             return refuse_once(data, "push:" + command, LEAVES, "this push")
         return 0
     if tool.endswith("transitionJiraIssue"):
+        # a sprint or assignee move through the same tool changes no status
+        if not (ti.get("transition") or ti.get("transitionId")):
+            return 0
         return refuse_once(data, "jira:" + json.dumps(ti, sort_keys=True), LEAVES, "this transition")
     if tool in ("Edit", "MultiEdit", "Write") and str(ti.get("file_path", "")).endswith(".md"):
         if tool == "Write":
@@ -177,6 +191,15 @@ def shell_words(text):
     return None
 
 
+def shell_c(words, j):
+    """True when words[j] is the -c flag of a shell (bash -lc, sh -l -c), not of another command such as grep -c."""
+    if not re.fullmatch(r"-\w*c", words[j]):
+        return False
+    while j > 0 and words[j - 1].startswith("-"):
+        j -= 1
+    return j > 0 and words[j - 1].rsplit("/", 1)[-1] in SHELLS
+
+
 def sed_files(command):
     """The files each `sed -i` on a command line writes; every word on the line when a target is not a literal path."""
     text = re.sub(r"(?m)^\s*#.*$", "", re.sub(r"\\\n", " ", command)).replace("`", " ; ")
@@ -209,11 +232,12 @@ def sed_files(command):
                         i += 1
                 i += 1
             targets = operands if script else operands[1:]
-            if inplace and (not targets or any("$" in t or t in ("{}", "%") for t in targets) or any("$(" in o for o in operands)):
+            # an unclosed $( in an operand means shlex split a substitution with nested quotes
+            if inplace and (not targets or any("$" in t or t in ("{}", "%") for t in targets) or any(o.count("(") > o.count(")") for o in operands if "$(" in o)):
                 return WORD.findall(text)
             if inplace:
                 files += targets
-        elif SED_EDIT.search(w) and ("$(" in w or (i >= 2 and (words[i - 2] == "eval" or re.fullmatch(r"-\w*c", words[i - 2])))):
+        elif SED_EDIT.search(w) and ("$(" in w or (i >= 2 and (words[i - 2] == "eval" or shell_c(words, i - 2)))):
             # an in-place sed run from a string: eval, sh -c, or $( ) inside quotes
             return WORD.findall(text)
     return files

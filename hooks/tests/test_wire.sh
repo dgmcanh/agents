@@ -1,0 +1,51 @@
+#!/bin/sh
+# Wires a temp workspace holding old-format hooks; FAIL lines and exit 1 on any.
+A=$(cd "$(dirname "$0")/../.." && pwd)
+T=$(mktemp -d); WS=$T/ws; mkdir -p "$WS/.claude" "$T/agents/hooks"
+V=$(cat "$A/.python-version"); cp "$A/.python-version" "$A/ruff.toml" "$T/agents/"
+fail=0
+ok() { if [ "$1" = "$2" ]; then echo "ok   $3"; else echo "FAIL $3: got '$1' want '$2'"; fail=1; fi; }
+OLD='python3 \"$CLAUDE_PROJECT_DIR/../agents/hooks/'
+cat > "$WS/.claude/settings.json" <<EOF
+{"hooks": {"SessionStart": [{"hooks": [
+  {"type": "command", "command": "${OLD}load-rules.py\" 1"},
+  {"type": "command", "command": "echo hi"}]}],
+ "PreToolUse": [{"matcher": "Edit|MultiEdit|Write|Read", "hooks": [
+  {"type": "command", "command": "${OLD}comment-length.py\""},
+  {"type": "command", "command": "[ ! -f \"\$CLAUDE_PROJECT_DIR/../agents/hooks/git-guard.py\" ] || ${OLD}git-guard.py\""},
+  {"type": "command", "command": "python3 \"\$CLAUDE_PROJECT_DIR/.claude/hooks/own.py\""}]}]}}
+EOF
+printf '# CLAUDE.md\n' > "$WS/CLAUDE.md"
+out=$(sh "$A/wire.sh" "$WS" 2>&1)
+S=$WS/.claude/settings.json
+q() { python3.14 -c "import json,sys; d=json.load(open('$S')); h=[x['command'] for e in d['hooks'].values() for g in e for x in g['hooks']]; $1" ; }
+ok "$(q 'print(sum("load-rules" in c for c in h))')" 0 "the load-rules hooks are gone"
+ok "$(q 'print("echo hi" in h)')" True "an unrelated SessionStart hook stays"
+guarded=$(python3.14 - "$S" "$V" <<'PY'
+import json, re, sys
+d = json.load(open(sys.argv[1]))
+rx = r'\[ ! -f "\$CLAUDE_PROJECT_DIR/\.\./agents/hooks/([\w-]+\.py)" \] \|\| python' + re.escape(sys.argv[2]) + r' "\$CLAUDE_PROJECT_DIR/\.\./agents/hooks/\1"'
+print(all(re.fullmatch(rx, x["command"]) for e in d["hooks"].values() for g in e for x in g["hooks"] if "agents/hooks" in x["command"]))
+PY
+)
+ok "$guarded" True "every shared hook command is guarded and starts the pinned interpreter"
+ok "$(q 'print(sum("agents/hooks/git-guard.py" in c for c in h))')" 1 "an older guarded python3 hook command is rewritten, not duplicated"
+ok "$(q 'print("python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/own.py\"" in h)')" True "a workspace's own hook command is left as it is"
+ok "$(readlink "$WS/.python-version") $(readlink "$WS/ruff.toml")" "../agents/.python-version ../agents/ruff.toml" "the workspace links the shared Python pin and ruff config"
+ok "$(cd "$WS" && uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" "$V" "uv run python in the workspace starts the pinned version"
+ok "$(q 'print(all(len(g["hooks"]) == len({x["command"] for x in g["hooks"]}) for e in d["hooks"].values() for g in e))')" True "no hook appears twice in a group"
+ok "$(printf '%s' "$out" | grep -c '@../agents/rules.md')" 1 "a CLAUDE.md without the import gets a warning"
+cmd=$(q 'print(next(c for c in h if "comment-length" in c))')
+ok "$(CLAUDE_PROJECT_DIR=$T/nowhere/ws sh -c "$cmd" </dev/null; echo $?)" 0 "a missing hook script exits 0"
+printf 'import sys\nsys.exit(2)\n' > "$T/agents/hooks/comment-length.py"
+ok "$(CLAUDE_PROJECT_DIR=$WS sh -c "$cmd" </dev/null 2>/dev/null; echo $?)" 2 "a present hook keeps its exit 2"
+before=$(cat "$S"); sh "$A/wire.sh" "$WS" >/dev/null 2>&1
+ok "$(cat "$S")" "$before" "a second run changes nothing"
+WS2=$T/own; mkdir -p "$WS2/.claude"; printf '3.12\n' > "$WS2/.python-version"; printf '# CLAUDE.md\n@../agents/rules.md\n' > "$WS2/CLAUDE.md"
+out2=$(sh "$A/wire.sh" "$WS2" 2>&1)
+ok "$([ -L "$WS2/.python-version" ] && echo link || cat "$WS2/.python-version")" 3.12 "a pin file the workspace owns is kept"
+ok "$(printf '%s' "$out2" | grep -c 'skip .python-version')" 1 "keeping the workspace's own pin file is reported"
+mkdir -p "$T/bad"; cp "$A/wire.sh" "$T/bad/"; printf '3.99\n' > "$T/bad/.python-version"; WS3=$T/ws3; mkdir -p "$WS3/.claude"; cp "$S" "$WS3/.claude/settings.json"
+sh "$T/bad/wire.sh" "$WS3" >/dev/null 2>&1; rc=$?
+ok "$([ $rc -ne 0 ] && echo failed) $(cmp -s "$S" "$WS3/.claude/settings.json" && echo unchanged)" "failed unchanged" "a pin uv cannot install stops the wiring before any hook command changes"
+rm -rf "$T"; exit $fail

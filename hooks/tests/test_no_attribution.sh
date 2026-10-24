@@ -5,7 +5,7 @@ T=$(mktemp -d); WS=$T/ws; mkdir -p "$WS/.claude/skills/x" "$WS/docs/agents/artif
 fail=0
 ok() { if [ "$1" = "$2" ]; then echo "ok   $3"; else echo "FAIL $3: got '$1' want '$2'"; fail=1; fi; }
 pre() { printf '{"hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{"file_path":"%s","%s":"%s"}}' "$1" "$2" "$3" "$4" \
-  | CLAUDE_PROJECT_DIR=$WS python3 "$G" 2>/dev/null; echo $?; }
+  | CLAUDE_PROJECT_DIR=$WS python3.14 "$G" 2>/dev/null; echo $?; }
 TAGGED='- **Rule** (Canh, 2026-10-06): do it.'
 ok "$(pre Write "$WS/CLAUDE.md" content "$TAGGED")" 2 "a tag in CLAUDE.md is refused"
 ok "$(pre Edit "$WS/.claude/skills/x/SKILL.md" new_string "$TAGGED")" 2 "a tag in a SKILL.md edit is refused"
@@ -16,7 +16,7 @@ ok "$(pre Write "$WS/docs/mail/a.md" content "$TAGGED")" 0 "a topic doc is not a
 ok "$(pre Write "$WS/docs/agents/artifacts/r.md" content "$TAGGED")" 0 "an artifact is not gated"
 F=$WS/.claude/skills/x/SKILL.md; printf '%s\n' "$TAGGED" > "$F"
 post=$(printf '{"hook_event_name":"PostToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"echo x >> .claude/skills/x/SKILL.md"}}' "$WS" \
-  | CLAUDE_PROJECT_DIR=$WS python3 "$G" | grep -c '"block"')
+  | CLAUDE_PROJECT_DIR=$WS python3.14 "$G" | grep -c '"block"')
 ok "$post" 1 "a Bash write that adds a tag is blocked after"
-ok "$(echo 'not json' | python3 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
+ok "$(echo 'not json' | python3.14 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
 rm -rf "$T"; exit $fail

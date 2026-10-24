@@ -29,6 +29,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
 - **The settled folders split by what makes each one stale.** Design rulings, the decision log, the delivery plan, the build order and the phase and story breakdowns go to `development`. The architecture, data model, interfaces and configuration shapes stay in `technical-specs`. The acceptance checklist of what has to work goes to `business-specs`, whatever the size of the topic. Split `development` off only once the build docs are big enough to crowd the design docs; a small topic keeps its design in `technical-specs`.
+- **Where a work item stands lives on its board item or its tracker ticket, never in a doc.** No count of built or open items, no built-or-left table, no register of open tickets: link the ticket, the epic, the tracker query or the board item, since a copy in a doc goes stale the day the ticket moves. A dated event, such as `Closed Won't Do on 2026-08-09`, is history and stays.
 
 ## Frontmatter — Open Knowledge Format
 
@@ -81,7 +82,7 @@ The body of a doc is written for a developer and for an agent, and it serves eac
 
 ## Facts only — no rationale, no traceability tags
 
-A doc states what is true. It never argues for what it states. Applies to every kind and every topic under `docs/`, no exception. A rule file for agents (`rules.md`, a `CLAUDE.md`, a `SKILL.md`, this page) keeps the no-tag rule and follows the "Writing a rule for agents" section of `rules.md` for reasons.
+A doc states what is true. It never argues for what it states. Applies to every kind and every topic under `docs/`, no exception. A rule file for agents (`rules.md`, a `CLAUDE.md`, a `SKILL.md`, this page) keeps the no-tag rule and follows `skills/writing/references/rules-for-agents.md` for reasons.
 
 - **The test.** Delete the clause and read the sentence again. Same claim, still complete? It was rationale — it stays deleted. Lost a number, a name, a condition or an ordering? It was a fact — keep it, as its own sentence. `The sweep runs every 15 minutes, because a shorter interval costs more than the latency saves` becomes `The sweep runs every 15 minutes.`
 - **Grep for the clause**: `because`, `so that`, `since`, `the reason is`, `which means we`, `rather than X because`, `X is a different case from Y`. Then run the test on each hit.

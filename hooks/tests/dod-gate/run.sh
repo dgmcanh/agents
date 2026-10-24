@@ -8,27 +8,27 @@ clean
 fail=0
 n=0
 check() { # check <case> <expected exit>
-  python3 "$HOOK" < "$1.json" > /dev/null 2>&1; got=$?
+  python3.14 "$HOOK" < "$1.json" > /dev/null 2>&1; got=$?
   [ "$got" = "$2" ] && echo "ok   $1 exit $got" || { echo "FAIL $1 exit $got, expected $2"; fail=1; }
 }
 check commit 0; check docsdaily 0; check docsdate 0; check pr 2; check pr 0; check echo 0
-check passnoev 2; check passev 0; check defectnofix 2; check jira 2
+check passnoev 2; check passev 0; check defectnofix 2; check jira 2; check jirasprint 0
 clean
-err=$(printf '{"session_id":"t1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin b"}}' | python3 "$HOOK" 2>&1 >/dev/null); got=$?
+err=$(printf '{"session_id":"t1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin b"}}' | python3.14 "$HOOK" 2>&1 >/dev/null); got=$?
 printf '%s\n' "$err" | grep -q "Anything that leaves the machine" && echo "ok   push names the leaves-the-machine section" || { echo "FAIL push misses the leaves-the-machine section"; fail=1; }
-[ "$(printf '%s\n' "$err" | wc -l)" -le 2 ] && echo "ok   push refusal is a short pointer" || { echo "FAIL push refusal prints more than a pointer"; fail=1; }
+printf '%s\n' "$err" | grep -q '^- ' && echo "ok   push refusal lists the section's items" || { echo "FAIL push refusal lists no items"; fail=1; }
 stopcase() { # stopcase <label> <bash command> <block|pass>
   n=$((n+1)); t=$(mktemp)
   printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' > "$t"
-  python3 -c 'import json,sys; print(json.dumps({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":sys.argv[1]}}]}}))' "$2" >> "$t"
+  python3.14 -c 'import json,sys; print(json.dumps({"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":sys.argv[1]}}]}}))' "$2" >> "$t"
   printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Done."}]}}' >> "$t"
-  o=$(printf '{"session_id":"t-%s","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$n" "$t" | python3 "$HOOK")
+  o=$(printf '{"session_id":"t-%s","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$n" "$t" | python3.14 "$HOOK")
   case "$o" in *'"decision": "block"'*) got=block;; *) got=pass;; esac
   [ "$got" = "$3" ] && echo "ok   stop after $1: $got" || { echo "FAIL stop after $1: $got, expected $3"; fail=1; }
   rm -f "$t"
 }
 t=$(mktemp); printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo x > src/a.ts"}}]}}' > "$t"
-o=$(python3 -c 'import json,sys; print(json.dumps({"session_id":"t-lag","hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[1],"last_assistant_message":"Done."}))' "$t" | python3 "$HOOK")
+o=$(python3.14 -c 'import json,sys; print(json.dumps({"session_id":"t-lag","hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[1],"last_assistant_message":"Done."}))' "$t" | python3 "$HOOK")
 case "$o" in *'"decision": "block"'*) echo "ok   stop reads the final reply from the payload";; *) echo "FAIL stop misses a final reply the transcript lacks"; fail=1;; esac; rm -f "$t"
 stopcase "a hook test script" "echo x > src/a.ts; sh hooks/tests/test_confidence_gate.sh" pass
 stopcase "a hook test runner" "echo x > src/a.ts; sh hooks/tests/dod-gate/run.sh" pass
@@ -39,6 +39,8 @@ stopcase "python3 -c" "python3 -c 'print(1)'" pass
 stopcase "a redirect to /dev/null" "ls x 2>/dev/null" pass
 stopcase "a stdin script naming no code file" "$(printf "python3 - <<'EOF'\nprint(1)\nEOF")" pass
 stopcase "a stdin script editing a code file" "$(printf "python3 - <<'EOF'\nopen('src/a.ts','w')\nEOF")" block
+stopcase "a stdin script on a versioned interpreter editing a code file" "$(printf "python3.14 - <<'EOF'\nopen('src/a.ts','w')\nEOF")" block
+stopcase "a stdin script under uv run editing a code file" "$(printf "uv run python - <<'EOF'\nopen('src/a.ts','w')\nEOF")" block
 stopcase "a stdin script that only reads a code file" "$(printf "python3 - <<'EOF'\nprint(open('src/a.ts').read())\nEOF")" pass
 stopcase "a stdin script editing a doc that names a code file" "$(printf "python3 - <<'EOF'\np=open('spec.md','w'); p.write('see src/a.ts')\nEOF")" pass
 stopcase "a stdin script writing through a variable path" "$(printf "python3 - <<'EOF'\nfrom pathlib import Path\np=Path('src/a.ts'); p.write_text('x')\nEOF")" block
@@ -70,6 +72,9 @@ stopcase "sed -i with a command substitution in its script" "sed -i '' \"s#x#\$(
 stopcase "sed with -i after the script" "sed 's/a/b/' -i src/a.ts" block
 stopcase "sed -i on a doc with a comment that has an apostrophe" "sed -i '' 's/a/b/' notes.md # don't touch src/a.ts" pass
 stopcase "grep for sed -i in a code file" "grep -rn \"sed -i\" src/a.ts" pass
+stopcase "grep -c for sed -i in a code file" "grep -c \"sed -i\" src/a.ts" pass
+stopcase "sed -i on a doc with a balanced \$( ) in its script, then a read of a code file" "sed -i '' \"s/x/\$(date +%F)/\" notes.md && cat src/a.ts" pass
+stopcase "sed -i inside zsh -c" "zsh -c 'sed -i \"\" \"s/a/b/\" src/a.ts'" block
 stopcase "a commit message naming sed -i and a code file" "git commit -m \"fix sed -i on src/a.ts\"" pass
 stopcase "a local commit alone" "git commit -m 'fix: x'" pass
 stopcase "a code edit then a test run" "$(printf "echo x > src/a.ts; npx vitest run > out.log 2>&1")" pass
@@ -77,7 +82,7 @@ transcript() { # transcript <file> <row>...
   f=$1; shift; : > "$f"; for r in "$@"; do printf '%s\n' "$r" >> "$f"; done
 }
 stopon() { # stopon <label> <transcript> <session> <block|pass> [stop_hook_active]
-  o=$(printf '{"session_id":"%s","hook_event_name":"Stop","stop_hook_active":%s,"transcript_path":"%s"}' "$3" "${5:-false}" "$2" | python3 "$HOOK")
+  o=$(printf '{"session_id":"%s","hook_event_name":"Stop","stop_hook_active":%s,"transcript_path":"%s"}' "$3" "${5:-false}" "$2" | python3.14 "$HOOK")
   case "$o" in *'"decision": "block"'*) got=block;; *) got=pass;; esac
   [ "$got" = "$4" ] && echo "ok   $1: $got" || { echo "FAIL $1: $got, expected $4"; fail=1; }
 }
@@ -97,7 +102,7 @@ transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$DONE"
 stopon "stop blocks a done claim after unchecked work" "$tr" t-w1 block
 stopon "stop lets the second stop through" "$tr" t-w1 pass true
 stopon "stop stays quiet within the cooldown" "$tr" t-w1 pass
-o=$(printf '{"session_id":"t-s2","hook_event_name":"SubagentStop","stop_hook_active":false,"transcript_path":"%s","agent_transcript_path":"%s"}' "$tr" "$tr" | python3 "$HOOK")
+o=$(printf '{"session_id":"t-s2","hook_event_name":"SubagentStop","stop_hook_active":false,"transcript_path":"%s","agent_transcript_path":"%s"}' "$tr" "$tr" | python3.14 "$HOOK")
 [ -z "$o" ] && echo "ok   SubagentStop passes" || { echo "FAIL SubagentStop blocked"; fail=1; }
 transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$META" "$DONE"
 stopon "a meta row does not end the turn" "$tr" t-w2 block
@@ -107,7 +112,7 @@ transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$TESTER" "$DONE"
 stopon "a code edit with a tester subagent passes" "$tr" t-w4 pass
 transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$NOTE" "$DONE"
 stopon "a notification starts a new turn" "$tr" t-w5 pass
-SEP=$(python3 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":"line break"}}, ensure_ascii=False))')
+SEP=$(python3.14 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":"line break"}}, ensure_ascii=False))')
 transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$DONE" "$SEP" "$DONE"
 stopon "a raw U+2028 in a prompt does not open the previous turn" "$tr" t-w6 pass
 rm -f "$tr"

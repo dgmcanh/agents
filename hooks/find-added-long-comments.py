@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import is_comment  # noqa: E402
+from _common import is_comment, is_script_metadata  # noqa: E402
 
 LIMIT = 2
 worktree, base = sys.argv[1], sys.argv[2]
@@ -29,10 +29,10 @@ def blocks(lines, path):
                 start = i
             run_lines.append(line)
         else:
-            if len(run_lines) > LIMIT:
+            if len(run_lines) > LIMIT and not is_script_metadata(run_lines):
                 found.append((start, i - 1, "\n".join(run_lines)))
             run_lines = []
-    if len(run_lines) > LIMIT:
+    if len(run_lines) > LIMIT and not is_script_metadata(run_lines):
         found.append((start, len(lines), "\n".join(run_lines)))
     return found
 

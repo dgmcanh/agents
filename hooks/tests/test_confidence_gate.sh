@@ -8,12 +8,12 @@ PROMPT='{"type":"user","uuid":"p1","message":{"role":"user","content":"check it"
 CALL='{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}'
 RESULT='{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}'
 META='{"type":"user","isMeta":true,"message":{"role":"user","content":"Stop hook feedback: add the line"}}'
-say() { python3 -c 'import json,sys; print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":sys.argv[1]}]}}))' "$1"; }
+say() { python3.14 -c 'import json,sys; print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":sys.argv[1]}]}}))' "$1"; }
 # stopas <session> <event> <active> <row>... prints block or pass; each call runs in a subshell, so files come from mktemp
 stopas() {
   s=$1; ev=$2; active=$3; shift 3; f=$(mktemp "$T/t.XXXXXX")
   for r in "$@"; do printf '%s\n' "$r" >> "$f"; done
-  o=$(printf '{"session_id":"%s","hook_event_name":"%s","stop_hook_active":%s,"transcript_path":"%s"}' "$s" "$ev" "$active" "$f" | python3 "$G")
+  o=$(printf '{"session_id":"%s","hook_event_name":"%s","stop_hook_active":%s,"transcript_path":"%s"}' "$s" "$ev" "$active" "$f" | python3.14 "$G")
   case "$o" in *'"decision": "block"'*) echo block;; *) echo pass;; esac
 }
 # stop <event> <active> <row>... in a session of its own
@@ -55,7 +55,7 @@ ok "$(stop Stop false "$PROMPT" "$(say 'The form:
 ok "$(stop Stop false "$PROMPT" "$(say '**Confidence:** 80 — draft')" "$CALL" "$RESULT" "$(say 'Done.')")" block "a line before the last tool call does not count"
 ok "$(stop Stop false "$PROMPT" "$CALL" "$RESULT" "$(say 'Done.')" "$(say '**Confidence:** 85 — read it')")" pass "a line in a later text row of the same reply passes"
 ok "$(stop Stop false "$PROMPT" "$(say 'Done.')" "$META")" block "a meta row after the reply does not hide it"
-SEP=$(python3 -c 'import json; print(json.dumps({"type":"user","uuid":"p2","message":{"role":"user","content":"line break"}}, ensure_ascii=False))')
+SEP=$(python3.14 -c 'import json; print(json.dumps({"type":"user","uuid":"p2","message":{"role":"user","content":"line break"}}, ensure_ascii=False))')
 ok "$(stop Stop false "$PROMPT" "$(say 'A.
 **Confidence:** 90 — ran it')" "$SEP" "$(say 'Done.')")" block "a raw U+2028 in a prompt does not open the previous turn"
 ok "$(stop Stop true "$PROMPT" "$(say 'Done.')" "$META" "$(say 'Fixed the other hook reason.')")" block "a continuation after another hook's block is still checked"
@@ -67,7 +67,7 @@ ok "$(stopas once Stop false "$PROMPT" "$(say 'Done.')" "$META" "$(say 'Still no
 lag() {
   f=$(mktemp "$T/t.XXXXXX"); m=$1; shift
   for r in "$@"; do printf '%s\n' "$r" >> "$f"; done
-  o=$(python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[2],"last_assistant_message":sys.argv[3]}))' "$(basename "$f")" "$f" "$m" | python3 "$G")
+  o=$(python3.14 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[2],"last_assistant_message":sys.argv[3]}))' "$(basename "$f")" "$f" "$m" | python3.14 "$G")
   case "$o" in *'"decision": "block"'*) echo block;; *) echo pass;; esac
 }
 ok "$(lag 'Done.' "$PROMPT" "$CALL" "$RESULT")" block "a reply the transcript has not caught up with is checked from the payload"
@@ -76,18 +76,18 @@ ok "$(lag 'Done.
 **Confidence:** 90 — ran it' "$PROMPT" "$CALL" "$RESULT")" pass "a payload reply with the line passes"
 ok "$(stop SubagentStop false "$PROMPT" "$(say 'Report.')")" pass "a subagent report is not gated"
 ok "$(stop Stop false "$PROMPT" "$CALL" "$RESULT")" pass "a turn with no reply text passes"
-o=$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s/none.jsonl"}' "$T" | python3 "$G"; echo "exit $?")
+o=$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s/none.jsonl"}' "$T" | python3.14 "$G"; echo "exit $?")
 ok "$o" "exit 0" "a missing transcript fails open"
-ok "$(echo 'not json' | python3 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
+ok "$(echo 'not json' | python3.14 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
 f=$T/r.jsonl; printf '%s\n%s\n' "$PROMPT" "$(say 'Done.')" > "$f"
-r=$(printf '{"session_id":"reason","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$f" | python3 "$G")
+r=$(printf '{"session_id":"reason","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$f" | python3.14 "$G")
 case "$r" in *'**Confidence:** NN'*'docs/agents/confidence.md'*'answer line'*'under 85'*) ok 1 1 "the reason names the form, the doc, the repeated answer line and the bar";;
   *) ok "$r" "the form, the doc, the answer line, the bar" "the reason names the form, the doc, the repeated answer line and the bar";; esac
 printf '%s\n%s\n' "$PROMPT" "$(say '**Confidence:** 70 — read the code')" > "$f"
-r=$(printf '{"session_id":"lowreason","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$f" | python3 "$G")
+r=$(printf '{"session_id":"lowreason","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$f" | python3.14 "$G")
 case "$r" in *'70, under 85'*'docs/agents/confidence.md'*'run the check'*'out of reach'*'blocker'*'never a blocker'*) ok 1 1 "the low-score reason names the score, the doc, the run, the blocker exit and its limit";;
   *) ok "$r" "the score, the doc, the run, the blocker, never a blocker" "the low-score reason names the score, the doc, the run, the blocker exit and its limit";; esac
-BIG=$(python3 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"x" * 4200000}]}}))')
+BIG=$(python3.14 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"x" * 4200000}]}}))')
 P2='{"type":"user","uuid":"p2","message":{"role":"user","content":"next"}}'
 LOW=$(say '**Confidence:** 70 — read the code')
 ok "$(stopas big Stop false "$PROMPT" "$CALL" "$BIG" "$LOW")" block "a turn whose prompt is more than 4 MB back is sent back"

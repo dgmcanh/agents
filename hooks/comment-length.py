@@ -9,7 +9,7 @@ Fails open on any internal error: a bug here must never wedge a session.
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import CODE, added_lines, in_scope, is_comment, touched  # noqa: E402
+from _common import CODE, added_lines, in_scope, is_comment, is_script_metadata, touched  # noqa: E402
 
 LIMIT = 2
 # One line can carry a paragraph, so cap its width too. Generous: a real one-liner fits.
@@ -39,7 +39,7 @@ def blocks(text, path=None):
                 start = n
             run.append(line)
             continue
-        if run and not is_tag_block(run):
+        if run and not is_tag_block(run) and not is_script_metadata(run):
             content = sum(1 for l in run if l not in DELIMITERS)
             out.append((start, start + len(run) - 1, content, max(len(l) for l in run)))
         run = []
@@ -66,7 +66,15 @@ HOW = (
     f"one line, or delete the comment and let the code say it; reasoning goes in the doc or the pull "
     f"request."
 )
-REMINDER = "Comment cap in this workspace, enforced on every code write, Bash included. " + HOW
+WHEN = (
+    "A comment earns its place on a hard block, an edge case or a gotcha — never to restate the code, never on every "
+    "function. The usual shapes: one short line over a function saying what it answers (`// state labels, off the flow "
+    "definition`), one short line on a prop whose name does not say enough (`label // in English`). No comment inside an "
+    "argument object, an options literal or a call's params — hoist the value to a named variable or drop the comment. "
+    "No tool or plugin name as a prefix (no `ponytail:`). A comment-heavy file is not a licence: match its naming and "
+    "idiom, never its comment density, and leave its comments alone."
+)
+REMINDER = "Comment cap in this workspace, enforced on every code write, Bash included. " + HOW + " " + WHEN
 
 
 def refusal(path, found, tail):

@@ -1,6 +1,6 @@
 ---
 name: board
-description: 'The work board of a workspace — `.workspace/board/`, one folder per topic, work block and work item, the status in each item''s frontmatter, moved only with `scripts/board.py`. Load it before starting any piece of work — a ticket, a review, a repro, a plan item — since each one is an item first, before adding an item or a defect to the board, before changing any item''s status, before reading what is in flight, and when the user says "add to the board", "put it on the board", "move 13.1 to testing", "mark D-3 done", "what is on the board", "what is in flight", "board check", or "show me the board". Not for the local-stack service claims — that board is `.workspace/local-stack-board.md` — and not for planning the items themselves, which the `planning-work` skill owns.'
+description: 'The work board of a workspace — `.workspace/board/`, one folder per topic, work block and work item, the status in each item''s frontmatter, moved only with `scripts/board.py`. Load it before starting any piece of work — a ticket, a review, a repro, a plan item — since each one is an item first, before adding an item or a defect to the board, before changing any item''s status, before reading what is in flight, and when the user says "add to the board", "put it on the board", "move 13.1 to testing", "mark D-3 done", "what is on the board", "what is in flight", "board check", "show me the board", or "show me the board of the <topic> topic". Not for the local-stack service claims — that board is `.workspace/local-stack-board.md` — and not for planning the items themselves, which the `planning-work` skill owns.'
 ---
 
 # The work board
@@ -12,6 +12,7 @@ One board per workspace, at `.workspace/board/`. It mirrors how work is planned:
 ```
 .workspace/board/
   _status/<status>/<topic>.<id>   generated links to the item files, for `ls`
+  .lock                           held by board.py while a command writes, so writes from parallel sessions never mix
   <topic>/topic.md                            id, title, docs, jira
   <topic>/<KEY>/item.md                       a ticket: an item on its topic, named by its key
   <topic>/<block>/block.md                    id, title, docs, jira
@@ -23,7 +24,7 @@ One board per workspace, at `.workspace/board/`. It mirrors how work is planned:
 ```
 
 - **The item folder is named by the item id** (`13.1`, `infra.1`, `D-42`, `BU-U1`, a ticket key, a PR number under its repo block), so `ls <block>/` lists the ids. A folder under a topic is an item when it holds `item.md` and a block when it holds `block.md`; `artifacts`, `runs`, `evidence`, `work` and `_status` are reserved names, at every level. An id is unique within its block; `show`, `mv` and `land` take `<block>/<id>`, `<topic>/<id>` or `<topic>/<block>/<id>` when the bare id is in more than one block. The block folder is the block id plus a slug when the id is a number (`13-business-events`); the script reads ids from the files, never from folder names.
-- **Frontmatter is plain `key: value` lines**, strings only. An item has `id`, `kind` (`item` or `defect`), `title`, `status`, `owner`, `since`, `size`, `rows` (the plan line), `fixes` (a defect: the item it broke), `landed` (the commit), `evidence` (a path, only when the proof lives outside `artifacts/evidence/`), `jira`, `pr` (the pull request urls, space separated).
+- **Frontmatter is plain `key: value` lines**, strings only. An item has `id`, `kind` (`item` or `defect`), `title`, `status`, `owner` (who moved it last: the Claude Code session id unless `--owner` named another, so `claude --resume <owner>` reopens that session), `since`, `size`, `rows` (the plan line), `fixes` (a defect: the item it broke), `landed` (the commit), `evidence` (a path, only when the proof lives outside `artifacts/evidence/`: a file, or a folder with a file in it, never the item's own folder and never a board file such as another item's `item.md`), `jira`, `pr` (the pull request urls, space separated).
 - **The body opens with a generated `Links:` line**, then the log. The line turns `docs`, `rows`, `evidence`, the `artifacts/` folder, `jira` and `pr` into clickable relative links, since a frontmatter value never renders as one; the script rewrites it on every write and `view` refreshes it everywhere. The Jira URL prefix is read from the board root (`.workspace/board/.jira-site`, tracked), one line such as `https://<site>.atlassian.net/browse/`.
 - **The log is the rest of the body**: `- <date time> <status> (<owner>): <note>`, one line per change. `mv` writes it; add a line by hand for a ruling or a reason.
 
@@ -73,20 +74,22 @@ A defect skips `specified` as a rule. Built is not tested and tested is not done
 
 | Command | Does |
 | --- | --- |
-| `ls [topic] [--status s] [--kind k] [--all]` | one line per open item: status, topic, id, kind, title, owner; `done` and `dropped` stay hidden unless `--all` or `--status` names them |
+| `ls [topic] [--status s] [--kind k] [--all] [--stale DAYS]` | one line per open item: status, days in that status, topic, id, kind, title, owner; `done` and `dropped` stay hidden unless `--all` or `--status` names them; `--stale DAYS` keeps the `building`, `built`, `testing` and `blocked` items at least that many days in their status; ends with `(check fails: <n>; …)` while `check` fails |
 | `find <word>...` | the items whose id, title, fields or log hold every word, same one-line form |
 | `show <id>` | prints the item file |
-| `add <topic> [<block>] <id> --title T [--kind defect --fixes <id>] [--rows <path>] [--size S] [--jira KEY] [--pr URL] [--status s --owner x --note t] [--evidence <path>]` | creates the item at `backlog`, or straight at `--status` with its owner; with no block it puts a ticket on its topic; writes a stub `topic.md` or `block.md` when missing, for you to fill |
-| `mv <id> <status> [--owner x] [--note t] [--pr URL]` | sets the status and `since`, adds the PR url when given, appends the log line, rebuilds the view |
-| `land <sha> <id>...` | records the commit, sets `testing` unless the item is `done` |
-| `view` | rebuilds the `_status/` links |
+| `add <topic> [<block>] <id> --title T [--kind defect --fixes <id>] [--rows <path>] [--size S] [--jira KEY] [--pr URL] [--status s --owner x --note t] [--evidence <path>]` | creates the item at `backlog`, or straight at `--status` with its owner, this session's id unless `--owner` names another; `--status done` needs `--evidence`; with no block it puts a ticket on its topic; writes a stub `topic.md` or `block.md` when missing, for you to fill |
+| `mv <id> <status> [--owner x] [--note t] [--pr URL] [--evidence <path>]` | sets the status, `since` and the owner (this session's id unless `--owner` names another), adds the PR url and the `evidence:` path when given, appends the log line, rebuilds the view; refuses `done` while the item has no evidence, where a dot file such as `.DS_Store` is not evidence |
+| `land <sha> <id>...` | records the commit, sets `testing` unless the item is `done`; keeps the owner |
+| `prs` | lands each `built` item whose pull requests have all merged, on the merge commit of the one merged last; prints `<item>: closed unmerged, needs a ruling: <url>` for a PR closed unmerged, and a `warn` line for a PR `gh` cannot read. `/repos-sync` runs it after its cleanup |
+| `view` | rebuilds the `_status/` links and `board.html` |
+| `url [topic] [--q words] [--defects] [--closed]` | refreshes `board.html` and prints its `file://` url, the filters in its query; refuses a topic with no item |
 | `json` | every item as a JSON list, for a tool or a UI |
 | `check` | exit 1 on a bad status or kind, a duplicate id, a done item with no evidence, or a folder with no `item.md` |
 
 ## Rules
 
 - **A status changes only through `mv` or `land`**, never by editing the line. The log line it writes is the history; put the reason in `--note`.
-- **Every piece of work is an item before it starts.** A ticket, a plan item, a defect, a PR review, a firefighting repro, a doc change, an investigation: `add` it where the plan has no item yet, then `mv <id> building --owner <session>` before the first edit. The topic is the last segment of its `docs/` path; the block follows the next rule. Each defect is added as it is found (`add --kind defect --fixes <id>`). Work with no item has no owner and is not started.
+- **Every piece of work is an item before it starts.** A ticket, a plan item, a defect, a PR review, a firefighting repro, a doc change, an investigation: `add` it where the plan has no item yet, then `mv <id> building` before the first edit. The topic is the last segment of its `docs/` path; the block follows the next rule. Each defect is added as it is found (`add --kind defect --fixes <id>`). Work with no item has no owner and is not started.
 - **The block is what the work belongs to, never whether an agent planned it.** Take the first that fits:
   1. **A plan block** — the item is a row in the topic's `development/` plan. The block is that plan block, and `rows` points at the row.
   2. **A ticket** — the work has its own tracker ticket (a story, a task, a bug, a sub-task). The ticket is an item on its topic, with no block, and its id is the key: `add <topic> <KEY> --title "<ticket summary>" --jira <KEY>` writes `<topic>/<KEY>/item.md`. A ticket split into pieces splits in the tracker, so each sub-task is its own item by its own key; a row of the ticket's own plan goes in that plan's block.
@@ -97,8 +100,10 @@ A defect skips `specified` as a rule. Built is not tested and tested is not done
 
   A PR review is the exception: its topic keeps one block per repository, one item per PR number. Unplanned or urgent is a fact about the item, not a place: say it in the log line, never in a block name. Never make a catch-all block (`adhoc`, `misc`, `other`); a piece of work that fits none of the blocks above needs a new kind of block, which is a ruling for the user.
 - **Move it as the work moves, and it is part of done**: `built` at the gate, `testing` on a land, `blocked` with the reason, `dropped` with the ruling, `done` only with the evidence in the item's `artifacts/evidence/`. `docs/agents/definition-of-done.md` names the board state each section needs; a hand-over with an item left at `building` or `built` and no owner is not done.
-- **A `done` needs its evidence in place first**: the files under `artifacts/evidence/`, or the `evidence:` path. `check` is the gate; run it before a park or a report.
+- **A `done` needs its evidence in place first**: the files under `artifacts/evidence/`, or the `evidence:` path. `mv` refuses `done` without it, and `check` catches a hand edit; run `check` before a park or a report.
+- **An item left in one status shows its age**: `ls --stale <days>` lists what has sat. Move each to where it truly stands, or name in its log line what it waits for.
 - **Read the board through the script only**: `ls` for what is open, `find <words>` to look something up, `show <id>` for one item. Never `cat` a whole topic folder or `_status/` into your context; one `ls` is a screen. A person uses `ls _status/<status>` in the folder.
+- **`board.html` at the workspace root is the board for a person**: a read-only kanban, one column per status, a card per item, its log on click. `view` writes it from `assets/board.html` on every board write, for a board under `.workspace/`; never edit it, and keep it out of git. When the user asks to see the board, or the board of a topic, run `url` with that topic and give them the link it prints; never open a browser for them.
 - **`_status/` is generated**, a link per item under its status folder; never edit it, never treat it as the truth: the truth is each `item.md`. It stays out of git with every `artifacts/` and `runs/` folder.
 
 ## Self-check

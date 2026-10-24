@@ -78,6 +78,12 @@ def is_comment(line, in_block, path=None):
     return False, False
 
 
+def is_script_metadata(lines):
+    """A PEP 723 `# /// script` block: machine-read metadata, not prose."""
+    return (len(lines) > 1 and re.fullmatch(r"# /// [a-zA-Z0-9-]+", lines[0]) is not None and lines[-1] == "# ///"
+            and all(re.fullmatch(r"#( .*)?", l) for l in lines[1:-1]))
+
+
 def comment_text(text, path=None):
     """The text with every non-comment line blanked, so line numbers still match."""
     out, in_block = [], False

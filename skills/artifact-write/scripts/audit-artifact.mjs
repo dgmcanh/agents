@@ -1,7 +1,7 @@
 // Render an artifact headless and report page errors, SVG overflow/overlap, sideways scroll.
 // Usage: node audit-artifact.mjs <file.html> [outDir]
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 const file = process.argv[2];
@@ -67,6 +67,7 @@ console.log('sideways scroll  :', report.sidewaysScroll);
 console.log('counts           :', JSON.stringify(report.counts));
 
 if (outDir) {
+  mkdirSync(outDir, { recursive: true });
   for (const sel of ['header', 'li.step', '.pair', 'svg']) {
     const name = sel.replace(/[^a-z]/gi, '') || 'el';
     const out = path.join(outDir, `${name}.png`);

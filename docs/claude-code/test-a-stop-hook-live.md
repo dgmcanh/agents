@@ -11,7 +11,7 @@ This page is the runbook for proving a Stop hook's send-back in a real Claude Co
 2. Write `.claude/settings.json` in it, wiring only the hook under test by its absolute path:
 
    ```json
-   {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 <absolute path>/hooks/confidence-gate.py"}]}]}}
+   {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3.14 <absolute path>/hooks/confidence-gate.py"}]}]}}
    ```
 
 3. In that folder, run a headless session on a cheap model that loads the project settings only, with a prompt that makes the reply hit the hook:
