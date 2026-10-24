@@ -1,6 +1,6 @@
 ---
 name: manual-test
-description: Every testing rule this workspace has, and the gate every coding change passes before it is handed back — run it by hand, prove it does the task's job, prove it broke none of the features around it, write the run record and evidence where the runbook says. Load it the moment you finish writing or changing code and before you report the work done, commit it, open or update a pull request, or ask for a review. Also load it when planning how to test a change, when writing test cases or a test plan, when asked whether a change you made works, when a check needs a real browser, and when the user says "test properly", "make sure all works", "do the manual test", or "run the related e2e suites". Not for proving a claim someone else handed you — the `verify-a-claim` skill owns that.
+description: The gate every coding change passes before it is handed back — run it by hand, prove it does the task's job, prove it broke none of the features around it, write the run record and evidence where the runbook says. Load it the moment you finish writing or changing code and before you report the work done, commit it, open or update a pull request, or ask for a review. Also load it when planning how to test a change, when asked whether a change you made works, when a check needs a real browser, and when the user says "test properly", "make sure all works", "do the manual test", or "run the related e2e suites". Not for choosing the cases — the `test-design` skill owns that — and not for proving a claim someone else handed you — the `verify-a-claim` skill owns that.
 ---
 
 # Manual test
@@ -17,6 +17,7 @@ The run has to answer these questions, every time:
 | You need | Read |
 | --- | --- |
 | The gate, the phases, what counts as evidence, the write-back, the checklist | [references/workflow.md](references/workflow.md) — the runbook, owner of all of it |
+| Which cases to write, at any layer — a unit test, a test for a bug fix, a test plan: the rules behind them, the edge-case techniques, the expected values, the cases never written | the [`test-design`](../test-design/SKILL.md) skill |
 | A check that needs a real browser (UI screenshots, clicking a real page, an unpacked MV3 extension) | [references/browser.md](references/browser.md) — `agent-browser`, the session rule, evidence capture, what still needs the user's own screen, and the teardown |
 | A check inside a Tauri app's webview (its pages, buttons, forms, windows made at runtime) | [references/tauri-app.md](references/tauri-app.md) — the feature-gated drive socket, Playwright-shaped specs on the real WKWebView, no pointer and no focus steal, and what still belongs to the pointer |
 | A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) — a Tauri app's native shell too: menus, traffic lights, window placement, full screen | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
@@ -24,7 +25,7 @@ The run has to answer these questions, every time:
 | Where the run record, the evidence and the learnings get written | [references/workflow.md](references/workflow.md), Phase 3 |
 | What the pull request says about the run, and when the run happens around it | `docs/agents/pr-workflow.md` |
 
-Read the runbook before you write the first case. It owns the phases, what counts as evidence, what blocks a hand-off and the checklist.
+Load the `test-design` skill before you write the first case, and read the runbook before you run it. The runbook owns the phases, what counts as evidence, what blocks a hand-off and the checklist.
 
 ## Drive mode: the human's words pick the tools
 

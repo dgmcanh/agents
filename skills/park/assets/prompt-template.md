@@ -1,6 +1,6 @@
 # <Topic> — carry on
 
-<What to carry on, which workspace to paste this into, which role you take, and the one thing that mattered most about the last run.>
+<What to carry on, which workspace to paste this into, and the one thing that mattered most about the last run.>
 
 ## What the thing is
 
@@ -38,7 +38,7 @@
 
 ## Running the work
 
-<Mode, and why. The paths parallel agents must not share. What the shared checkout costs.>
+<The worktrees in use, what the shared checkout costs, what the test and review subagents get.>
 
 ## The rules that bind you
 

@@ -2,7 +2,7 @@
 """PreToolUse guard on Agent: a subagent spawns no agent of its own (../rules.md, subagent briefing).
 
 Claude Code sets `agent_id` only on a call made inside a subagent; a main session started with
-`--agent <name>` carries `agent_type` alone, so a crew leader still spawns. Fails open.
+`--agent <name>` carries `agent_type` alone, so it still spawns. Fails open.
 """
 import json, sys
 

@@ -3,17 +3,17 @@ type: Agent Rulebook
 ---
 # Definition of Done
 
-This page is the stop point of every unit an agent hands over, alone or in a crew: a unit is done when its section holds. `../agents/hooks/dod-gate.py` names the section at a push, a pull request, a tracker transition, and once when a turn edits code and claims done without a check. A workspace adds items, never removes one.
+This page is the stop point of every unit an agent hands over: a unit is done when its section holds. `../agents/hooks/dod-gate.py` names the section at a push, a pull request, a tracker transition, and once when a turn edits code and claims done without a check. A workspace adds items, never removes one.
 
-Every unit is a board item (the `board` skill); its status moves with the unit, by `board.py mv`, and `board.py check` exits 0 at every hand-over. Meet every item yourself. The second prover and the reviewer are never the builder: a fresh subagent in an independent mode, a peer session in a crew; the `mode-pick` skill names which per size. An item that names a spec, a status row or a case table applies only where the topic has one. Report only the items not met, one line each; the person is asked only for a permission or an action that leaves the machine.
+Every unit is a board item (the `board` skill); its status moves with the unit, by `board.py mv`, and `board.py check` exits 0 at every hand-over. Meet every item yourself. The second prover and the reviewer are never the builder: each is a fresh subagent (the `tester` and `reviewer` role cards), never a fork. At size S one fresh subagent may do both; above S they are separate agents. An item that names a spec, a status row or a case table applies only where the topic has one. Report only the items not met, one line each; the person is asked only for a permission or an action that leaves the machine.
 
 ## A code change
 
 - Above size S, or on a write, secret or boundary path: a design note before the build, naming every hop a new header, status or field crosses (proxy, CORS, client package, mirror type); a structural review with no open finding after it, which for a cross-cutting rule lists every site from the source of truth, never from the diff.
 - At the root cause, in the layer that owns the behaviour, every mirror type and caller in the same step, every surface the spec names.
 - A regression test fails on the old code by its own assertion, never a setup error, and passes on the new; new behaviour the old tree cannot load is proved by a wrong value put in for one run. No behaviour change: say so in one line instead.
-- Its cases, the earlier cases it touches and the neighbours on the same code or data pass on the build the handoff names, re-run by a second prover that did not write the change. A `blocked` case keeps the item at `built`.
-- Before the pull request, a fresh reviewer that did not write the change reads the whole diff on the `pr-review` rules, and no finding is left open: a subagent in an independent mode, a peer session in a crew. The item's log line names the prover and the reviewer.
+- Its cases, the earlier cases it touches and the neighbours on the same code or data pass on the build the handoff names, re-run by a second prover that did not write the change. The builder never edits the prover's cases or runner. A `blocked` case keeps the item at `built`.
+- Before the pull request, a fresh reviewer that did not write the change reads the whole diff against its spec on the `pr-review` rules, and no finding is left open. The item's log line names the prover and the reviewer.
 - The `manual-test` gate is green from its log totals: tests, lint, formatter, type check, front-end tests. A network, clock or race test passes several runs.
 - A secret's raw value reaches no new output: grep every log, output and written file.
 - The spec and the status row, where the topic has them, name the files, the test and each decision as a dated line. The board item is at `built`, its log line naming the files and the test; it reaches `done` only after the second prover, with the evidence in the item's `artifacts/evidence/`.
@@ -30,7 +30,7 @@ Every unit is a board item (the `board` skill); its status moves with the unit, 
 ## A doc or spec edit
 
 - Every status cell and every board item matches a result that says the same; an item whose cases all pass moves off `built`.
-- Every claim was checked this session and meets its bar in `docs/agents/confidence.md`; a claim below it stays out and the reply names it unconfirmed. The `writing` skill holds, the index is updated, inbound links resolve.
+- Every claim was checked this session and meets its bar in `docs/agents/confidence.md`; a claim you cannot raise to its bar stays out and the reply names it unconfirmed. The `writing` skill holds, the index is updated, inbound links resolve.
 - A scripted rewrite copies the file first, never writes what it reads in one expression, and keeps every table cell.
 
 ## Anything that leaves the machine
@@ -46,4 +46,4 @@ A push, a pull request, a tracker transition, a ticket, a page, a message. A loc
 - Every unit meets its section. Every board item of the job is at `done`, `dropped` or `blocked` with its reason in the log line, none left at `building` or `built` without an owner, and `board.py check` exits 0. The report names the decisions taken alone, the unproved clauses, the items not met and what only the person can do. Nothing you started still runs.
 - A case-table job ends with a final pass of every case through the runners, on one fresh build with no change after it, every derived list (changed files, coverage scope) regenerated from it, the gate green on the same tree, every failure reproduced and explained, no defect left `open`, `fixing` or `fixed` without its reason, and the counts of `pass`, `fail`, `known` and `blocked`.
 - A job with no case table checked each claim against the code or a run, and the report says which held.
-- A pause or a handover stops where the tree builds, with the results in the item's `artifacts/evidence/`, the state file and the next session's trap file written, every item moved to where it truly stands with the next step in its log line, claims released, and nothing only in a scratchpad.
+- A pause or a handover stops where the tree builds, with the results in the item's `artifacts/evidence/`, the park prompt written (the `park` skill), every item moved to where it truly stands with the next step in its log line, claims released, and nothing only in a scratchpad.

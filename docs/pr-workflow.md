@@ -13,7 +13,7 @@ Do not open a PR on an untested change.
 
 - **If the change has not been tested by hand, test it now.** Load the `manual-test` skill and follow it end to end. It owns what "tested" means and which paths a run covers.
 - **Keep the evidence and repro steps.** Save them while testing, where the `manual-test` skill's Phase 3 puts them.
-- **A fresh prover and a fresh reviewer, neither the builder, have passed it**: a subagent in an independent mode, a peer session in a crew (the `mode-pick` skill); the board item's log line names them. `definition-of-done.md` owns the rule.
+- **A fresh prover and a fresh reviewer, neither the builder, have passed it**: fresh subagents, never forks; the board item's log line names them. `definition-of-done.md` owns the rule.
 - **Only open the PR once the cases pass.** If a case fails or could not be run, fix it or say so — do not open the PR and hope.
 
 ## Opening the PR

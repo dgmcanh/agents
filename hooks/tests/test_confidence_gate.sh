@@ -24,7 +24,15 @@ ok "$(stop Stop false "$PROMPT" "$CALL" "$RESULT" "$(say 'Done.
 ok "$(stop Stop false "$PROMPT" "$CALL" "$RESULT" "$(say 'Done.')")" block "a reply with no line is sent back"
 ok "$(stop Stop false "$PROMPT" "$(say 'Yes.
 Confidence: 95 - read the code')")" pass "a plain line passes"
-ok "$(stop Stop false "$PROMPT" "$(say '**Confidence**: 70 — read part of it')")" pass "a bold label with the colon outside passes"
+ok "$(stop Stop false "$PROMPT" "$(say '**Confidence**: 90 — read all of it')")" pass "a bold label with the colon outside passes"
+ok "$(stop Stop false "$PROMPT" "$(say '**Confidence:** 84 — read part of it')")" block "a score under 85 is sent back"
+ok "$(stop Stop false "$PROMPT" "$(say 'Old replies:
+- **Confidence:** 60 — from memory
+
+**Confidence:** 90 — ran it')")" pass "the last line decides the score"
+ok "$(stopas low Stop false "$PROMPT" "$(say '**Confidence:** 70 — read the code')")" block "the first stop of a turn under 85 is sent back"
+ok "$(stopas low Stop true "$PROMPT" "$(say '**Confidence:** 70 — read the code')" "$META" "$(say 'Blocked: no access to prod.
+**Confidence:** 70 — read the code; prod is out of reach')")" pass "a turn under 85 is sent back once only"
 ok "$(stop Stop false "$PROMPT" "$(say '- **Confidence:** **90** — ran it')")" pass "a bullet with a bold number passes"
 ok "$(stop Stop false "$PROMPT" "$(say '**Confidence:** 90/100 — ran it')")" pass "a score out of 100 passes"
 ok "$(stop Stop false "$PROMPT" "$(say '**Confidence:** 100% — ran it')")" pass "a percent sign passes"
@@ -73,6 +81,15 @@ ok "$o" "exit 0" "a missing transcript fails open"
 ok "$(echo 'not json' | python3 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
 f=$T/r.jsonl; printf '%s\n%s\n' "$PROMPT" "$(say 'Done.')" > "$f"
 r=$(printf '{"session_id":"reason","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$f" | python3 "$G")
-case "$r" in *'**Confidence:** NN'*'docs/agents/confidence.md'*'answer line'*) ok 1 1 "the reason names the form, the doc and the repeated answer line";;
-  *) ok "$r" "the form, the doc, the answer line" "the reason names the form, the doc and the repeated answer line";; esac
+case "$r" in *'**Confidence:** NN'*'docs/agents/confidence.md'*'answer line'*'under 85'*) ok 1 1 "the reason names the form, the doc, the repeated answer line and the bar";;
+  *) ok "$r" "the form, the doc, the answer line, the bar" "the reason names the form, the doc, the repeated answer line and the bar";; esac
+printf '%s\n%s\n' "$PROMPT" "$(say '**Confidence:** 70 — read the code')" > "$f"
+r=$(printf '{"session_id":"lowreason","hook_event_name":"Stop","stop_hook_active":false,"transcript_path":"%s"}' "$f" | python3 "$G")
+case "$r" in *'70, under 85'*'docs/agents/confidence.md'*'run the check'*'out of reach'*'blocker'*'never a blocker'*) ok 1 1 "the low-score reason names the score, the doc, the run, the blocker exit and its limit";;
+  *) ok "$r" "the score, the doc, the run, the blocker, never a blocker" "the low-score reason names the score, the doc, the run, the blocker exit and its limit";; esac
+BIG=$(python3 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"x" * 4200000}]}}))')
+P2='{"type":"user","uuid":"p2","message":{"role":"user","content":"next"}}'
+LOW=$(say '**Confidence:** 70 — read the code')
+ok "$(stopas big Stop false "$PROMPT" "$CALL" "$BIG" "$LOW")" block "a turn whose prompt is more than 4 MB back is sent back"
+ok "$(stopas big Stop false "$PROMPT" "$CALL" "$BIG" "$LOW" "$P2" "$CALL" "$BIG" "$LOW")" block "the next such turn of that session is sent back too"
 rm -rf "$T"; exit $fail

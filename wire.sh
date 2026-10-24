@@ -30,7 +30,7 @@ link .claude/skills/manual-test/scripts ../../../../agents/skills/manual-test/sc
 [ -e .claude/skills/manual-test/SKILL.md ] ||
   link .claude/skills/manual-test/SKILL.md ../../../../agents/skills/manual-test/SKILL.md
 
-# The crew roles (leader, architect, researcher, developer, tester): one directory link,
+# The subagent roles (tester, reviewer, researcher): one directory link,
 # never over a real .claude/agents folder the workspace already owns.
 if [ -d .claude/agents ] && [ ! -L .claude/agents ]; then
   echo "  skip .claude/agents: a real folder, the workspace's own"
@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in create-interactive-page park planning-work verify-a-claim mode-pick peer-spawn board tauri-builds remove-project; do
+for s in create-interactive-page park planning-work verify-a-claim board tauri-builds remove-project test-design; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -57,7 +57,7 @@ else
   link .cargo/config.toml ../../agents/skills/tauri-builds/assets/cargo-config.toml
 fi
 
-for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code crew.md definition-of-done.md work-size.md; do
+for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md; do
   link "docs/agents/$f" "../../../agents/docs/$f"
 done
 
@@ -149,9 +149,13 @@ if group is None:
     pre.append(group)
 if not any(h.get("command") == NEST for h in group["hooks"]):
     group["hooks"].append({"type": "command", "command": NEST})
+# a subagent runs only external research, a test pass or a review; the hook refuses the other agent types and forks
+SCOPE = 'python3 "$CLAUDE_PROJECT_DIR/../agents/hooks/subagent-scope.py"'
+if not any(h.get("command") == SCOPE for h in group["hooks"]):
+    group["hooks"].append({"type": "command", "command": SCOPE})
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: SessionStart, comment-cap, no-counting, board gate, nested-agent, Definition of Done and confidence hooks, ../agents in additionalDirectories")
+print("  .claude/settings.json: SessionStart, comment-cap, no-counting, board gate, nested-agent, subagent-scope, Definition of Done and confidence hooks, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

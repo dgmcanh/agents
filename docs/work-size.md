@@ -3,7 +3,7 @@ type: Agent Rulebook
 ---
 # Work size
 
-This page is the size class of a unit of work: a feature, a fix, a refactor or any other item, in every way of working, alone or in a crew. Size is the shape of the change, never the time it takes. It decides the way the work runs (the `mode-pick` skill), whether a design note is written and reviewed, and which model and effort the work gets.
+This page is the size class of a unit of work: a feature, a fix, a refactor or any other item. Size is the shape of the change, never the time it takes. It decides whether a design note is written, and whether one fresh subagent or separate ones test and review the change (`definition-of-done.md`).
 
 | Size | The change |
 | --- | --- |

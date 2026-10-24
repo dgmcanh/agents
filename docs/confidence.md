@@ -12,7 +12,7 @@ The score is the chance, from 0 to 100, that a claim is right. For a change, the
 - **Scope the claim before you score it**: what the code does, what a running system does, or what the rule is. Each has its own owning source.
 - **The strongest check you ran this session picks the band. Your judgment picks the place inside it.** A stated LLM confidence with no check behind it clusters at 80 to 100 and runs above the hit rate ([llm-confidence-reference.md](llm-confidence-reference.md)).
 - **Go lower inside the band** when sources disagree, when the check could miss (a grep narrower than the claim), or when the fact is about a system that changed after you read it: a deploy, a merge, a config change.
-- **A check a subagent or a peer ran counts as yours once you read its evidence.** Its report alone is a source below the owning one.
+- **A check a subagent ran counts as yours once you read its evidence.** Its report alone is a source below the owning one.
 
 ## The bands
 
@@ -22,7 +22,7 @@ The score is the chance, from 0 to 100, that a claim is right. For a change, the
 | 85-94 | Read end to end this session at the owning source: the code path traced for what the code does, the owner's page for a rule, the vendor doc for a library. |
 | 70-84 | Read this session at a source below the owning one, or read in part with the rest inferred. A run whose check does not bite counts here. |
 | 50-69 | From memory, not read this session. A fact about code, a tool or an API stays here however sure it feels. |
-| 0-49 | No source, not even memory. Run the check, or write the claim as `unknown` in the answer and leave it out of NN. |
+| 0-49 | No source, not even memory. Run the check; only where it is out of reach, write the claim as `unknown` in the answer and leave it out of NN. |
 
 - **A run counts for the system it ran on.** A claim about production is run on production, or on a copy that runs the deployed commit with the production configuration. A claim about the code is run on the code under test.
 - **The owning source is the most trusted source in the workspace's source trust order that states the fact as scoped**, where the workspace has one, at `docs/agents/source-trust.md`. A workspace with none takes the source that defines the fact: the code for what the code does, the owner's page for a rule, the vendor doc for a library.
@@ -44,12 +44,14 @@ A change is scored by this table only.
 - **Every reply that ends a turn carries one line**: `**Confidence:** NN — <the check behind it>`. NN is the lowest score of the claims the answer rests on. NN comes right after the label, before any score for a single claim: `**Confidence:** 65 — the design was not tried; 90 for the research, each fact read at its source`.
 - **A finding in a list carries its own score at its end**, as `(NN — <the check>)`, never as a second `**Confidence:**` line: a review, a bug hunt, a claim check.
 - **A doc or a change carries its score in the reply that hands it over**, not in its own text. Text that leaves the machine carries none.
-- **A doc and text that leaves the machine hold a claim only at its bar**: 85 or above for what the code does or what a rule is, 95 or above, from a run, for what a running system does. A claim below its bar stays out, and the reply names it unconfirmed.
-- **A subagent's or a peer's report carries the line too.**
+- **A doc and text that leaves the machine hold a claim only at its bar**: 85 or above for what the code does or what a rule is, 95 or above, from a run, for what a running system does. A claim you cannot raise to its bar stays out, and the reply names it unconfirmed.
+- **A subagent's report carries the line too.**
 
 ## What a low score triggers
 
-- **Below 85 on a claim that decides an action, a change or anything that leaves the machine**, that is anything not run and not read end to end at the owning source: run the check and score again, or name the claim unconfirmed in the reply.
+- **Raise a score below 85, or below its bar in a doc or text that leaves the machine, before the reply ends.** Run the check that reaches the bar and score again: read the owning source end to end, read a subagent's evidence, or run the claim on the system it is about.
+- **Name a claim unconfirmed only when its check is out of reach**: this session has no access to the system, a person has to act first, the user ruled the check out, or the check is already running in the background. Name the blocker and the check that would raise the score. A check you could run now is never a blocker.
+- **`../agents/hooks/confidence-gate.py` sends a reply under 85 back once per turn** with this rule.
 
 ## The track record
 

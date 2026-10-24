@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start, drive, measure and stop interactive Claude Code peer sessions; usage in the mode-pick skill."""
+"""Start, drive, measure and stop interactive Claude Code peer sessions; usage in the park skill, references/refresh.md."""
 import fcntl, glob, json, os, pty, re, select, shutil, signal, struct, sys, tempfile, termios, time
 
 STATE = os.environ.get("PEERCTL_STATE", os.path.join(tempfile.gettempdir(), "peerctl"))

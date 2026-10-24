@@ -12,9 +12,7 @@ The rule behind all three: nothing is "done" until you ran it and the evidence i
 
 **What "tested" means, everywhere in this workspace.** Run manually against the real thing: start the app, hit the real endpoint or click the real UI, flash the real board, and observe the real response. **Evidence only ever comes from a manual run** — it is what you drove by hand and what the running system gave back.
 
-**Write the test first.** Test-driven development is the default for a feature or a bugfix: the cases covering the expected logic and business rules land as code before the implementation, and they fail before they pass. A trivial one-liner needs no test; anything with a branch, a loop, a parser or a money/security path does.
-
-**A test case describes the feature, and nothing else.** This holds for every test you write: unit, integration, E2E and a manual case. Each case states one thing the feature does, or one thing it must not do (a guard). Name it in the feature's own words: `lets an Alteos admin call the flow-engine routes`, `refuses a caller with neither role`. Never test how the code is built: which config key carries a value, which file holds a rule, which routes share a wiring. `widens the role gate on the flow-engine routes only` fails this rule. Keep the set minimal: one case per behaviour and one per guard, and drop any case that proves again what another case proves.
+**Write the test first.** Test-driven development is the default for a feature or a bugfix: the cases covering the expected logic and business rules land as code before the implementation, and they fail before they pass. A change with no behaviour change needs no test; a one-line fix that changes behaviour gets its case like any other.
 
 **Automated suites are a gate, not evidence.** Unit, integration and E2E suites must all pass before a manual run counts, and that is their whole role here. A suite result never fills an `Evidence` cell, never gets a row in the case table, and never stands in for a manual run — it exercises the code in isolation against mocks and synthetic data.
 
@@ -42,14 +40,7 @@ A green check and a proved change are different claims. Each rule below was lear
 
 ## Phase 1 — Write the test cases
 
-Derive the cases from the real sources and list them before you run anything. A workspace may require the user to sign the list off first — its own page says so.
-
-- **Read the sources first.** Before writing a single case, pull the relevant context from, in order of what exists: the docs under `./docs` and the project's own docs for the topic, the actual code paths being changed, and the E2E suite for how the flow is exercised today. Do not invent acceptance criteria from memory.
-- **Verify every source claim.** A doc can be stale, and a bot's answer is a lead, not truth. Check each claim against the code, and mark anything you could not confirm as unconfirmed rather than dropping or overstating it.
-- **Build a verified contract cheat-sheet before writing any Expected value.** Pull the exact contract from the code, not from memory: the endpoints and methods, the request body shape, the values actually allowed, the status code each endpoint returns, and the events published with their topic and key. Every case's Expected column cites this sheet, so the expectation is grounded in verified fact. This also catches contract surprises early — an endpoint that returns 200 with a failure decision in the body instead of the error status code you assumed.
-- **List the neighbours as cases too.** For every feature that shares the code you touched, add the case that proves it still works, with the same Expected/Source columns. Find them from the callers and importers of what you changed, not from memory.
-- **Write the cases as a checklist.** One line per case: the input or action, the expected result, and which source it comes from (cite the code `file:line` or acceptance criterion, not "the spec"). Cover the happy path, the edge cases the code branches on, and any failure path the change touches. Keep exact numbers, IDs, dates, and code paths verbatim.
-- **For a change spanning services, tables, or events, map the whole related-data set first.** A single action can touch several stores and several rows or events. Build a related-data matrix listing every record and event the change must leave correct, with a **before** column and an **after** column, plus an explicit list of **negative checks** — things that must NOT happen (no duplicate event, no double rows, no half-reverted state, no stale link pointing at the wrong record). A case is a pass only when the complete related-data set is correct end to end; the field named in its Expected column is the anchor, not the whole check.
+Derive the cases with the `test-design` skill and list them before you run anything. A workspace may require the user to sign the list off first — its own page says so.
 
 ## Phase 2 — Run it by hand, record evidence
 
@@ -79,7 +70,7 @@ Part of a feature may live on an unmerged branch with a different contract, need
 
 - **Where it goes.** The run record and every piece of evidence go to the workspace's run-files location: the work board item's `artifacts/evidence/` folder, per the "Agent run files" rule in `../agents/rules.md`. The record is `test-run.md`; screenshots, request/response dumps, logs and SQL output sit beside it, each linked from it. Nothing of a run goes under `docs/`. Only the durable learnings go back to `docs/`, per the workspace's `docs/agents/doc-rules.md`: a standing test plan or case list under the topic's `testing/`, runbook-style repro steps under `how-to/`, a gotcha or business rule under `findings/`.
 - **What `test-run.md` holds — always, every time.** A change is not "done" without it.
-  1. **A test-cases table.** Every case on the list as one row, with these columns: **# | Action/input | Expected | Source | Result (measured) | Evidence**. `Source` is where the expectation comes from (acceptance criterion, ticket, code branch, E2E). `Result` is the measured outcome (status code, timing, counts — numbers, not adjectives). `Evidence` carries that case's one-sentence result line and links its saved artifact(s) and the input that produced them. One row per case, including the control and negative cases. **Image evidence must be embedded inline** with markdown image syntax (`![caption](<relative path>.png)`), each with a one-line caption saying what it shows — not just linked as a path. A binary a viewer cannot render inline (PDF, XML, SQL) is linked; if it is visual, also save a rendered PNG next to it and embed that.
+  1. **A test-cases table.** Every case on the list as one row, with these columns: **# | Action/input | Expected | Source | Result (measured) | Evidence**. `Source` is where the expectation comes from (acceptance criterion, ticket, business rule, contract line, E2E), never the code under test. `Result` is the measured outcome (status code, timing, counts — numbers, not adjectives). `Evidence` carries that case's one-sentence result line and links its saved artifact(s) and the input that produced them. One row per case, including the control and negative cases. **Image evidence must be embedded inline** with markdown image syntax (`![caption](<relative path>.png)`), each with a one-line caption saying what it shows — not just linked as a path. A binary a viewer cannot render inline (PDF, XML, SQL) is linked; if it is visual, also save a rendered PNG next to it and embed that.
   2. **The gotchas.** Every solved problem, surprising behaviour, and business-logic detail found along the way — including why a piece of evidence is trustworthy.
   3. **The findings from the run**, kept in their own section separate from the results table. These are behaviours the run surfaced beyond plain pass/fail: where reality differed from the plan or the spec but the outcome was still correct; a dead or unreachable branch; a status code that differed from the plan; a feature hidden behind a flag. Flag each for follow-up. A gotcha is a thing to know to run the test; a finding is a thing the system actually did.
   4. **The state you left behind.** The disposable test data you created or mutated (which records, which IDs, which status), and any temporary change you applied and then reverted, so the next agent knows the starting state.
@@ -89,9 +80,8 @@ Part of a feature may live on an unmerged branch with a different contract, need
 
 ## Quick checklist
 
-- [ ] Cases derived from docs + code + E2E, every claim verified
-- [ ] Verified contract cheat-sheet built (endpoints, allowed values, status codes, events + keys) — every Expected value cites it
-- [ ] For a cross-cutting change, related-data matrix mapped (before/after columns + negative "must NOT happen" checks); each case verifies the whole set, not just the named field
+- [ ] Case list passes "The check on the list" in the `test-design` skill: rules first, edge cases by technique, expected values from the rule and the verified contract, no case from "The cases never written"
+- [ ] For a cross-cutting change, each case verifies the whole related-data matrix, not just the named field
 - [ ] Every case run for real — no simulation
 - [ ] Neighbour features that share the touched code listed as cases and driven; anything uncovered named
 - [ ] Before AND after captured for state-changing cases

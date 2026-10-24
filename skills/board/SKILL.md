@@ -19,8 +19,7 @@ One board per workspace, at `.workspace/board/`. It mirrors how work is planned:
   <topic>/<block>/<id>/artifacts/             what the work leaves: notes, scripts, patches, builds, scratch
   <topic>/<block>/<id>/artifacts/evidence/    the item's proof: what a run showed, saved when it showed it
   <topic>/<block>/artifacts/evidence/         proof a block's items share (an area's case runs)
-  <topic>/artifacts/evidence/<crew>/          a crew run's proof that belongs to no block
-  <topic>/runs/<crew>/                        the crew's own files: README, log, briefs, catches
+  <topic>/artifacts/evidence/                 proof the topic's items share, outside any block
 ```
 
 - **The item folder is named by the item id** (`13.1`, `infra.1`, `D-42`, `BU-U1`, a ticket key, a PR number under its repo block), so `ls <block>/` lists the ids. A folder under a topic is an item when it holds `item.md` and a block when it holds `block.md`; `artifacts`, `runs`, `evidence`, `work` and `_status` are reserved names, at every level. An id is unique within its block; `show`, `mv` and `land` take `<block>/<id>`, `<topic>/<id>` or `<topic>/<block>/<id>` when the bare id is in more than one block. The block folder is the block id plus a slug when the id is a number (`13-business-events`); the script reads ids from the files, never from folder names.
@@ -87,7 +86,7 @@ A defect skips `specified` as a rule. Built is not tested and tested is not done
 ## Rules
 
 - **A status changes only through `mv` or `land`**, never by editing the line. The log line it writes is the history; put the reason in `--note`.
-- **Every piece of work is an item before it starts, in every mode** — a solo session as much as a crew. A ticket, a plan item, a defect, a PR review, a firefighting repro, a doc change, an investigation: `add` it where the plan has no item yet, then `mv <id> building --owner <session>` before the first edit. The topic is the last segment of its `docs/` path; the block follows the next rule. In a crew the leader runs `add` for the run's items before the first brief, and each defect is added as it is found (`add --kind defect --fixes <id>`); any member runs `mv` on its own item. Work with no item has no owner and is not started.
+- **Every piece of work is an item before it starts.** A ticket, a plan item, a defect, a PR review, a firefighting repro, a doc change, an investigation: `add` it where the plan has no item yet, then `mv <id> building --owner <session>` before the first edit. The topic is the last segment of its `docs/` path; the block follows the next rule. Each defect is added as it is found (`add --kind defect --fixes <id>`). Work with no item has no owner and is not started.
 - **The block is what the work belongs to, never whether an agent planned it.** Take the first that fits:
   1. **A plan block** — the item is a row in the topic's `development/` plan. The block is that plan block, and `rows` points at the row.
   2. **A ticket** — the work has its own tracker ticket (a story, a task, a bug, a sub-task). The ticket is an item on its topic, with no block, and its id is the key: `add <topic> <KEY> --title "<ticket summary>" --jira <KEY>` writes `<topic>/<KEY>/item.md`. A ticket split into pieces splits in the tracker, so each sub-task is its own item by its own key; a row of the ticket's own plan goes in that plan's block.
@@ -101,7 +100,6 @@ A defect skips `specified` as a rule. Built is not tested and tested is not done
 - **A `done` needs its evidence in place first**: the files under `artifacts/evidence/`, or the `evidence:` path. `check` is the gate; run it before a park or a report.
 - **Read the board through the script only**: `ls` for what is open, `find <words>` to look something up, `show <id>` for one item. Never `cat` a whole topic folder or `_status/` into your context; one `ls` is a screen. A person uses `ls _status/<status>` in the folder.
 - **`_status/` is generated**, a link per item under its status folder; never edit it, never treat it as the truth: the truth is each `item.md`. It stays out of git with every `artifacts/` and `runs/` folder.
-- **A crew keeps no board of its own.** Its items live here; its own files (`README.md`, log, briefs, catches, `now` files) live in `<topic>/runs/<crew>/` per `docs/agents/crew.md`.
 
 ## Self-check
 
