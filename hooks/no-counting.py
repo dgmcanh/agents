@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """Guard for the Plain English rule "do not count the things you are about to name".
 
 One scanner, three surfaces. PreToolUse refuses a markdown write or a code-comment write that counts
@@ -6,6 +6,7 @@ named things, and text about to leave the machine (Jira, Confluence, Slack, a `g
 PostToolUse on Bash re-reads every markdown or code file the command touched and blocks on the lines it
 added. States the rule once per session. Fails open on any internal error.
 """
+
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -60,15 +61,19 @@ INLINE_CODE = re.compile(r"`[^`]*`")
 MD = re.compile(r"\.md$", re.I)
 SKIP_PARTS = ("artifacts", "node_modules", "temp", ".git", "dist", "build", "vendor")
 # Outbound tools and the input fields that carry prose a reader sees.
-OUTBOUND = re.compile(r"(createJiraIssue|editJiraIssue|addOrEditJiraIssueComment|createConfluenceContent|updateConfluenceContent|executeWrite|slack_send_message|slack_schedule_message|slack_send_message_draft)$")
+OUTBOUND = re.compile(
+    r"(createJiraIssue|editJiraIssue|addOrEditJiraIssueComment|createConfluenceContent|updateConfluenceContent|executeWrite|slack_send_message|slack_schedule_message|slack_send_message_draft)$"
+)
 PROSE_KEYS = {"summary", "description", "body", "commentBody", "text", "message", "title", "fields", "inputs"}
 GH_WRITE = re.compile(r"\bgh\s+(pr|issue)\s+(create|edit|comment|review)\b")
 
 
 def skip(path):
     parts = path.replace("\\", "/").split("/")
-    return not in_scope(path) or not (MD.search(path) or CODE.search(path)) or any(
-        p in SKIP_PARTS or p == "draft" or p.startswith("draft-") for p in parts
+    return (
+        not in_scope(path)
+        or not (MD.search(path) or CODE.search(path))
+        or any(p in SKIP_PARTS or p == "draft" or p.startswith("draft-") for p in parts)
     )
 
 
@@ -98,7 +103,10 @@ RULE = (
     "digits with its unit or its source: `3 attempts`, `30 seconds`, `100 rows`, `0.5 RCU`. Same "
     "for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line."
 )
-REMINDER = "Counting rule in this workspace, enforced on markdown, code comments and every text sent to Jira, Confluence, Slack or a PR, Bash writes included. " + RULE
+REMINDER = (
+    "Counting rule in this workspace, enforced on markdown, code comments and every text sent to Jira, Confluence, Slack or a PR, Bash writes included. "
+    + RULE
+)
 
 
 def refusal(path, found, how):
@@ -171,7 +179,6 @@ def pre(data):
         return 2
     remind_once(data.get("session_id", ""))
     return 0
-
 
 
 def post(data):

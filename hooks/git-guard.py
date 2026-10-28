@@ -1,9 +1,10 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """PreToolUse guard on Bash for the git rules in ../rules.md, checked before the command runs.
 
 Refuses `gh pr merge`, `--no-verify`, and a commit message that is not a Conventional Commits summary
 line (a body is refused; trailers stay). Turns a force push into a question for the user. Fails open.
 """
+
 import json, re, sys
 
 TYPES = "feat|fix|chore|docs|refactor|test|perf|build|ci|style|revert"
@@ -52,12 +53,16 @@ def problems(msg):
     header = lines[0].strip() if lines else ""
     out = []
     if not HEADER.match(header):
-        out.append(f"the header `{header[:80]}` is not `<type>(<scope>): <summary>` with type one of {TYPES.replace('|', ', ')}")
+        out.append(
+            f"the header `{header[:80]}` is not `<type>(<scope>): <summary>` with type one of {TYPES.replace('|', ', ')}"
+        )
     if len(header) > MAX:
         out.append(f"the header is {len(header)} characters; the limit is {MAX}")
     body = [l for l in lines[1:] if l.strip() and not TRAILER.match(l.strip())]
     if body:
-        out.append(f"it has a body (`{body[0].strip()[:60]}`); the message is the summary line only, plus trailers such as Co-Authored-By")
+        out.append(
+            f"it has a body (`{body[0].strip()[:60]}`); the message is the summary line only, plus trailers such as Co-Authored-By"
+        )
     return out
 
 
@@ -77,17 +82,27 @@ def main():
     command = (data.get("tool_input", {}) or {}).get("command", "") or ""
     run = live(command)
     if MERGE.search(run):
-        return deny("Refused: merging a pull request is the user's, never an agent's (../agents/rules.md). Report the PR as ready instead.")
+        return deny(
+            "Refused: merging a pull request is the user's, never an agent's (../agents/rules.md). Report the PR as ready instead."
+        )
     if NO_VERIFY.search(run):
-        return deny("Refused: `--no-verify` skips the repository's commit hooks. Fix what the hook reports and commit again.")
+        return deny(
+            "Refused: `--no-verify` skips the repository's commit hooks. Fix what the hook reports and commit again."
+        )
     if FORCE.search(run):
-        return ask("Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the stacked-PR flow that the workspace's docs/agents/pr-workflow.md owns, and it needs the user's yes.")
+        return ask(
+            "Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the stacked-PR flow that the workspace's docs/agents/pr-workflow.md owns, and it needs the user's yes."
+        )
     msg = message(command)
     if msg is None:
         return 0
     found = problems(msg)
     if found:
-        return deny("Refused commit message: " + "; ".join(found) + ". Compliant: `fix(<scope>): <one-line summary>`, plus any id the workspace requires, then a blank line and the Co-Authored-By trailer. Details go in the PR description.")
+        return deny(
+            "Refused commit message: "
+            + "; ".join(found)
+            + ". Compliant: `fix(<scope>): <one-line summary>`, plus any id the workspace requires, then a blank line and the Co-Authored-By trailer. Details go in the PR description."
+        )
     return 0
 
 

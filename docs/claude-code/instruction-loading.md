@@ -30,6 +30,7 @@ This page is a reference on how Claude Code 2.1.310 puts standing instructions, 
 | --- | --- |
 | The skill listing is capped at `skillListingBudgetFraction` of the context window (default `0.01`, about 30,000 characters on a 1M window here). Past it, every name stays and the least-invoked skills lose their descriptions, so the model cannot match them. | [skills: descriptions cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short); alteos listings capped at 29,939–29,993 characters |
 | `disable-model-invocation: true` takes a skill or command out of the listing; the person still runs it by `/name`. | [skills: control who invokes a skill](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill); our probe |
+| A `.claude/commands/<name>.md` file is the older form of a skill: it makes the same `/<name>`, takes the same frontmatter except `name` and `paths`, and holds no supporting files; a skill with the same name wins over it. | [skills: choose where skills load](https://code.claude.com/docs/en/skills#choose-where-skills-load) and [skills: resolve skills that share a name](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name), read 2026-10-29; our listing probe after the move |
 | `skillOverrides` does not apply to plugin skills. | [skills: override skill visibility](https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings) |
 
 ## Git instructions

@@ -28,7 +28,7 @@ stopcase() { # stopcase <label> <bash command> <block|pass>
   rm -f "$t"
 }
 t=$(mktemp); printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo x > src/a.ts"}}]}}' > "$t"
-o=$(python3.14 -c 'import json,sys; print(json.dumps({"session_id":"t-lag","hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[1],"last_assistant_message":"Done."}))' "$t" | python3 "$HOOK")
+o=$(python3.14 -c 'import json,sys; print(json.dumps({"session_id":"t-lag","hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[1],"last_assistant_message":"Done."}))' "$t" | python3.14 "$HOOK")
 case "$o" in *'"decision": "block"'*) echo "ok   stop reads the final reply from the payload";; *) echo "FAIL stop misses a final reply the transcript lacks"; fail=1;; esac; rm -f "$t"
 stopcase "a hook test script" "echo x > src/a.ts; sh hooks/tests/test_confidence_gate.sh" pass
 stopcase "a hook test runner" "echo x > src/a.ts; sh hooks/tests/dod-gate/run.sh" pass

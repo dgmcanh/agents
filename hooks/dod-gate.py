@@ -1,6 +1,7 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """Definition of Done gate: a push, a pull request or a status transition is refused once with its section's items;
 a status cell is checked; a done claim after a code edit with no check run is sent back once per cooldown."""
+
 import hashlib, json, os, re, shlex, sys, tempfile, time
 
 DOC_PATH = "docs/agents/definition-of-done.md"
@@ -25,9 +26,16 @@ SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
 WORD = re.compile(r"[^\s'\"`;&|()<>]+")
 STDIN_SCRIPT = re.compile(r"\bpython[\d.]*\s+-(?:\s|$)")
 # a write call in a stdin script, with its literal path when it has one
-WRITE_CALL = re.compile(r"\bopen\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"][wa]|Path\(\s*['\"]([^'\"]+)['\"]\s*\)\.write_(?:text|bytes)\(|\.write_(?:text|bytes)\(|\bos\.(?:replace|rename)\(|\bshutil\.(?:copy|move)")
-CHECK = re.compile(r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e))|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./-]*(?:test_\w+\.sh|tests/[\w/-]*run\.sh)")
-CLAIM = re.compile(r"\b(done|finished|completed?|fixed|verified|implemented|shipped|ready (?:for|to)|all (?:pass|green)|passes)\b", re.I)
+WRITE_CALL = re.compile(
+    r"\bopen\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"][wa]|Path\(\s*['\"]([^'\"]+)['\"]\s*\)\.write_(?:text|bytes)\(|\.write_(?:text|bytes)\(|\bos\.(?:replace|rename)\(|\bshutil\.(?:copy|move)"
+)
+CHECK = re.compile(
+    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e))|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./-]*(?:test_\w+\.sh|tests/[\w/-]*run\.sh)"
+)
+CLAIM = re.compile(
+    r"\b(done|finished|completed?|fixed|verified|implemented|shipped|ready (?:for|to)|all (?:pass|green)|passes)\b",
+    re.I,
+)
 
 
 def once(session, key, window=WINDOW_S):
@@ -37,7 +45,7 @@ def once(session, key, window=WINDOW_S):
     path = os.path.join(folder, re.sub(r"[^\w-]", "_", session or "none") + ".json")
     try:
         seen = json.load(open(path))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         seen = {}
     now = time.time()
     seen = {k: t for k, t in seen.items() if now - t < max(window, WINDOW_S, STOP_COOLDOWN_S)}
@@ -52,7 +60,7 @@ def items(title):
     """The bullet items of one section of the Definition of Done; none when the doc cannot be read."""
     try:
         section = open(DOC).read().split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
-    except (OSError, IndexError):
+    except OSError, IndexError:
         return []
     return [line for line in section.splitlines() if line.startswith("- ")]
 
@@ -129,8 +137,10 @@ def pre(data):
         kinds = {k for k in kinds if once(data.get("session_id"), "status:" + k)}
         if kinds:
             titles = ", ".join(f"`## {k}`" for k in sorted(kinds))
-            out = {"hookEventName": "PreToolUse",
-                   "additionalContext": f"The status you are setting is done per {titles} in {DOC_PATH}."}
+            out = {
+                "hookEventName": "PreToolUse",
+                "additionalContext": f"The status you are setting is done per {titles} in {DOC_PATH}.",
+            }
             print(json.dumps({"hookSpecificOutput": out}))
     return 0
 
@@ -233,7 +243,11 @@ def sed_files(command):
                 i += 1
             targets = operands if script else operands[1:]
             # an unclosed $( in an operand means shlex split a substitution with nested quotes
-            if inplace and (not targets or any("$" in t or t in ("{}", "%") for t in targets) or any(o.count("(") > o.count(")") for o in operands if "$(" in o)):
+            if inplace and (
+                not targets
+                or any("$" in t or t in ("{}", "%") for t in targets)
+                or any(o.count("(") > o.count(")") for o in operands if "$(" in o)
+            ):
                 return WORD.findall(text)
             if inplace:
                 files += targets
@@ -285,8 +299,10 @@ def stop(data):
         return 0
     if not once(data.get("session_id"), "stop", STOP_COOLDOWN_S):
         return 0
-    reason = (f"This turn edited code, ran no check and reports done: meet `## A code change` in {DOC_PATH} yourself, "
-              f"then report only the items not met, one line each.")
+    reason = (
+        f"This turn edited code, ran no check and reports done: meet `## A code change` in {DOC_PATH} yourself, "
+        f"then report only the items not met, one line each."
+    )
     print(json.dumps({"decision": "block", "reason": reason}))
     return 0
 

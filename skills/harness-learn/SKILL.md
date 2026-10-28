@@ -1,4 +1,5 @@
 ---
+name: harness-learn
 description: "Learn from this workspace's recent Claude Code sessions and turn it into better skills, rules and hooks — mine the transcripts for what the user keeps asking, correcting and hitting, check what the current skills already cover, then create or fix skills, sharpen their trigger phrases, cut rules the model follows by default, merge duplicated rules into one owner, and gate a hard ban that keeps being broken with a hook. Load it when the user says \"harness-learn\", \"self-improve\", \"self-learn\", \"learn from the last N sessions\", \"improve the skills\", \"enhance the workspace\", \"agents keep ignoring this rule\", \"why do agents keep hitting this ban\", or \"simplify the skills\"; with `audit`, or when the user says \"audit the setup\", \"check our setup against best practices\" or \"what do the docs and studies say about our setup\", it audits the setup against trusted sources. Not for one skill's own content fix the user names directly — edit that skill."
 argument-hint: "[last N sessions | audit]"
 disable-model-invocation: true

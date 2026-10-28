@@ -1,9 +1,10 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """Guard for the rule-writing ban "never who asked or when": no `(<person>, <date>)` tag in a rule file.
 
 PreToolUse refuses a Write or Edit that adds the tag to a rule file. PostToolUse on Bash re-reads every rule
 file the command touched and blocks on the lines it added. Fails open on any internal error.
 """
+
 import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -29,8 +30,12 @@ def skip(path):
 
 
 def hits(text, only_lines=None):
-    return [(n, m.group(0)) for n, line in enumerate(text.splitlines(), 1)
-            if only_lines is None or n in only_lines for m in TAG.finditer(line)]
+    return [
+        (n, m.group(0))
+        for n, line in enumerate(text.splitlines(), 1)
+        if only_lines is None or n in only_lines
+        for m in TAG.finditer(line)
+    ]
 
 
 def refusal(path, found, how):

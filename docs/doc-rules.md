@@ -29,7 +29,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
 - **The settled folders split by what makes each one stale.** Design rulings, the decision log, the delivery plan, the build order and the phase and story breakdowns go to `development`. The architecture, data model, interfaces and configuration shapes stay in `technical-specs`. The acceptance checklist of what has to work goes to `business-specs`, whatever the size of the topic. Split `development` off only once the build docs are big enough to crowd the design docs; a small topic keeps its design in `technical-specs`.
-- **Where a work item stands lives on its board item or its tracker ticket, never in a doc.** No count of built or open items, no built-or-left table, no register of open tickets: link the ticket, the epic, the tracker query or the board item, since a copy in a doc goes stale the day the ticket moves. A dated event, such as `Closed Won't Do on 2026-08-09`, is history and stays.
+- **Where a work item stands lives on its board item or its tracker ticket, never in a doc.** No count of built or open items, no built-or-left table, no register of open tickets or of open work: link the ticket, the epic, the tracker query or the board item, since a copy in a doc goes stale the day the ticket moves. Open work that no plan item and no ticket carries is a board item too, added as it is found. A dated event, such as `Closed Won't Do on 2026-08-09`, is history and stays.
 
 ## Frontmatter — Open Knowledge Format
 
@@ -64,7 +64,6 @@ type: Finding
 | `open-questions.md` | `Open Questions` |
 | `sync-log.md` | `Sync Log` |
 | `known-issues.md` | `Known Issues` |
-| `todo.md` | `Todo` |
 | a rulebook for agents, like this file | `Agent Rulebook` |
 | any other page written for agents | `Agent Guide` |
 
@@ -164,7 +163,7 @@ Links between docs point one way only, so no two docs ever depend on each other.
 
 - **One folder per topic** — every child of `docs/` is a project, feature, subsystem or initiative, never a loose file.
 - **Entry point**: a multi-doc topic has a `README.md` index in prose linking the docs it names; a single-doc topic is just that file. Add the topic to the tables in the workspace's `docs/README.md` under the right kind.
-- **Topic-root files besides the index**: `glossary.md`, `open-questions.md`, `sync-log.md`, `known-issues.md`, `todo.md`. One each per topic, nowhere else in it. `todo.md` is the unplanned-work register — its own section below. `known-issues.md` holds the gaps a topic ships with — settled, deliberate, and each one named by what it costs and what closes it. A gap belongs there only once it is decided; anything undecided is an open question and lives in the register instead.
+- **Topic-root files besides the index**: `glossary.md`, `open-questions.md`, `sync-log.md`, `known-issues.md`. One each per topic, nowhere else in it. `known-issues.md` holds the gaps a topic ships with — settled, deliberate, and each one named by what it costs and what closes it. A gap belongs there only once it is decided; anything undecided is an open question and lives in the register instead.
 - **Start flat, grow into the folders above** only when a flat list gets hard to scan. Skip folders a topic does not need.
 
 ### Sub-topics
@@ -189,16 +188,6 @@ The same test runs when an existing topic grows a group of docs about one part o
 - **`docs/README.md` gives every sub-topic its own row**, directly under its parent's row. The index tables carry a `Parent` column after `Topic`: the Topic cell holds the sub-topic's own name, the Parent cell holds the parent topic's name, and the Parent cell stays empty for a top-level topic. The entry point links the sub-topic's `README.md` by its full path. A sub-topic named only inside its parent's description is a rule break: an agent scanning the index misses it.
 - **Links between parent and sub-topic follow the doc-group order**, the same as links between any other topics. A sub-topic's `development/` doc may link the parent's `technical-specs/`; the parent's `technical-specs/` never links the sub-topic's `development/`.
 - **Nesting a topic, or lifting one back out, is a move.** "When you move or add docs" below holds the steps. The sub-topic's own relative links to the rest of `docs/` gain or lose one `../`.
-
-## The unplanned-work register — `todo.md`
-
-One file per topic, at the topic root. It holds the work a topic has left open that **no planned work item carries**: no ticket, no story file, no line in a delivery plan. A reader opens it to find what would otherwise be lost.
-
-- **A planned item's work never goes here.** Work a ticket or a story already covers belongs to that ticket or story, and adding it here gives it a second home that drifts from the first. A detail found while building a planned item goes into the item — or into the spec the item builds against — never into a second list. The test before writing a line: name the ticket or story that covers it. Found one, stop.
-- **One tickable line each**, naming what to do, what it costs while the item is open, and what closes it.
-- **A line may name a ticket only to act on that ticket** — close it, re-scope it, drop a link — never to track the work inside it.
-- **An item leaves when its change lands.** Delete it; do not tick it and keep it.
-- **It points at the owner of anything another file already holds** and restates none of it.
 
 ## The topic glossary — `glossary.md`
 

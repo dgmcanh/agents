@@ -1,4 +1,5 @@
 ---
+name: intake
 description: "File the issues and requests the user shows, one message at a time, as items on the workspace's work board, and do nothing else with them — no code reading, no repro, no fix. Load it when the user says \"intake\", \"I will show you issues, file them to the board\", or \"just record the work item, don't dig in\". Not for working an item (the `board` skill and the item's own runbook) and not for planning one (`planning-work`)."
 argument-hint: "<topic>"
 disable-model-invocation: true

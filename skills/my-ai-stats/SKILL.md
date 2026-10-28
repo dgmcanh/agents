@@ -1,7 +1,8 @@
 ---
+name: my-ai-stats
 description: Show how much of your Claude Code work you actually delegated to sub-agents, background and headless sessions
 argument-hint: "[YYYY-MM]"
-allowed-tools: Bash(python3:*)
+allowed-tools: Bash(uv run python:*)
 disable-model-invocation: true
 ---
 
@@ -107,5 +108,5 @@ Notes to pass on if the user asks:
   are what the local data records cleanly.
 - This exists because the org dashboard's `delegated` figure does **not** count in-process
   sub-agent runs: one heavy user's machine showed 788 sub-agent runs in August while the
-  whole organisation's reported figure for the same window was 287. This command measures
+  whole organisation's reported figure for the same window was 287. This skill measures
   the behaviour the dashboard cannot see.

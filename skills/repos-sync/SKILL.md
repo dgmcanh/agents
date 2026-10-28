@@ -1,4 +1,5 @@
 ---
+name: repos-sync
 description: Sync every checkout under a workspace's `source/` folder, then bring the open pull requests up to date with their base branch — fetch and fast-forward all local branches, then merge each PR's own base into its head, push it back, fast-forward the branches the PRs touch, and remove the local branches and worktrees whose PR merged. Load it when the user says "repos-sync", "sync the repos", "fetch/pull all repos", "update my PRs", "merge main into my PRs", "my PRs are behind/stale", names PR links to refresh, or before any work that needs the checkouts current. Not for syncing one branch onto main (the workspace `CLAUDE.md` and `../agents/rules.md` own that), and not for opening or reviewing a PR (the workspace `pr-workflow` doc and the `pr-review` skill own those).
 argument-hint: "[pr-url ...]"
 ---

@@ -4,6 +4,7 @@ Usage: find-added-long-comments.py <worktree> <base-ref>
 A block is yours if you added it, or if after your edit no line of the original survives.
 Matched by text rather than line number, so a block that only moved counts as neither.
 """
+
 import os
 import subprocess
 import sys
@@ -48,12 +49,7 @@ for path in changed:
     # A delimiter is not content: every block opens with `/**`, so counting it as a
     # survivor would make every rewritten block read as merely touched.
     trivial = {"/**", "*/", "*", "//", "/*"}
-    base_lines = {
-        line
-        for text in base_blocks
-        for line in text.splitlines()
-        if line not in trivial
-    }
+    base_lines = {line for text in base_blocks for line in text.splitlines() if line not in trivial}
     for start, end, text in blocks(branch_text.splitlines(), path):
         if text in base_blocks:
             continue

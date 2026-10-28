@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Remove spent worktrees and local branches. No flag = report; --branches deletes branches; --yes deletes both.
-# Safety rules live in the /repos-sync command, phase 3: merged PR holds the tip, no open PR, worktree clean.
+# Safety rules live in the repos-sync skill, phase 3: merged PR holds the tip, no open PR, worktree clean.
 set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 wt_yes=0; br_yes=0

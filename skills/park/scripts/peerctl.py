@@ -1,5 +1,6 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """Start, drive, measure and stop interactive Claude Code peer sessions; usage in the park skill, references/refresh.md."""
+
 import fcntl, glob, json, os, pty, re, select, shutil, signal, struct, sys, tempfile, termios, time
 
 STATE = os.environ.get("PEERCTL_STATE", os.path.join(tempfile.gettempdir(), "peerctl"))
@@ -24,7 +25,7 @@ def alive(pid):
     try:
         os.kill(pid, 0)
         return True
-    except (OSError, TypeError):
+    except OSError, TypeError:
         return False
 
 
@@ -41,8 +42,11 @@ def start(name, o):
         if o[flag]:
             cmd += [flag, o[flag]]
     if o["--parent"]:
-        cmd += ["--append-system-prompt", f'You are the peer session "{name}". The session "{o["--parent"]}" started you and coordinates you. '
-                f'Send it your results, and anything a person asks you to pass to the session that started you, with SendMessage to "{o["--parent"]}".']
+        cmd += [
+            "--append-system-prompt",
+            f'You are the peer session "{name}". The session "{o["--parent"]}" started you and coordinates you. '
+            f'Send it your results, and anything a person asks you to pass to the session that started you, with SendMessage to "{o["--parent"]}".',
+        ]
     # --allowedTools takes many values: keep it last so it swallows nothing
     if o["--tools"]:
         cmd += ["--allowedTools", o["--tools"]]
@@ -105,8 +109,11 @@ def transcript(name):
     cwd = open(os.path.join(d(name), "cwd")).read()
     folder = os.path.expanduser("~/.claude/projects/" + re.sub(r"[^A-Za-z0-9]", "-", cwd))
     since = os.path.getmtime(os.path.join(d(name), "cwd")) - 5
-    hits = [p for p in glob.glob(os.path.join(folder, "*.jsonl"))
-            if os.path.getmtime(p) >= since and f'"customTitle":"{name}"' in open(p, errors="replace").read()]
+    hits = [
+        p
+        for p in glob.glob(os.path.join(folder, "*.jsonl"))
+        if os.path.getmtime(p) >= since and f'"customTitle":"{name}"' in open(p, errors="replace").read()
+    ]
     return max(hits, key=os.path.getmtime) if hits else None
 
 
@@ -160,7 +167,9 @@ def watch(name, path, minutes):
             return print(f"{name}: wrote {path}")
         tail = plain(open(os.path.join(d(name), "screen.log"), "rb").read())[-2500:]
         if "Do you want" in tail:
-            return print(f"{name}: waits at a permission prompt; never approve it, `key {name} esc` and re-brief\n{tail[-1200:]}")
+            return print(
+                f"{name}: waits at a permission prompt; never approve it, `key {name} esc` and re-brief\n{tail[-1200:]}"
+            )
         time.sleep(10)
     print(f"{name}: still working after {minutes} min")
 
@@ -170,7 +179,15 @@ def main(a):
         sys.exit(USAGE)
     op, rest = a[0], a[1:]
     if op == "start":
-        o = {"--model": "claude-haiku-4-5-20251001", "--effort": "", "--tools": "", "--cwd": os.getcwd(), "--agent": "", "--add-dir": "", "--parent": os.environ.get("PEERCTL_PARENT", "")}
+        o = {
+            "--model": "claude-haiku-4-5-20251001",
+            "--effort": "",
+            "--tools": "",
+            "--cwd": os.getcwd(),
+            "--agent": "",
+            "--add-dir": "",
+            "--parent": os.environ.get("PEERCTL_PARENT", ""),
+        }
         if not rest or rest[0].startswith("-") or os.path.exists(d(rest[0])) and alive(pids(rest[0])[1]):
             sys.exit("start needs a new peer name first, before any option\n" + USAGE)
         name = rest.pop(0)

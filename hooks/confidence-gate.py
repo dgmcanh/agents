@@ -1,11 +1,15 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """Confidence gate: a reply that ends a turn with no `**Confidence:** NN — <check>` line, or with NN under 85, is sent back, once per turn.
 These pass: a subagent report, a turn this gate already sent back, and any error in the hook itself."""
+
 import json, os, re, sys, tempfile
 
 DOC_PATH = "docs/agents/confidence.md"
 BAR = 85
-LINE = re.compile(r"^[\s>*_-]*confidence[*_]*\s*:[\s*_]*(\d{1,3})(?:\s*/\s*100)?(?!\d|[.,]\d|\s*/)(?=[*_% \t]*[—–-]+[ \t]*\S)", re.I | re.M)
+LINE = re.compile(
+    r"^[\s>*_-]*confidence[*_]*\s*:[\s*_]*(\d{1,3})(?:\s*/\s*100)?(?!\d|[.,]\d|\s*/)(?=[*_% \t]*[—–-]+[ \t]*\S)",
+    re.I | re.M,
+)
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$", re.M | re.S)
 
 
@@ -74,14 +78,18 @@ def main():
     if sent_back_before(data.get("session_id"), key):
         return 0
     if scores:
-        reason = (f"The confidence line scores {scores[-1]}, under {BAR}. Per {DOC_PATH}, \"What a low score triggers\": "
-                  "run the check that raises it, then end with the answer line and the new score. Only when the check is out "
-                  "of reach, name the blocker and the check that would raise it; a check you could run now is never a blocker. "
-                  "Meet any other Stop hook reason first.")
+        reason = (
+            f'The confidence line scores {scores[-1]}, under {BAR}. Per {DOC_PATH}, "What a low score triggers": '
+            "run the check that raises it, then end with the answer line and the new score. Only when the check is out "
+            "of reach, name the blocker and the check that would raise it; a check you could run now is never a blocker. "
+            "Meet any other Stop hook reason first."
+        )
     else:
-        reason = ("End the reply with the confidence line, `**Confidence:** NN — <the check behind it>`, per "
-                  f"{DOC_PATH}: repeat the reply's answer line, then add the line. Meet any other Stop hook reason first. "
-                  f"A score under {BAR} runs the check that raises it first.")
+        reason = (
+            "End the reply with the confidence line, `**Confidence:** NN — <the check behind it>`, per "
+            f"{DOC_PATH}: repeat the reply's answer line, then add the line. Meet any other Stop hook reason first. "
+            f"A score under {BAR} runs the check that raises it first."
+        )
     print(json.dumps({"decision": "block", "reason": reason}))
     return 0
 

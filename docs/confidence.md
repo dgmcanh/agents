@@ -55,6 +55,6 @@ A change is scored by this table only.
 
 ## The track record
 
-- **`mine.py confidence [N]`, in the `/harness-learn` command, pairs each scored reply of the last N sessions with the prompt after it.** A prompt that corrects the reply counts as a miss. It prints the kept rate per band, the Brier score against a constant guess, and the corrections.
+- **`mine.py confidence [N]`, in the `harness-learn` skill, pairs each scored reply of the last N sessions with the prompt after it.** A prompt that corrects the reply counts as a miss. It prints the kept rate per band, the Brier score against a constant guess, and the corrections.
 - **The kept rate is a rough figure.** A wrong claim nobody named counts as kept, and a prompt the regex takes for a correction counts as a miss. Check the printed corrections, and label a sample of kept replies by hand, before you change a band.
 - **A band whose kept rate stays below its lowest score over more than 30 scored replies in that band needs a stricter check**: a kept rate under 85% for 85-94, say. Change its row in the bands table, never the scores alone.

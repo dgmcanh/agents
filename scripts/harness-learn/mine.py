@@ -1,16 +1,17 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """Mine this workspace's Claude Code transcripts for what the user keeps asking, correcting and hitting.
 
-  mine.py prompts [N]            every real user prompt of the last N sessions (default 100), one line each
-  mine.py context <regex> [N]    each prompt matching regex, the commands that followed, and the final reply
-  mine.py hits [N] [name=regex]  tool results that tripped a hook, a commit check or a permission gate
-  mine.py confidence [N]         each scored final reply against the next prompt: kept rate per band, Brier score, corrections
-  mine.py lint <dir>             check the frontmatter of every SKILL.md under dir; exit 1 on any failure
-  mine.py setup [N]              what the setup costs: first-request and peak context, effort and model share, per-turn hook text
-  mine.py listing [N]            the newest session's skill listing (names that lost their description) and instruction files
-  mine.py triggers [N] skill=re  per skill, the sessions where it loaded before the first tool call matching re
-  mine.py gates [N]              hook refusals per hook, per 100 requests by context, and how often the refused call came back unchanged
+mine.py prompts [N]            every real user prompt of the last N sessions (default 100), one line each
+mine.py context <regex> [N]    each prompt matching regex, the commands that followed, and the final reply
+mine.py hits [N] [name=regex]  tool results that tripped a hook, a commit check or a permission gate
+mine.py confidence [N]         each scored final reply against the next prompt: kept rate per band, Brier score, corrections
+mine.py lint <dir>             check the frontmatter of every SKILL.md under dir; exit 1 on any failure
+mine.py setup [N]              what the setup costs: first-request and peak context, effort and model share, per-turn hook text
+mine.py listing [N]            the newest session's skill listing (names that lost their description) and instruction files
+mine.py triggers [N] skill=re  per skill, the sessions where it loaded before the first tool call matching re
+mine.py gates [N]              hook refusals per hook, per 100 requests by context, and how often the refused call came back unchanged
 """
+
 import collections, json, os, re, sys
 
 HITS = {
@@ -24,14 +25,19 @@ HITS = {
     "user rejected": r"doesn't want to proceed",
 }
 TOOL_OUTPUT = {"commitlint", "prettier"}  # checks printed by a command that may still exit 0
-NOISE = re.compile(r"^\s*<(task-notification|bash-|local-command|command-|system-reminder)|^\s*(Base directory for this skill|This session is being continued|\[Request interrupted|Caveat:)")
+NOISE = re.compile(
+    r"^\s*<(task-notification|bash-|local-command|command-|system-reminder)|^\s*(Base directory for this skill|This session is being continued|\[Request interrupted|Caveat:)"
+)
 SCORE = re.compile(r"^[\s>*_-]*confidence[*_]*\s*:[\s*_]*(\d{1,3})(?:\s*/\s*100)?(?!\d|[.,]\d|\s*/)", re.I | re.M)
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$", re.M | re.S)
 # shortcut: a correcting prompt stands in for a wrong claim, so an unnamed miss counts as kept; label by hand before moving a band
 # it misses a correction with no keyword ("No, it uses Rush") and counts a keyword in a question or a pasted log
-MISS = re.compile(r"\b(?:wrong|incorrect|not (?:true|right|correct|what i)|that['’]?s not|isn['’]?t (?:true|right|correct)|you (?:missed|forgot|broke)"
-                  r"|(?:does|did)(?:n['’]?t| not) work|still (?:fails?|failing|broken|wrong)|why did you|why do (?:you|we) keep"
-                  r"|against (?:our|the) rules?)\b", re.I)
+MISS = re.compile(
+    r"\b(?:wrong|incorrect|not (?:true|right|correct|what i)|that['’]?s not|isn['’]?t (?:true|right|correct)|you (?:missed|forgot|broke)"
+    r"|(?:does|did)(?:n['’]?t| not) work|still (?:fails?|failing|broken|wrong)|why did you|why do (?:you|we) keep"
+    r"|against (?:our|the) rules?)\b",
+    re.I,
+)
 BANDS = ((0, 49), (50, 69), (70, 84), (85, 94), (95, 100))
 PRICE = {"opus": 5, "sonnet": 3, "haiku": 1}  # relative input price per model family, for a cost index
 COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>")
@@ -42,7 +48,9 @@ LISTED = re.compile(r"^- ((?:[\w./-]+:)?[\w./-]+)(:?)", re.M)
 
 def sessions(n):
     d = os.path.expanduser("~/.claude/projects/" + re.sub(r"[/.]", "-", os.getcwd()))
-    files = sorted((os.path.join(d, f) for f in os.listdir(d) if f.endswith(".jsonl")), key=os.path.getmtime, reverse=True)
+    files = sorted(
+        (os.path.join(d, f) for f in os.listdir(d) if f.endswith(".jsonl")), key=os.path.getmtime, reverse=True
+    )
     me = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if me:
         return [f for f in files if os.path.basename(f) != me + ".jsonl"][:n]
@@ -134,7 +142,15 @@ def cmd_context(pattern, n):
                     break
                 c = d2["message"]["content"]
                 if d2["type"] == "assistant" and isinstance(c, list):
-                    tools += [str((x.get("input") or {}).get("command") or (x.get("input") or {}).get("skill") or x.get("name"))[:140] for x in c if x.get("type") == "tool_use"]
+                    tools += [
+                        str(
+                            (x.get("input") or {}).get("command")
+                            or (x.get("input") or {}).get("skill")
+                            or x.get("name")
+                        )[:140]
+                        for x in c
+                        if x.get("type") == "tool_use"
+                    ]
                     last = text(c) or last
             print("#####", os.path.basename(f)[:8], "USER:", p[:200])
             print("  TOOLS:", " | ".join(tools)[:800])
@@ -151,7 +167,9 @@ def cmd_hits(n, extra):
             content = d["message"]["content"]
             t = text(content, "tool_result")
             # a refusal quoted back by a Read or a grep is not one; a real refusal is an error result
-            refused = text([x for x in content if x.get("is_error")] if isinstance(content, list) else [], "tool_result")
+            refused = text(
+                [x for x in content if x.get("is_error")] if isinstance(content, list) else [], "tool_result"
+            )
             for k, p in pats.items():
                 m = re.search(p, t if k in TOOL_OUTPUT else refused)
                 if m:
@@ -183,7 +201,9 @@ def cmd_confidence(n):
     for lo, hi in BANDS:
         b = [(s, k) for s, k, *_ in pairs if lo <= s <= hi]
         if b:
-            print(f"{f'{lo}-{hi}':<8}{len(b):>3}{sum(s for s, _ in b) / len(b):>6.0f}{100 * sum(k for _, k in b) / len(b):>5.0f}%")
+            print(
+                f"{f'{lo}-{hi}':<8}{len(b):>3}{sum(s for s, _ in b) / len(b):>6.0f}{100 * sum(k for _, k in b) / len(b):>5.0f}%"
+            )
     rate = sum(k for _, k, *_ in pairs) / len(pairs)
     brier = sum((s / 100 - k) ** 2 for s, k, *_ in pairs) / len(pairs)
     print(f"Brier {brier:.3f}, constant guess at the kept rate {rate * (1 - rate):.3f}")
@@ -207,8 +227,11 @@ def cmd_setup(n):
         peak.append(max(ctx(u) for _, u, _ in reqs))
         for model, u, effort in reqs:
             c = next((v for k, v in PRICE.items() if k in model), 5) * (
-                u.get("input_tokens", 0) + 1.25 * u.get("cache_creation_input_tokens", 0)
-                + 0.1 * u.get("cache_read_input_tokens", 0) + 5 * u.get("output_tokens", 0))
+                u.get("input_tokens", 0)
+                + 1.25 * u.get("cache_creation_input_tokens", 0)
+                + 0.1 * u.get("cache_read_input_tokens", 0)
+                + 5 * u.get("output_tokens", 0)
+            )
             total += c
             by["effort"][effort] += c
             by["model"][next((k for k in PRICE if k in model), model or "?")] += c
@@ -222,11 +245,15 @@ def cmd_setup(n):
         return print("no session with a model request")
     print(f"sessions: {count['sessions']}, requests: {count['requests']}, compactions: {count['compactions']}")
     print(f"first request: median {pct(first, 50)} tokens, p90 {pct(first, 90)}")
-    print(f"peak context: median {pct(peak, 50)} tokens, p90 {pct(peak, 90)}, "
-          + ", ".join(f"above {k // 1000}k {100 * sum(x > k for x in peak) / len(peak):.0f}%" for k in (200_000, 400_000)))
+    print(
+        f"peak context: median {pct(peak, 50)} tokens, p90 {pct(peak, 90)}, "
+        + ", ".join(f"above {k // 1000}k {100 * sum(x > k for x in peak) / len(peak):.0f}%" for k in (200_000, 400_000))
+    )
     for k, c in by.items():
         print(f"{k}, share of cost: " + ", ".join(f"{e} {100 * v / total:.0f}%" for e, v in c.most_common()))
-    print(f"UserPromptSubmit text: {len(ups)} injections, median {pct(ups, 50)} chars; output-style reminders: {count['style reminders']}")
+    print(
+        f"UserPromptSubmit text: {len(ups)} injections, median {pct(ups, 50)} chars; output-style reminders: {count['style reminders']}"
+    )
 
 
 def cmd_listing(n):
@@ -309,8 +336,10 @@ def cmd_gates(n):
                             pending = None
                         inputs[x.get("id")] = call
     names = {100_000: "<=100k", 200_000: "<=200k", 400_000: "<=400k", 10**9: ">400k"}
-    print("refusals per 100 requests, by context at the time: " + ", ".join(
-        f"{names[b]} {100 * by_ctx[b] / reqs[b]:.1f}" for b in buckets if reqs[b]))
+    print(
+        "refusals per 100 requests, by context at the time: "
+        + ", ".join(f"{names[b]} {100 * by_ctx[b] / reqs[b]:.1f}" for b in buckets if reqs[b])
+    )
     for k, v in refused.most_common():
         tail = f", next call the refused call unchanged {repeated[k]}" if k.startswith("PreToolUse") else ""
         print(f"{k:<40}{v:>4} refusals{tail}")

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """List what one wired workspace's agent setup holds that another lacks, and the workspace names each item carries.
 
   scan.py [--for WS] [--root DIR] [--projects DIR] [--repos-in DIR[,DIR]] [--name WS=NAME[,NAME]]...
@@ -8,15 +8,15 @@ Its names are its folder name, the folders under each --repos-in folder of it (d
 With --for, only the items WS lacks and its own not-wired and stale-link rows.
 One tab-separated line per item: workspace, kind, item, path, names found (- for none), proposed home.
 """
+
 import argparse, json, os, re, sys
 
 KINDS = (  # kind, folder in the workspace, home when the item names no workspace
     ("skill", ".claude/skills", "../agents/skills"),
-    ("command", ".claude/commands", "../agents/commands"),
     ("rule", ".claude/rules", "rules.md"),
     ("doc", "docs/agents", "../agents/docs"),
 )
-SHARED = {"skill": "skills", "command": "commands", "doc": "docs"}  # kind -> folder under ../agents
+SHARED = {"skill": "skills", "doc": "docs"}  # kind -> folder under ../agents
 DRAFT = re.compile(r"draft($|[-.])")
 
 
@@ -42,7 +42,10 @@ def text(path):
 def delta(path, shared, body):
     """A workspace copy that reads the shared one as its base, or links parts of it, adds to it rather than shadowing it."""
     if os.path.isdir(path):
-        return any(os.path.islink(os.path.join(path, e)) and "agents/" in os.readlink(os.path.join(path, e)) for e in os.listdir(path))
+        return any(
+            os.path.islink(os.path.join(path, e)) and "agents/" in os.readlink(os.path.join(path, e))
+            for e in os.listdir(path)
+        )
     return shared in body
 
 
@@ -69,10 +72,10 @@ def items(root, projects, w):
     out = {}
     for kind, folder, _ in KINDS:
         for e in entries(os.path.join(base, folder)):
-            if kind in ("command", "rule") and not e.endswith(".md"):
+            if kind == "rule" and not e.endswith(".md"):
                 continue
             p = os.path.join(base, folder, e)
-            name = e[:-3] if kind in ("command", "rule") and e.endswith(".md") else e
+            name = e[:-3] if kind == "rule" else e
             if os.path.islink(p) and "agents/" in os.readlink(p):
                 out[(kind, name)] = None if os.path.exists(p) else ("stale", p)
             else:
@@ -87,7 +90,7 @@ def items(root, projects, w):
             settings = json.load(fh)
         for k, v in settings.items() if isinstance(settings, dict) else ():
             out[("setting", k)] = (os.path.join(base, ".claude/settings.json"), json.dumps(v))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         pass
     return out
 
@@ -97,8 +100,17 @@ def main():
     ap.add_argument("--for", dest="to", help="the workspace that gains")
     ap.add_argument("--root", default=os.path.expanduser("~/workspace"))
     ap.add_argument("--projects", default=os.path.expanduser("~/.claude/projects"))
-    ap.add_argument("--repos-in", default="source", help="DIR[,DIR], the folders of a workspace whose subfolders are its repos and tools")
-    ap.add_argument("--name", action="append", default=[], help="WS=NAME[,NAME], the tracker keys, envs, channels and services of WS")
+    ap.add_argument(
+        "--repos-in",
+        default="source",
+        help="DIR[,DIR], the folders of a workspace whose subfolders are its repos and tools",
+    )
+    ap.add_argument(
+        "--name",
+        action="append",
+        default=[],
+        help="WS=NAME[,NAME], the tracker keys, envs, channels and services of WS",
+    )
     a = ap.parse_args()
     root = os.path.realpath(a.root)
     extra = {}
@@ -106,7 +118,9 @@ def main():
         w, _, v = n.partition("=")
         extra.setdefault(w, []).extend(x for x in v.split(",") if x)
     ws = list(wired(root))
-    names = sorted(set().union(*(names_of(root, w, extra, a.repos_in.split(",")) for w in ws)) if ws else set(), key=str.lower)
+    names = sorted(
+        set().union(*(names_of(root, w, extra, a.repos_in.split(",")) for w in ws)) if ws else set(), key=str.lower
+    )
     pattern = {n: re.compile(r"(?<![\w-])%s(?!\w|-[^\W\d])" % re.escape(n), re.I) for n in names}
     if a.to and a.to not in ws:
         sys.exit(f"not a wired workspace: {a.to}")
@@ -118,7 +132,11 @@ def main():
             if v is None:
                 continue
             path = v[1] if v[0] == "stale" else v[0]
-            path = os.path.relpath(path, root) if path.startswith(root + os.sep) else path.replace(os.path.expanduser("~"), "~", 1)
+            path = (
+                os.path.relpath(path, root)
+                if path.startswith(root + os.sep)
+                else path.replace(os.path.expanduser("~"), "~", 1)
+            )
             if v[0] == "stale":
                 if a.to in (None, w):
                     print(f"{w}\tstale link\t{name}\t{path}\t-\twire.sh")
@@ -128,15 +146,18 @@ def main():
                 if a.to in (None, w) and not delta(v[0], f"agents/{SHARED[kind]}/{base}", v[1]):
                     print(f"{w}\tshadows shared\t{name}\t{path}\t-\twire.sh")
                 continue
-            if all((kind, name) in held[o] for o in ws if o != w) or a.to == w or (a.to and (kind, name) in held.get(a.to, {})):
+            if (
+                all((kind, name) in held[o] for o in ws if o != w)
+                or a.to == w
+                or (a.to and (kind, name) in held.get(a.to, {}))
+            ):
                 continue
             hits = [n for n in names if pattern[n].search(v[1])]
             print(f"{w}\t{kind}\t{name}\t{path}\t{','.join(hits) or '-'}\t{'stays' if hits else homes[kind]}")
         for kind, folder in SHARED.items():
             for e in entries(os.path.join(root, "agents", folder)):
-                name = e[:-3] if kind == "command" and e.endswith(".md") else e
-                if (kind, name) not in held[w] and a.to in (None, w):
-                    print(f"{w}\tnot wired\t{name}\tagents/{folder}/{e}\t-\twire.sh")
+                if (kind, e) not in held[w] and a.to in (None, w):
+                    print(f"{w}\tnot wired\t{e}\tagents/{folder}/{e}\t-\twire.sh")
 
 
 if __name__ == "__main__":

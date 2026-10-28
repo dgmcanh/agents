@@ -9,6 +9,7 @@ A=$(cd "$(dirname "$0")" && pwd)
 V=$(cat "$A/.python-version")
 command -v uv >/dev/null || { echo "uv not found: install it, https://docs.astral.sh/uv/" >&2; exit 1; }
 uv python install "$V" >/dev/null 2>&1 || { echo "uv python install $V failed: nothing wired, the hooks stay on their interpreter" >&2; exit 1; }
+command -v "python$V" >/dev/null || { echo "no python$V on PATH after uv python install: pin a minor version such as 3.14; nothing wired" >&2; exit 1; }
 cd "$W"
 
 link() { # link <link-path> <target-relative-to-link-dir>
@@ -38,18 +39,15 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in artifact-write park planning-work claim-verify board tauri-builds remove-project test-design animate; do
+for s in artifact-write park planning-work claim-verify board tauri-builds remove-project test-design animate repos-sync harness-learn harness-sync my-ai-stats intake; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
-# Commands only the user starts; drop the skill link each one replaced.
-for l in .claude/commands/*.md; do # a link left by a renamed or removed command
+# The command links those skills replaced, and the folder once it is empty.
+for l in .claude/commands/*.md; do
   [ -L "$l" ] && [ ! -e "$l" ] && rm "$l"
 done
-for c in repos-sync harness-learn harness-sync my-ai-stats intake; do
-  [ -L ".claude/skills/$c" ] && rm ".claude/skills/$c"
-  link ".claude/commands/$c.md" "../../../agents/commands/$c.md"
-done
+rmdir .claude/commands 2>/dev/null || true
 
 # The cargo profile from tauri-builds, for every Rust tree in the workspace;
 # never over a real .cargo/config.toml the workspace already owns.
@@ -90,6 +88,7 @@ def cmd(name):
 
 
 HOOK = r'"\$CLAUDE_PROJECT_DIR/\.\./agents/hooks/([\w-]+\.py)"'
+OWN = re.compile(r'python[\d.]* ("\$CLAUDE_PROJECT_DIR/\.claude/hooks/[\w-]+\.py")')
 OLD = re.compile(r'(?:\[ ! -f %s \] \|\| )?python[\d.]* %s' % (HOOK.replace(r"([\w-]+\.py)", r"[\w-]+\.py"), HOOK))
 for event in d.setdefault("hooks", {}).values():
     for g in event:
@@ -97,6 +96,9 @@ for event in d.setdefault("hooks", {}).values():
             m = OLD.fullmatch(h.get("command", ""))
             if m:
                 h["command"] = cmd(m.group(1))
+            # a workspace's own hook keeps its form and moves to the pinned interpreter
+            if "command" in h:
+                h["command"] = OWN.sub(r"python%s \1" % os.environ["PY_VERSION"], h["command"])
 # rules.md loads through the CLAUDE.md import now, so the hooks that printed it go
 starts = d["hooks"].get("SessionStart", [])
 for g in starts:

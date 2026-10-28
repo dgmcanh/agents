@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
 """Guard for the comment cap: refuses a comment block over two lines, or one very long comment line.
 
 PreToolUse on Edit/MultiEdit/Write refuses before the write lands, and states the cap once per session
@@ -6,6 +6,7 @@ on the first code-file Read. PostToolUse on Bash re-reads every code file the co
 and blocks on the comment blocks that write added, so a heredoc or a script is not a way round it.
 Fails open on any internal error: a bug here must never wedge a session.
 """
+
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

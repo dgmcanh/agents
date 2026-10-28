@@ -9,7 +9,8 @@ OLD='python3 \"$CLAUDE_PROJECT_DIR/../agents/hooks/'
 cat > "$WS/.claude/settings.json" <<EOF
 {"hooks": {"SessionStart": [{"hooks": [
   {"type": "command", "command": "${OLD}load-rules.py\" 1"},
-  {"type": "command", "command": "echo hi"}]}],
+  {"type": "command", "command": "echo hi"},
+  {"type": "prompt", "prompt": "check it"}]}],
  "PreToolUse": [{"matcher": "Edit|MultiEdit|Write|Read", "hooks": [
   {"type": "command", "command": "${OLD}comment-length.py\""},
   {"type": "command", "command": "[ ! -f \"\$CLAUDE_PROJECT_DIR/../agents/hooks/git-guard.py\" ] || ${OLD}git-guard.py\""},
@@ -18,22 +19,23 @@ EOF
 printf '# CLAUDE.md\n' > "$WS/CLAUDE.md"
 out=$(sh "$A/wire.sh" "$WS" 2>&1)
 S=$WS/.claude/settings.json
-q() { python3.14 -c "import json,sys; d=json.load(open('$S')); h=[x['command'] for e in d['hooks'].values() for g in e for x in g['hooks']]; $1" ; }
+q() { python3.14 -c "import json,sys; d=json.load(open('$S')); h=[x['command'] for e in d['hooks'].values() for g in e for x in g['hooks'] if 'command' in x]; $1" ; }
 ok "$(q 'print(sum("load-rules" in c for c in h))')" 0 "the load-rules hooks are gone"
 ok "$(q 'print("echo hi" in h)')" True "an unrelated SessionStart hook stays"
+ok "$(python3.14 -c "import json; d=json.load(open('$S')); print([x for e in d['hooks'].values() for g in e for x in g['hooks'] if x.get('type') == 'prompt'])")" "[{'type': 'prompt', 'prompt': 'check it'}]" "a prompt hook is left as it is"
 guarded=$(python3.14 - "$S" "$V" <<'PY'
 import json, re, sys
 d = json.load(open(sys.argv[1]))
 rx = r'\[ ! -f "\$CLAUDE_PROJECT_DIR/\.\./agents/hooks/([\w-]+\.py)" \] \|\| python' + re.escape(sys.argv[2]) + r' "\$CLAUDE_PROJECT_DIR/\.\./agents/hooks/\1"'
-print(all(re.fullmatch(rx, x["command"]) for e in d["hooks"].values() for g in e for x in g["hooks"] if "agents/hooks" in x["command"]))
+print(all(re.fullmatch(rx, x["command"]) for e in d["hooks"].values() for g in e for x in g["hooks"] if "agents/hooks" in x.get("command", "")))
 PY
 )
 ok "$guarded" True "every shared hook command is guarded and starts the pinned interpreter"
 ok "$(q 'print(sum("agents/hooks/git-guard.py" in c for c in h))')" 1 "an older guarded python3 hook command is rewritten, not duplicated"
-ok "$(q 'print("python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/own.py\"" in h)')" True "a workspace's own hook command is left as it is"
+ok "$(q 'print(("python%s \"$CLAUDE_PROJECT_DIR/.claude/hooks/own.py\"" % "'"$V"'") in h)')" True "a workspace's own hook command moves to the pinned interpreter, its form kept"
 ok "$(readlink "$WS/.python-version") $(readlink "$WS/ruff.toml")" "../agents/.python-version ../agents/ruff.toml" "the workspace links the shared Python pin and ruff config"
 ok "$(cd "$WS" && uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" "$V" "uv run python in the workspace starts the pinned version"
-ok "$(q 'print(all(len(g["hooks"]) == len({x["command"] for x in g["hooks"]}) for e in d["hooks"].values() for g in e))')" True "no hook appears twice in a group"
+ok "$(q 'print(all(len(g["hooks"]) == len({x.get("command", id(x)) for x in g["hooks"]}) for e in d["hooks"].values() for g in e))')" True "no hook appears twice in a group"
 ok "$(printf '%s' "$out" | grep -c '@../agents/rules.md')" 1 "a CLAUDE.md without the import gets a warning"
 cmd=$(q 'print(next(c for c in h if "comment-length" in c))')
 ok "$(CLAUDE_PROJECT_DIR=$T/nowhere/ws sh -c "$cmd" </dev/null; echo $?)" 0 "a missing hook script exits 0"
@@ -48,4 +50,7 @@ ok "$(printf '%s' "$out2" | grep -c 'skip .python-version')" 1 "keeping the work
 mkdir -p "$T/bad"; cp "$A/wire.sh" "$T/bad/"; printf '3.99\n' > "$T/bad/.python-version"; WS3=$T/ws3; mkdir -p "$WS3/.claude"; cp "$S" "$WS3/.claude/settings.json"
 sh "$T/bad/wire.sh" "$WS3" >/dev/null 2>&1; rc=$?
 ok "$([ $rc -ne 0 ] && echo failed) $(cmp -s "$S" "$WS3/.claude/settings.json" && echo unchanged)" "failed unchanged" "a pin uv cannot install stops the wiring before any hook command changes"
+mkdir -p "$T/patch"; cp "$A/wire.sh" "$T/patch/"; python$V -c 'import platform; print(platform.python_version())' > "$T/patch/.python-version"; WS4=$T/ws4; mkdir -p "$WS4/.claude"; cp "$S" "$WS4/.claude/settings.json"
+sh "$T/patch/wire.sh" "$WS4" >/dev/null 2>&1; rc=$?
+ok "$([ $rc -ne 0 ] && echo failed) $(cmp -s "$S" "$WS4/.claude/settings.json" && echo unchanged)" "failed unchanged" "a pin with no python<pin> command on PATH stops the wiring before any hook command changes"
 rm -rf "$T"; exit $fail

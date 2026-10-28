@@ -11,6 +11,9 @@ b add t b D-1 --title 'a defect' --kind defect --fixes 1.1 > /dev/null
 ok "$(grep -c . "$R/t/topic.md" "$R/t/b/block.md" | tr '\n' ' ')" "$R/t/topic.md:6 $R/t/b/block.md:6 " "topic.md and block.md stubs exist"
 ok "$(grep '^status:' "$I")" "status: backlog" "a new item is backlog"
 ok "$(grep '^fixes:' "$R/t/b/D-1/item.md")" "fixes: 1.1" "a defect carries fixes"
+b add t b N-1 --title 'noted' --note 'why it exists' > /dev/null
+ok "$(grep -c 'backlog: added: why it exists' "$R/t/b/N-1/item.md")" "1" "add at backlog keeps its note in the log"
+rm -r "$R/t/b/N-1"
 b mv 1.1 building --owner dev > /dev/null; ok $? 0 "mv exits 0"
 ok "$(grep '^status:' "$I")" "status: building" "mv sets the status"
 ok "$(grep '^owner:' "$I")" "owner: dev" "mv sets the owner"
