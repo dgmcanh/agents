@@ -13,7 +13,6 @@ The transcripts say what went wrong; the skills and hooks are where the fix land
 M="$HOME"/workspace/agents/scripts/harness-learn/mine.py
 uv run "$M" prompts [N]            # every user prompt, one line each
 uv run "$M" context 'REGEX' [N]    # prompt → commands run → final reply
-uv run "$M" confidence [N]         # scored replies against the prompt after them, per band
 uv run "$M" hits [N] [name=regex]  # hook refusals, commit checks, gate denials
 uv run "$M" lint DIR               # frontmatter of every SKILL.md under DIR; exit 1 on any failure
 uv run "$M" setup [N]              # first-request and peak context, effort and model share of cost, per-turn hook text
@@ -33,7 +32,6 @@ Read every prompt, then sort what you find:
 - **Corrections** — "you are not…", "why do we keep…", "still in draft?", "it's against our rule". Each is a rule the agent missed or does not have.
 - **Decisions** — "we only reject if…", "only high-level content on Confluence". A standing decision nobody wrote down.
 - **Ban hits** — `hits`. Count **sessions**, not lines, and check the sample is a real failure, not the rule text quoted back.
-- **Confidence misses** — `confidence`. "The track record" in `docs/agents/confidence.md` says when a band needs a stricter check.
 
 For each candidate, run `context` to see what the agent actually did. A consistent procedure across sessions is the skill's body.
 
@@ -61,7 +59,7 @@ Show the user the list as a table, then wait for the go:
 
 On `audit`, hold the whole setup — the rule files, hooks, skills, role cards, memory, plugins, output style, model and effort — against what trusted sources measured. Register it on the board first.
 
-1. **Measure before you judge.** Run `setup`, `listing`, `gates`, `hits`, `confidence` and `hook-bench.py`, and `triggers` with one pair per "load the X skill before Y" line in the workspace `CLAUDE.md`. Save each output in the item's `artifacts/evidence/`. A practice that touches no measured cost or failure ranks low.
+1. **Measure before you judge.** Run `setup`, `listing`, `gates`, `hits` and `hook-bench.py`, and `triggers` with one pair per "load the X skill before Y" line in the workspace `CLAUDE.md`. Save each output in the item's `artifacts/evidence/`. A practice that touches no measured cost or failure ranks low.
 2. **Send the outside reading to `researcher` subagents**, one per source family with disjoint scopes: Claude Code's own docs (the raw `.md` of each `code.claude.com/docs/en/*` page, and the changelog), vendor engineering posts with measurements, and studies. Each brief names the `docs/agents/*-reference.md` pages that already hold sources, so they are not researched again, and asks for every practice as a rule with its URL, date, a verbatim quote, and measurement or opinion.
 3. **Read every row you rank high at its source yourself.** A research subagent's figure is a lead, not a fact; WebFetch reads 100,000 characters per call, so pass `offset` for the rest of a long page.
 4. **Write the audit** in the item's `artifacts/audit.md`, one row per practice: the source with its date and mark, our setup at `path:line`, our evidence, the verdict (follows, breaks, missing), the change and its cost. Where our measurement disagrees with vendor advice, ours wins for our setup and the row says so; where a source disagrees with a rule here, the user rules.

@@ -1,19 +1,20 @@
 # Refreshing this session
 
-This page is how a session replaces itself with a fresh one, on the person's "refresh yourself" or once its context passes 70 % of its window: it parks, starts its successor with `peerctl.py`, and the successor closes it. The parking itself is `../SKILL.md`.
+This page is how a session replaces itself with a fresh one, on the person's "refresh yourself" or once its context passes 40 % of its window: it parks, starts its successor with `peerctl.py`, and the successor closes it. The parking itself is `../SKILL.md`.
 
 ```sh
 P=../agents/skills/park/scripts/peerctl.py   # from the workspace root; `uv run $P` alone prints the usage
 ```
 
 1. **Measure, never guess**: `uv run $P context ~/.claude/projects/*/"$CLAUDE_CODE_SESSION_ID".jsonl <window>`, with `<window>` the model's context window in tokens (`1000000` for a 1M model).
-2. **Park** with the `park` skill: one prompt file with the state and the open items, plus the line `renewals <n> of limit <limit>`. At the limit, stop there and ask the person to start the successor.
+2. **Park** with the `park` skill: one prompt file with the state and the open items, plus the line `renewals <n> of limit <limit>`; a topic the board holds whole gets no file, only its items moved with the next step in the log line. At the limit, stop there and ask the person to start the successor.
 3. **Learn your own name** from `ListAgents`: its first line names this session.
 4. **Start the successor** with your own model, effort and tools, then type its first task; a prompt passed at start does not run:
 
    ```sh
    uv run $P start <name>-<n+1> --model <model id> --effort <effort> --cwd <workspace root> --add-dir <folder> --tools '<tools>'
    uv run $P type <name>-<n+1> "Read <prompt file>, take over, then close <own name>."
+   uv run $P type <name>-<n+1> "Resume <topic>, then close <own name>."   # the topic with no prompt file
    ```
 
    From then on, answer only the close request.

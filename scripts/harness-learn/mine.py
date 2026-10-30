@@ -4,7 +4,6 @@
 mine.py prompts [N]            every real user prompt of the last N sessions (default 100), one line each
 mine.py context <regex> [N]    each prompt matching regex, the commands that followed, and the final reply
 mine.py hits [N] [name=regex]  tool results that tripped a hook, a commit check or a permission gate
-mine.py confidence [N]         each scored final reply against the next prompt: kept rate per band, Brier score, corrections
 mine.py lint <dir>             check the frontmatter of every SKILL.md under dir; exit 1 on any failure
 mine.py setup [N]              what the setup costs: first-request and peak context, effort and model share, per-turn hook text
 mine.py listing [N]            the newest session's skill listing (names that lost their description) and instruction files
@@ -28,17 +27,6 @@ TOOL_OUTPUT = {"commitlint", "prettier"}  # checks printed by a command that may
 NOISE = re.compile(
     r"^\s*<(task-notification|bash-|local-command|command-|system-reminder)|^\s*(Base directory for this skill|This session is being continued|\[Request interrupted|Caveat:)"
 )
-SCORE = re.compile(r"^[\s>*_-]*confidence[*_]*\s*:[\s*_]*(\d{1,3})(?:\s*/\s*100)?(?!\d|[.,]\d|\s*/)", re.I | re.M)
-FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$", re.M | re.S)
-# shortcut: a correcting prompt stands in for a wrong claim, so an unnamed miss counts as kept; label by hand before moving a band
-# it misses a correction with no keyword ("No, it uses Rush") and counts a keyword in a question or a pasted log
-MISS = re.compile(
-    r"\b(?:wrong|incorrect|not (?:true|right|correct|what i)|that['’]?s not|isn['’]?t (?:true|right|correct)|you (?:missed|forgot|broke)"
-    r"|(?:does|did)(?:n['’]?t| not) work|still (?:fails?|failing|broken|wrong)|why did you|why do (?:you|we) keep"
-    r"|against (?:our|the) rules?)\b",
-    re.I,
-)
-BANDS = ((0, 49), (50, 69), (70, 84), (85, 94), (95, 100))
 PRICE = {"opus": 5, "sonnet": 3, "haiku": 1}  # relative input price per model family, for a cost index
 COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>")
 TOOL_HOOK = re.compile(r"(PreToolUse|PostToolUse):\w+ hook error: \[[^\]]*?([\w-]+\.(?:py|sh|js))")
@@ -179,38 +167,6 @@ def cmd_hits(n, extra):
     for k, v in count.most_common():
         print(f"{k}: {v} hits in {len(where[k])} sessions")
         print("   e.g.", " ".join(sample[k].split())[:300])
-
-
-def cmd_confidence(n):
-    pairs = []
-    for f in sessions(n):
-        score = None
-        for d in rows(f):
-            p = prompt(d)
-            if p:
-                if score is not None:
-                    pairs.append((score, not MISS.search(p), os.path.basename(f)[:8], p))
-                score = None
-            elif d["type"] == "assistant":
-                found = [int(s) for s in SCORE.findall(FENCE.sub("", text(d["message"]["content"]))) if int(s) <= 100]
-                score = found[-1] if found else score
-    if not pairs:
-        return print("no scored reply with a prompt after it")
-    print(f"scored replies: {len(pairs)} with a prompt after them")
-    print("band      n  mean  kept")
-    for lo, hi in BANDS:
-        b = [(s, k) for s, k, *_ in pairs if lo <= s <= hi]
-        if b:
-            print(
-                f"{f'{lo}-{hi}':<8}{len(b):>3}{sum(s for s, _ in b) / len(b):>6.0f}{100 * sum(k for _, k in b) / len(b):>5.0f}%"
-            )
-    rate = sum(k for _, k, *_ in pairs) / len(pairs)
-    brier = sum((s / 100 - k) ** 2 for s, k, *_ in pairs) / len(pairs)
-    print(f"Brier {brier:.3f}, constant guess at the kept rate {rate * (1 - rate):.3f}")
-    print("corrections:")
-    for s, k, sess, p in pairs:
-        if not k:
-            print(f"  {sess} {s:>3}  {p[:200]}")
 
 
 def cmd_setup(n):
@@ -407,8 +363,6 @@ def main(argv):
         cmd_context(rest[0], n)
     elif mode == "hits":
         cmd_hits(n, dict(a.split("=", 1) for a in rest if "=" in a))
-    elif mode == "confidence":
-        cmd_confidence(n)
     elif mode == "setup":
         cmd_setup(n)
     elif mode == "listing":

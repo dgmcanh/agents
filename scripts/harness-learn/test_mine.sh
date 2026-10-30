@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs `mine.py` confidence, setup, listing, triggers, gates and hits over scratch transcripts; FAIL lines and exit 1 on any.
+# Runs `mine.py` setup, listing, triggers, gates and hits over scratch transcripts; FAIL lines and exit 1 on any.
 M=$(cd "$(dirname "$0")" && pwd)/mine.py
 T=$(mktemp -d); WS=$T/ws; mkdir -p "$WS"
 PY=$(uv python find)
@@ -9,36 +9,6 @@ unset CLAUDE_CODE_SESSION_ID
 has() { if printf '%s\n' "$OUT" | grep -Eq "$1"; then echo "ok   $2"; else echo "FAIL $2: no line matching '$1'"; fail=1; fi; }
 user() { "$PY" -c 'import json,sys; print(json.dumps({"type":"user","message":{"role":"user","content":sys.argv[1]}}))' "$1"; }
 say() { "$PY" -c 'import json,sys; print(json.dumps({"type":"assistant","message":{"content":[{"type":"text","text":sys.argv[1]}]}}))' "$1"; }
-{
-  user "q1"; say "Answer.
-**Confidence:** 90 — ran it"; user "thanks, next"
-  say "Answer 2.
-**Confidence:** 60 — from memory"; user "that's wrong, it uses Rush"
-  say "Answer 3.
-**Confidence:** 95 — ran it"; user "<task-notification>done</task-notification>"; say "Status."; user "go on"
-  say "Answer 4, no line."; user "ok"
-  say "Findings:
-- **Confidence:** 95 — first finding
-**Confidence:** 55 — the lowest"; user "No, go ahead and post them"
-  say "Quote:
-\`\`\`
-**Confidence:** 99 — quoted
-\`\`\`
-**Confidence:** 70 — read part"; user "that’s not it"
-  say "**Confidence:** 9/10 — out of ten"; user "fine"
-  say "Answer 5.
-**Confidence:** 80 — read it"
-} > "$P/a.jsonl"
-sleep 1; user "this session" > "$P/b.jsonl"
-OUT=$(cd "$WS" && HOME=$T/home "$PY" "$M" confidence 10)
-has '^scored replies: 5 ' "only replies with a score and a next prompt count"
-has '^50-69 +2 +58 +50%$' "the last line of a reply is its score, and a go-ahead is not a miss"
-has '^70-84 +1 +70 +0%$' "a line in a code fence does not count, and a curly apostrophe still marks a miss"
-has '^85-94 +1 +90 +100%$' "a reply followed by a plain prompt is kept"
-has '^95-100 +1 +95 +100%$' "a notification between reply and prompt does not end the pair"
-has '^Brier 0\.213, constant guess at the kept rate 0\.240$' "the Brier score and its baseline"
-has "that's wrong, it uses Rush" "the correction is printed for review"
-if printf '%s\n' "$OUT" | grep -q 'No, go ahead'; then echo "FAIL a go-ahead is printed as a correction"; fail=1; else echo "ok   a go-ahead is not printed as a correction"; fi
 WS2=$T/ws2; mkdir -p "$WS2"
 P2=$T/home/.claude/projects/$(cd "$WS2" && pwd -P | sed 's#[/.]#-#g'); mkdir -p "$P2"
 U0='{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}'
@@ -56,7 +26,7 @@ cat > "$P2/c.jsonl" <<EOF
 {"type":"user","message":{"role":"user","content":"<command-name>/pr-create</command-name>"}}
 {"type":"assistant","message":{"id":"m3","model":"claude-opus-5-5","usage":$U0,"content":[{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"gh pr create --title t"}}]}}
 {"type":"assistant","message":{"id":"m4","model":"claude-opus-5-5","usage":$U0,"content":[{"type":"tool_use","id":"t4","name":"Edit","input":{"file_path":"/x/docs/a.md"}}]}}
-{"type":"attachment","attachment":{"type":"hook_blocking_error","hookEvent":"Stop","blockingError":{"blockingError":"End the reply with the confidence line","command":"python3 \"\$CLAUDE_PROJECT_DIR/../agents/hooks/confidence-gate.py\""}}}
+{"type":"attachment","attachment":{"type":"hook_blocking_error","hookEvent":"Stop","blockingError":{"blockingError":"This turn edited code, ran no check and reports done","command":"python3 \"\$CLAUDE_PROJECT_DIR/../agents/hooks/dod-gate.py\""}}}
 {"type":"system","subtype":"compact_boundary"}
 EOF
 sleep 1; user "this session" > "$P2/d.jsonl"
@@ -81,7 +51,7 @@ has '^pr-create: loaded first in 1 of 1 sessions$' "a slash command counts as th
 has '^writing: loaded first in 0 of 1 sessions$' "an action with no load before it is a miss"
 OUT=$(cd "$WS2" && HOME=$T/home "$PY" "$M" gates 10)
 has '^PreToolUse:dod-gate.py +1 refusals, next call the refused call unchanged 1$' "gates sees a repeat of the refused call"
-has '^Stop:confidence-gate.py +1 refusals$' "gates counts a Stop send-back"
+has '^Stop:dod-gate.py +1 refusals$' "gates counts a Stop send-back"
 has '^refusals per 100 requests, by context at the time: <=100k 100\.0, <=400k 33\.3$' "gates puts each refusal in the bucket of the context before it"
 WS3=$T/ws3; mkdir -p "$WS3"
 P3=$T/home/.claude/projects/$(cd "$WS3" && pwd -P | sed 's#[/.]#-#g'); mkdir -p "$P3"

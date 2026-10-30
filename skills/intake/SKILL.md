@@ -31,4 +31,4 @@ The argument is the board topic the items go on, such as `prok`. Load the `board
 
 ## The reply
 
-The answer line names the id, the status and the block. Then `**Defect:**` or `**Item:**` with the behaviour in a sentence, `**Screenshots:**` with the saved paths, `**Next number:**` with the next free defect id, and the confidence line.
+The answer line names the id, the status and the block. Then `**Defect:**` or `**Item:**` with the behaviour in a sentence, `**Screenshots:**` with the saved paths, `**Next number:**` with the next free defect id.

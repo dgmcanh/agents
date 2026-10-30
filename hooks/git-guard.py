@@ -36,7 +36,9 @@ def message(command):
     head = rest.split("\n", 1)[0]
     if doc and ("-F" in head or "--file" in head or "$(cat" in head):
         return doc.group(2).strip("\n")
-    parts = [p[1] for p in re.findall(r"(?:-m|--message)\s+(['\"])(.*?)\1", re.split(r"&&|;|\|\|", head)[0], re.S)]
+    parts = [
+        p[1] for p in re.findall(r"(?:-[a-zA-Z]*m|--message)\s+(['\"])(.*?)\1", re.split(r"&&|;|\|\|", head)[0], re.S)
+    ]
     if parts:
         return "\n\n".join(parts)
     f = re.search(r"(?:-F|--file)\s+([^\s;&|]+)", head)

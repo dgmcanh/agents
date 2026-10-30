@@ -1,12 +1,18 @@
 ---
 name: park
-description: Park a topic — write the one file a person pastes into a fresh session so the topic carries on with nothing lost. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", or when a session is ending with work still open, and on "refresh yourself" or past the context threshold, when the session parks and starts its own successor. Not for a status report and not for a doc under `docs/` — this file is an instruction to the next session, and the `writing` skill owns everything that leaves the machine.
+description: Park a topic — write the one file a person pastes into a fresh session so the topic carries on with nothing lost — or resume one from the board when nothing was parked. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", "resume <topic>", "carry on with <topic>", "take over <topic>", or when a session is ending with work still open, and on "refresh yourself" or past the context threshold, when the session parks and starts its own successor. Not for a status report and not for a doc under `docs/` — this file is an instruction to the next session, and the `writing` skill owns everything that leaves the machine.
 ---
 
 # Park a topic
 
-The user is ending a session with work still open. Park it: write **one file** the next session
-starts from:
+The user is ending a session with work still open. **Park only what the board cannot hold**: a
+worktree, a tree that does not build, a claim on a shared env, an open PR chain. A topic whose whole
+state is on the board, in its docs and in git is handed over by the Definition of Done's handover
+list alone, with no prompt, and the next session resumes it as "Resuming from the board" says. A
+`<topic>.prompt.md` is deleted once its state is back on the board, so its presence means the park
+still holds something.
+
+When a park is due, write **one file** the next session starts from:
 
 ```
 <workspace root>/<topic>.prompt.md
@@ -83,9 +89,30 @@ under each.
 - **Overwrite the file.** Do not append a new run to the bottom — the file is the state now, and the
   history lives in the run documents and the decision log.
 
+## Resuming from the board
+
+On "resume <topic>", "carry on with <topic>" or "take over <topic>" with no `<topic>.prompt.md` at
+the workspace root, build the state the prompt would have carried, in this order, before you take
+any item. Where a prompt file exists, read it instead; it holds what the board cannot.
+
+1. `.workspace/board/<topic>/topic.md` for the topic's `docs:` line, then that folder's `README.md`
+   and the project's agent file (`AGENTS.md` or `CLAUDE.md` at the repo root) for the commands, the layout
+   and how the work runs.
+2. `board.py ls <topic>` for the open items; `board.py show` on the last `done` item and on each
+   `blocked` or `backlog` one, for its log line and its evidence paths. The log line of the last
+   item names the next step.
+3. The last lines of the topic's decision log, where it has one: every ruling in force.
+4. `git status --short`, `git log -3 --oneline` and the remote state of the repo; then the gate the
+   agent file names, read to its exit codes.
+5. Report "Where things stand" in the park's shape — repo, sha, the checks with their results, the
+   open items — then take the next item by the item's own runbook.
+
+A lesson, a trap or a fixed port the resumed session needs and finds in no doc goes into the
+project's agent file or runbook in the same pass, since no park will carry it.
+
 ## Refreshing this session
 
-On the person's "refresh yourself", or once the context passes 70 % of the window, park first, then
+On the person's "refresh yourself", or once the context passes 40 % of the window, park first, then
 start the successor the way [references/refresh.md](references/refresh.md) says.
 
 ## After writing it

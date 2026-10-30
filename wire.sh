@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in artifact-write park planning-work claim-verify board tauri-builds remove-project test-design animate repos-sync harness-learn harness-sync my-ai-stats intake; do
+for s in artifact-write park planning-work claim-verify board tauri-builds remove-project test-design repos-sync harness-learn harness-sync intake; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -164,15 +164,11 @@ for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "Pr
         groups.append(group)
     if not any(h.get("command") == DOD for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": DOD})
-# the confidence line: every reply that ends a turn carries one
-CONF = cmd("confidence-gate.py")
-stops = d["hooks"].setdefault("Stop", [])
-group = next((g for g in stops if g.get("matcher") is None), None)
-if group is None:
-    group = {"hooks": []}
-    stops.append(group)
-if not any(h.get("command") == CONF for h in group["hooks"]):
-    group["hooks"].append({"type": "command", "command": CONF})
+# the confidence gate is gone: an older wiring's Stop hook for it is dropped
+for event, groups in list(d["hooks"].items()):
+    for g in groups:
+        g["hooks"] = [h for h in g.get("hooks", []) if "confidence-gate.py" not in h.get("command", "")]
+    groups[:] = [g for g in groups if g["hooks"]]
 # a subagent spawns no agent of its own; the hook refuses only calls that carry agent_id
 NEST = cmd("no-nested-agents.py")
 group = next((g for g in pre if g.get("matcher") == "Agent"), None)
@@ -187,9 +183,14 @@ if not any(h.get("command") == SCOPE for h in group["hooks"]):
     group["hooks"].append({"type": "command", "command": SCOPE})
 # past the default 1% listing budget the least-invoked skills lose their descriptions
 d["skillListingBudgetFraction"] = 0.02
+# no fork and no nested spawn, by the documented settings; the hooks refuse the agent types
+deny = d.setdefault("permissions", {}).setdefault("deny", [])
+if "Agent(fork)" not in deny:
+    deny.append("Agent(fork)")
+d.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "1"
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: comment-cap, no-counting, board gate, nested-agent, subagent-scope, Definition of Done and confidence hooks, ../agents in additionalDirectories")
+print("  .claude/settings.json: comment-cap, no-counting, board gate, nested-agent, subagent-scope and Definition of Done hooks, Agent(fork) denied, no nested spawns, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

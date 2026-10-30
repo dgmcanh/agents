@@ -23,7 +23,10 @@ This page holds only what those skills do not: the rules this workspace adds, an
 ```bash
 S=$(agent-browser session id --scope worktree --prefix <skill-or-task>)
 agent-browser --session "$S" open http://localhost:5173
+agent-browser --session "$S" set viewport 1920 1080 2
 ```
+
+**Set the viewport right after the first `open`.** The headless default is 1280×577 at 1×, which crops a page and blurs text in a screenshot. Measured: `set viewport 1920 1080 2` gives a 3840×2160 PNG and holds across navigation in the session; `--args "--window-size=1920,1080"` gave only 1920×937 at 1×. There is no config key or env var for a default viewport, so set it again after every `close`.
 
 The unnamed `default` session is **one browser shared by every agent on the machine**. Working in it hijacks another agent's page or navigates away from what the user left open. Derive the id once, pass `--session "$S"` on every command, and end with `agent-browser --session "$S" close`.
 
@@ -47,7 +50,6 @@ Credentials on the command line land in shell history. For anything not a local 
 | --- | --- |
 | Screenshot — page, element, full scroll height | `screenshot [selector] [path]`, `--full` |
 | Screenshot for a multimodal read | `screenshot --annotate` — label `[N]` maps to ref `@eN` |
-| Retina capture | `set viewport 1440 900 2` first (verified: a 1440×900 viewport wrote a 2880×1800 PNG) |
 | Console output | `console`, `console --json` |
 | Uncaught page errors | `errors` |
 | Every API call the UI made, with status | `network requests --type xhr,fetch`, `--status 400-599` |
@@ -105,3 +107,18 @@ The app or server under test is the project's own business — read its `CLAUDE.
 - **A served tree restarts under you.** A nodemon service answers nothing for about 15 s after a developer's save, and Vite reloads the page when a change lands. Wait for several good answers in a row before you seed, and re-run a case that fell in that window before you count it.
 - **Read Monaco through `.view-line` text, not `innerText`.** Its spaces are `U+00A0`, and only the visible lines are in the DOM; press Meta+ArrowDown to reach the end. A hidden selector such as `.monaco-editor .native-edit-context` never becomes visible, so `wait` on it runs out the whole timeout: focus it by script instead.
 - **Stop a recorder attached to the browser before you close the browser**, or its stop hangs with no output file; one recorder per debugging port, and the port named in the brief.
+- **The color scheme and reduced motion are launch flags, before `open`.** `--color-scheme dark` on the launch, or `set media dark` on the session; `media dark` alone answers `Unknown command` and every screenshot silently comes out in the machine's scheme, dark on a headless Mac. Reduced motion is a Chrome flag, `--args "--force-prefers-reduced-motion"`, quoted as one argument: zsh does not word-split a parameter, so the flag passed through a shell function's argument reached agent-browser as one word and answered `Unknown command`. Read `matchMedia('(prefers-color-scheme: dark)').matches` or `matchMedia('(prefers-reduced-motion: reduce)').matches` back before you trust either.
+- **`eval` prints a JSON string that can be double-encoded.** Parse the output once, and again when the first parse gives a string. The browser writes `oklch()` values without trailing zeros, so compare colors numerically, never as text.
+- **`elementFromPoint` answers `null` for a point outside the viewport.** `scrollIntoView` the element inside the same `eval` before you probe what paints on top.
+- **A transitioned value read right after `hover` is still at its start.** `wait` the duration plus a margin, then read `translate` or `background`.
+- **`set device` emulates the screen, not the pointer.** After `set device "iPhone 12"` the viewport was 390 wide and `matchMedia('(pointer: coarse)').matches` still false. `Emulation.setEmulatedMedia` features cover `prefers-*` only. A coarse pointer takes CDP on the page target (`<cdp http>/json`, Node's global `WebSocket`): `Emulation.setDeviceMetricsOverride { mobile: true }`, `Emulation.setTouchEmulationEnabled { enabled: true }`, then `Page.reload`, with the socket kept open through the read, since the override ends with the connection.
+- **A relative `screenshot` path resolves against the directory the session's daemon started in, not the shell's.** From another directory it fails with `Failed to save screenshot to <path>: No such file or directory (os error 2)`. Pass an absolute path.
+- **`getComputedStyle().fontFamily` names the stack, not the font that drew the text.** Ask Chrome over CDP on the page target: `CSS.getPlatformFontsForNode` after `document.fonts.ready` returns each font that drew the node's text, with `glyphCount` and `isCustomFont`; a glyph count equal to the character count means no glyph fell back. To see the fallback, `Network.setCacheDisabled` and `Network.setBlockedURLs` on the font file, then `Page.reload`.
+- **A computed shorthand is not the declared one.** `transition` drops a `0s` duration (reduced motion reads `background cubic-bezier(…)`), a flex item's `inline-flex` computes to `flex`, and a `select` computes `line-height: normal` whatever its `font` says. Read the longhand (`transitionDuration`) or accept the computed form.
+- **`form.checkValidity()` in a probe fires `invalid` events.** A page that reacts to `invalid` (a picker opening its panel) changes state under the read. Read `form.matches(':invalid')` or each control's `validity.valid`, which fire nothing.
+- **`element.click()` on a trigger whose popover is open closes it.** A probe that reopens a panel reads the open state first, or the next step taps the page where a row used to be.
+- **Touch adjustment snaps a tap onto the nearest row.** Under CDP touch emulation, a tap on a 2px gap between rows or on a sheet's 12px padding hit the adjacent `label`; a point inside a padding area cannot be tapped in isolation.
+- **A `dialog` shown with `showPopover()` focuses its first focusable option itself**, before the `toggle` event; and Chrome 156 fires `toggle` on a `dialog` opened with `showModal()` too, so a handler written for the popover path runs on the modal path.
+- **`agent-browser click` refuses an element covered by an open popover** (`Element … is covered by <label …>`): close the panel before clicking the next trigger.
+- **Chrome fires `pointercancel` 20px into a touch swipe that starts inside a scroll container, even one that cannot scroll that way** (`scrollTop` 0, finger moving down); `touchmove` keeps firing, and `preventDefault()` on a non-passive `touchmove` listener keeps the gesture. A drag that must start over scrollable content rides touch events. Measured under CDP touch emulation on the august picker sheet, 2026-10-31: with the list `touch-action: auto` the stream was `pointerdown, pointermove, pointercancel, touchmove…`; with `none` the pointer stream survived and the list no longer scrolled.
+- **A dialog call log catches a probe that opens the wrong way.** A programmatic `button.click()` on a `button[popovertarget]` whose script handler returned early opened the dialog as a plain popover, not through `showModal()`, and the next read looked like a reopen that never happened. Patch `HTMLDialogElement.prototype.showModal` and `close` to push to a `window.__log` with `new Error().stack` before the sequence, and dump the log with the read.

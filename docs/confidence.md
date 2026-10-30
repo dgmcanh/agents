@@ -3,7 +3,7 @@ type: Agent Rulebook
 ---
 # Confidence score
 
-This page is the rulebook for the confidence score on everything an agent hands over: what the score means, the bands, the bands for a change, where the line goes, what a low score triggers, and the track record.
+This page is the rulebook for the confidence score on a claim an agent hands over: what the score means, the bands, the bands for a change, and the bar a claim meets before it goes into a doc or into text that leaves the machine.
 
 ## What the score means
 
@@ -22,7 +22,7 @@ The score is the chance, from 0 to 100, that a claim is right. For a change, the
 | 85-94 | Read end to end this session at the owning source: the code path traced for what the code does, the owner's page for a rule, the vendor doc for a library. |
 | 70-84 | Read this session at a source below the owning one, or read in part with the rest inferred. A run whose check does not bite counts here. |
 | 50-69 | From memory, not read this session. A fact about code, a tool or an API stays here however sure it feels. |
-| 0-49 | No source, not even memory. Run the check; only where it is out of reach, write the claim as `unknown` in the answer and leave it out of NN. |
+| 0-49 | No source, not even memory. Run the check; only where it is out of reach, write the claim as `unknown` in the answer and leave it out of the score. |
 
 - **A run counts for the system it ran on.** A claim about production is run on production, or on a copy that runs the deployed commit with the production configuration. A claim about the code is run on the code under test.
 - **The owning source is the most trusted source in the workspace's source trust order that states the fact as scoped**, where the workspace has one, at `docs/agents/source-trust.md`. A workspace with none takes the source that defines the fact: the code for what the code does, the owner's page for a rule, the vendor doc for a library.
@@ -39,22 +39,10 @@ A change is scored by this table only.
 | 50-69 | Nothing ran. |
 | 0-49 | A test or the build fails. |
 
-## Where the line goes
+## The bar
 
-- **Every reply that ends a turn carries one line**: `**Confidence:** NN — <the check behind it>`. NN is the lowest score of the claims the answer rests on. NN comes right after the label, before any score for a single claim: `**Confidence:** 65 — the design was not tried; 90 for the research, each fact read at its source`.
-- **A finding in a list carries its own score at its end**, as `(NN — <the check>)`, never as a second `**Confidence:**` line: a review, a bug hunt, a claim check.
-- **A doc or a change carries its score in the reply that hands it over**, not in its own text. Text that leaves the machine carries none.
+- **A finding in a list carries its score at its end**, as `(NN — <the check>)`: a review, a bug hunt, a claim check.
+- **A doc, a change and text that leaves the machine carry no score in their own text.**
 - **A doc and text that leaves the machine hold a claim only at its bar**: 85 or above for what the code does or what a rule is, 95 or above, from a run, for what a running system does. A claim you cannot raise to its bar stays out, and the reply names it unconfirmed.
-- **A subagent's report carries the line too.**
-
-## What a low score triggers
-
-- **Raise a score below 85, or below its bar in a doc or text that leaves the machine, before the reply ends.** Run the check that reaches the bar and score again: read the owning source end to end, read a subagent's evidence, or run the claim on the system it is about.
+- **Raise a score below its bar before the reply ends.** Run the check that reaches the bar and score again: read the owning source end to end, read a subagent's evidence, or run the claim on the system it is about.
 - **Name a claim unconfirmed only when its check is out of reach**: this session has no access to the system, a person has to act first, the user ruled the check out, or the check is already running in the background. Name the blocker and the check that would raise the score. A check you could run now is never a blocker.
-- **`../agents/hooks/confidence-gate.py` sends a reply under 85 back once per turn** with this rule.
-
-## The track record
-
-- **`mine.py confidence [N]`, in the `harness-learn` skill, pairs each scored reply of the last N sessions with the prompt after it.** A prompt that corrects the reply counts as a miss. It prints the kept rate per band, the Brier score against a constant guess, and the corrections.
-- **The kept rate is a rough figure.** A wrong claim nobody named counts as kept, and a prompt the regex takes for a correction counts as a miss. Check the printed corrections, and label a sample of kept replies by hand, before you change a band.
-- **A band whose kept rate stays below its lowest score over more than 30 scored replies in that band needs a stricter check**: a kept rate under 85% for 85-94, say. Change its row in the bands table, never the scores alone.
