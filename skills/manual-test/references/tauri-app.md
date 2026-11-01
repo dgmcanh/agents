@@ -22,6 +22,26 @@ The wiring, with magit as the first instance:
 5. **Captures**: `screencapture -x -o -l <window id>` reads any window without touching focus or pointer, human present or not. The plugin's own `screenshot()` needs the app granted Screen Recording — the grant prompt interrupts, so take it only in a free-machine session.
 6. **Tear down what you started, scoped**: stop the dev task you spawned and check its ports are free. Never a broad `pkill`.
 
+## A look check without the app
+
+The `ui-check` pass needs Chrome over CDP, which a WKWebView does not offer. Serve the UI on the project's own Vite config with Tauri's `mockIPC` (`@tauri-apps/api/mocks`) placed ahead of the app's entry script; every UI state then loads from a URL query in agent-browser's Chrome, with no app build and no file added to the repository. A node script in the board item's `artifacts/` folder starts the server:
+
+```js
+const { createServer } = await import(pathToFileURL(`${root}/node_modules/vite/dist/node/index.js`).href)
+const server = await createServer({
+  root,
+  configFile: `${root}/vite.config.ts`,
+  server: { port, strictPort: true },
+  plugins: [{ name: "mock-ipc", transformIndexHtml: { order: "pre", handler: (html) => html.replace(entry, `<script type="module">\n${mock}\n</script>\n${entry}`) } }],
+})
+await server.listen()
+```
+
+- **`mock` is the text of a module** that imports `mockIPC` and answers each command from `location.search`; `entry` is the `<script type="module" src="/src/main.tsx">` line of `index.html`. Vite resolves the bare import inside the inline module, and that module runs before the entry, so the first `invoke` meets the mock.
+- **The inline config merges over the project's config file**, so its plugins (React, Tailwind) still run; give it a port of its own beside the fixed port of `tauri dev`.
+- **A state that only a click reaches is a query key the mock reads**: a write that fails (`fail=<command>`), a command that throws (`throw=<command>`), a slow answer that shows a busy control (`delay=<ms>`).
+- **What it cannot show**: WKWebView's paint, the native window chrome (traffic lights, the drag region) and native popups such as a `<select>` list. Those stay on `screencapture -l` of the real app.
+
 ## Gotchas from the first run
 
 - **The plugin's `fill` throws on a `<textarea>`** (`The HTMLInputElement.value setter can only be used on instances of HTMLInputElement`), and a plain value assignment is swallowed by React's value tracker besides. Fill a React field through `locator.evaluate`: the `HTMLTextAreaElement.prototype` (or `HTMLInputElement.prototype`) value setter, then `dispatchEvent(new Event("input", { bubbles: true }))`.

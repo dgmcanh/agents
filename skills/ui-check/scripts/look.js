@@ -1,0 +1,456 @@
+// Reads a rendered page for the look misses a token check cannot see. Load it with
+// `agent-browser eval "$(cat look.js)"`, then call look({ root, coarse }), look.capture(name), look.diff(a, b).
+;(() => {
+  const px = (v) => parseFloat(v) || 0
+  const cs = (el, p) => getComputedStyle(el, p)
+  const rect = (el) => el.getBoundingClientRect()
+  // the target as the pointer finds it, hit-tested outward from each edge: a pseudo hit area counts, a hidden, clipped or covering one not
+  const hitRect = (el, r) => {
+    const takes = (x, y) => {
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false
+      const h = document.elementFromPoint(x, y)
+      return !!h && (h === el || el.contains(h))
+    }
+    const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2
+    if (!takes(cx, cy)) return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height, unread: true }
+    // Chrome hit-tests a fractional point as the next whole pixel, so step out in whole pixels: a left or top edge at -1, a right or bottom at 0
+    const reach = (x, y, dx, dy) => { const k = (dx || dy) < 0 ? 1 : 0; let n = 0; while (n < 24 && takes(x + dx * (n + k), y + dy * (n + k))) n++; return n }
+    const left = r.left - reach(r.left, cy, -1, 0), right = r.right + reach(r.right, cy, 1, 0)
+    const top = r.top - reach(cx, r.top, 0, -1), bottom = r.bottom + reach(cx, r.bottom, 0, 1)
+    return { left, top, right, bottom, width: right - left, height: bottom - top }
+  }
+  const path = (el) => {
+    const parts = []
+    for (let e = el; e && e.nodeType === 1 && parts.length < 5; e = e.parentElement) {
+      if (e.id) { parts.unshift('#' + CSS.escape(e.id)); break }
+      const tag = e.tagName.toLowerCase()
+      const i = e.parentElement ? [...e.parentElement.children].indexOf(e) + 1 : 1
+      parts.unshift(e.parentElement ? `${tag}:nth-child(${i})` : tag)
+    }
+    return parts.join(' > ')
+  }
+  const visible = (el) => {
+    const r = rect(el), c = cs(el)
+    if (r.width <= 1 && r.height <= 1) return false
+    return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none' && c.opacity !== '0' && !/inset\(50%\)/.test(c.clipPath)
+  }
+  const inFlow = (el) => visible(el) && !/absolute|fixed/.test(cs(el).position)
+  const textNodes = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim())
+  const text = (el) => textNodes(el).map((n) => n.textContent.trim()).join(' ')
+  const textBox = (el) => {
+    const nodes = textNodes(el)
+    if (!nodes.length) return null
+    const r = document.createRange()
+    r.setStart(nodes[0], 0)
+    r.setEnd(nodes.at(-1), nodes.at(-1).length)
+    return { rect: r.getBoundingClientRect(), lines: new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size }
+  }
+  // the visible content of a box: its in-flow children and its own text
+  const contentBox = (el) => {
+    const parts = [...el.children].filter(inFlow).map(rect)
+    const tb = textBox(el)
+    if (tb) parts.push(tb.rect)
+    if (!parts.length) return null
+    return { left: Math.min(...parts.map((p) => p.left)), right: Math.max(...parts.map((p) => p.right)), top: Math.min(...parts.map((p) => p.top)), bottom: Math.max(...parts.map((p) => p.bottom)), lines: tb ? tb.lines : 1, text: tb ? text(el) : '' }
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const rgb = (color) => {
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = '#000'
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+    const d = ctx.getImageData(0, 0, 1, 1).data
+    return [d[0], d[1], d[2], d[3] / 255]
+  }
+  const over = (fg, bg) => [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat([1])
+  const lum = ([r, g, b]) => {
+    const f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+  }
+  const contrast = (a, b) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p)
+    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100
+  }
+  const bgOf = (el) => {
+    const layers = []
+    for (let e = el; e; e = e.parentElement) {
+      const c = rgb(cs(e).backgroundColor)
+      if (c[3] > 0) { layers.push(c); if (c[3] >= 1) break }
+    }
+    let out = [255, 255, 255, 1]
+    for (const c of layers.reverse()) out = over(c, out)
+    return out
+  }
+  const borderContrast = (el) => {
+    const c = cs(el)
+    if (px(c.borderTopWidth) === 0 || c.borderTopStyle === 'none') return null
+    const under = bgOf(el.parentElement || el)
+    // a translucent border paints over the box's own fill unless that fill stops at the padding box
+    const base = c.backgroundClip === 'border-box' ? over(rgb(c.backgroundColor), under) : under
+    return contrast(over(rgb(c.borderTopColor), base), under)
+  }
+  const radius = (c, r) => {
+    const v = c.borderTopLeftRadius
+    const n = v.endsWith('%') ? (parseFloat(v) / 100) * Math.min(r.width, r.height) : px(v)
+    return Math.min(n, Math.min(r.width, r.height) / 2)
+  }
+  const INTERACTIVE = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=option], [role=menuitem], [tabindex]'
+  const LABELLED = 'button, label, h1, h2, h3, h4, h5, h6, summary, a[href], [role=tab], [role=option], [role=menuitem]'
+  const ONE_LINE = 'button, summary, [role=tab], [role=option], [role=menuitem], label:has(> input[type=radio]), label:has(> input[type=checkbox])'
+  const CONTROL = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea'
+  const spread = (xs) => Math.max(...xs) - Math.min(...xs)
+  const sameKind = (kids) => kids.every((k) => k.tagName === kids[0].tagName && k.className === kids[0].className)
+  const prose = (el) => cs(el).display === 'inline' && !!el.parentElement && textNodes(el.parentElement).length > 0
+  // a box the eye can see: a border or a fill; padding on an invisible box moves its content, not an edge
+  const boxed = (el) => { const c = cs(el); return px(c.borderLeftWidth) > 0 || rgb(c.backgroundColor)[3] > 0 }
+  const inScroller = (el, axis) => {
+    for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+      if (/auto|scroll/.test(cs(e)[axis === 'x' ? 'overflowX' : 'overflowY'])) return true
+    }
+    return false
+  }
+  const dist = (p, q, r) => Math.hypot(Math.max(r.left - p, 0, p - r.right), Math.max(r.top - q, 0, q - r.bottom))
+
+  // a hidden tab paints no frame, so a running transition sits at 0ms however long you wait; every read takes the settled values
+  const settle = () => { for (const a of document.getAnimations()) if (a instanceof CSSTransition || a.effect?.pseudoElement?.startsWith('::view-transition')) a.finish() }
+  const look = (opts = {}) => {
+    settle()
+    const root = typeof opts.root === 'string' ? document.querySelector(opts.root) : opts.root || document.body
+    const coarse = opts.coarse ?? matchMedia('(pointer: coarse)').matches
+    const f = []
+    const say = (kind, severity, el, detail, line) => f.push({ kind, severity, where: path(el), ...detail, say: line })
+    const de = document.documentElement
+    if (de.scrollWidth > de.clientWidth + 1) say('page-overflow', 'broken', de, { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth }, `the page scrolls sideways: ${de.scrollWidth}px of content in a ${de.clientWidth}px viewport`)
+    const tops = [...document.querySelectorAll(':popover-open, dialog[open]')].filter((d) => !d.matches(':modal')).map((d) => ({ d, r: rect(d) }))
+    const all = [root, ...root.querySelectorAll('*')].filter(visible)
+    const targets = all.filter((el) => el.matches(INTERACTIVE) && !el.disabled && !el.closest('[inert]') && el.tabIndex >= 0 && !(el.matches('a') && prose(el))).map((el) => {
+      const box = el.matches('input[type=radio], input[type=checkbox]') && el.closest('label') ? rect(el.closest('label')) : rect(el)
+      const r = box.width < 44 || box.height < 44 ? hitRect(el, box) : box
+      return { el, r, small: r.width < 24 || r.height < 24 }
+    }).filter((t) => t.r.width >= 1 && t.r.height >= 1)
+    for (const el of all) {
+      const c = cs(el), r = rect(el), t = text(el)
+      // what the box cuts off
+      const spills = (side) => t || [...el.children].some((k) => visible(k) && (side === 'x' ? rect(k).right > r.right + 1 : rect(k).bottom > r.bottom + 1))
+      if (/hidden|clip/.test(c.overflowX) && el.scrollWidth > el.clientWidth + 1 && c.textOverflow !== 'ellipsis' && spills('x')) say('clipped', t ? 'broken' : 'bad', el, { axis: 'x', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, text: t.slice(0, 40) }, `${el.scrollWidth - el.clientWidth}px of content is cut at the right edge of a ${c.overflowX} box${t ? ' holding text' : ''}`)
+      if (/hidden|clip/.test(c.overflowY) && el.scrollHeight > el.clientHeight + 1 && c.webkitLineClamp === 'none' && spills('y')) say('clipped', t ? 'broken' : 'bad', el, { axis: 'y', scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, text: t.slice(0, 40) }, `${el.scrollHeight - el.clientHeight}px of content is cut at the bottom of a ${c.overflowY} box${t ? ' holding text' : ''}`)
+      if (de.scrollWidth <= de.clientWidth + 1 && (r.right > innerWidth + 1 || r.left < -1) && !inScroller(el, 'x')) say('offscreen', 'bad', el, { left: Math.round(r.left), right: Math.round(r.right), innerWidth }, `the box runs past the viewport edge (${Math.round(r.left)} to ${Math.round(r.right)} in ${innerWidth}px) and is cut at the window`)
+      // centring: where the style centres, the content sits on the centre of the padding box
+      const cb = contentBox(el)
+      const row = /flex|grid/.test(c.display) && c.flexDirection !== 'column'
+      // a row reads off its vertical centre only in a box that shows its top and bottom: its own, or one it fills
+      const showsY = () => {
+        for (let e = el; e && e !== de; e = e.parentElement) {
+          const s = cs(e), q = rect(e)
+          if (e !== el && (Math.abs(q.top + px(s.borderTopWidth) - r.top) > 1 || Math.abs(q.bottom - px(s.borderBottomWidth) - r.bottom) > 1)) return false
+          if (e.matches(INTERACTIVE) || rgb(s.backgroundColor)[3] > 0 || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || (px(s.borderTopWidth) > 0 && px(s.borderBottomWidth) > 0)) return true
+        }
+        return false
+      }
+      const centresX = (c.textAlign === 'center' && !/flex|grid/.test(c.display) && !!t) || (row && c.justifyContent === 'center')
+      const centresY = row && c.alignItems === 'center' && showsY()
+      if (cb && cb.lines === 1) {
+        const dx = (cb.left + cb.right) / 2 - (r.left + px(c.borderLeftWidth) + r.right - px(c.borderRightWidth)) / 2
+        const dy = (cb.top + cb.bottom) / 2 - (r.top + px(c.borderTopWidth) + r.bottom - px(c.borderBottomWidth)) / 2
+        const what = cb.text ? `"${cb.text.slice(0, 20)}"` : 'the content'
+        if (centresX && Math.abs(dx) > 1) say('off-centre', Math.abs(dx) >= 2 ? 'broken' : 'bad', el, { axis: 'x', offset: Math.round(dx * 10) / 10, text: cb.text.slice(0, 20) }, `${what} sits ${Math.abs(Math.round(dx * 10) / 10)}px ${dx > 0 ? 'right' : 'left'} of the centre of a box that centres it`)
+        if (centresY && Math.abs(dy) > 1) say('off-centre', Math.abs(dy) >= 2 ? 'broken' : 'bad', el, { axis: 'y', offset: Math.round(dy * 10) / 10, text: cb.text.slice(0, 20) }, `${what} sits ${Math.abs(Math.round(dy * 10) / 10)}px ${dy > 0 ? 'below' : 'above'} the centre of a box that centres it`)
+      }
+      // a nested corner is the outer radius minus the inset
+      const p = el.parentElement
+      if (p && p !== de && visible(p) && !/absolute|fixed/.test(c.position) && (rgb(c.backgroundColor)[3] > 0 || px(c.borderTopWidth) > 0)) {
+        const pc = cs(p), pr = rect(p), prad = radius(pc, pr), rc = radius(c, r)
+        const ix = r.left - pr.left, iy = r.top - pr.top
+        if (prad > 0 && ix >= 0 && iy >= 0 && ix < prad && iy < prad && !/hidden|clip/.test(pc.overflow)) {
+          const want = Math.max(0, prad - Math.max(ix, iy))
+          if (Math.abs(rc - want) > 1) say('radius-nesting', 'bad', el, { radius: Math.round(rc), outer: Math.round(prad), inset: Math.round(Math.max(ix, iy)), want: Math.round(want) }, `a ${Math.round(rc)}px corner ${Math.round(Math.max(ix, iy))}px inside a ${Math.round(prad)}px corner; concentric would be ${Math.round(want)}px`)
+        }
+      }
+      // the boundary of a text control reads against the page
+      if (el.matches(CONTROL) && !el.disabled) {
+        const under = bgOf(el.parentElement || el)
+        const bc = borderContrast(el) ?? contrast(over(rgb(c.backgroundColor), under), under)
+        if (bc < 3) say('boundary-contrast', 'bad', el, { contrast: bc, by: borderContrast(el) ? 'border' : 'fill' }, `the control's ${borderContrast(el) ? 'border' : 'fill'} reads ${bc}:1 against the surface; 3:1 marks a boundary`)
+      }
+      // targets: undersized and crowded is the failure; a modal makes the page inert, a popover does not
+      const tg = targets.find((x) => x.el === el)
+      if (tg) {
+        const w = Math.round(tg.r.width), h = Math.round(tg.r.height), cx = (tg.r.left + tg.r.right) / 2, cy = (tg.r.top + tg.r.bottom) / 2
+        if (tg.small) {
+          const crowded = targets.some((o) => o.el !== el && (dist(cx, cy, o.r) < 12 || (o.small && Math.hypot(cx - (o.r.left + o.r.right) / 2, cy - (o.r.top + o.r.bottom) / 2) < 24)))
+          const unread = tg.r.unread ? '; its centre is off the viewport or covered, so only its box was read' : ''
+          say('tap-target', crowded ? 'broken' : 'bad', el, { width: w, height: h, crowded }, `a ${w}×${h}px target${crowded ? ' with another target inside its 24px circle' : ', spaced'}; WCAG 2.5.8 asks 24×24${unread}`)
+        } else if (coarse && (w < 44 || h < 44)) say('tap-target', 'bad', el, { width: w, height: h, coarse: true }, `a ${w}×${h}px target on a touch screen; 44×44 is the platform floor${tg.r.unread ? '; only its box was read' : ''}`)
+        for (const { d, r: tr } of tops) if (!d.contains(el) && r.left < tr.right - 4 && r.right > tr.left + 4 && r.top < tr.bottom - 4 && r.bottom > tr.top + 4) say('covered-tabbable', 'bad', el, { under: path(d) }, `a focusable control sits under the open ${d.tagName.toLowerCase()}: Tab must not land on it while the ${d.tagName.toLowerCase()} is open`)
+      }
+      // the words
+      if (t && el.matches(LABELLED) && !(el.matches('a') && prose(el))) {
+        const first = t[0]
+        if (first !== first.toUpperCase() && first === first.toLowerCase() && /\p{L}/u.test(first)) say('lowercase-label', 'bad', el, { text: t.slice(0, 30) }, `"${t.slice(0, 30)}" starts with a lowercase letter`)
+        if (c.textTransform === 'uppercase' || (/\s/.test(t) && /\p{L}/u.test(t) && t === t.toUpperCase())) say('all-caps', 'bad', el, { text: t.slice(0, 30) }, `"${t.slice(0, 30)}" is set in all caps`)
+      }
+      if (cb && cb.lines > 1 && el.matches(ONE_LINE)) say('wrapped', 'bad', el, { lines: cb.lines, text: t.slice(0, 30) }, `"${t.slice(0, 30)}" wraps onto ${cb.lines} lines in a one-line control`)
+      // repeated children: even gaps, equal cells, shared edges
+      const kids = [...el.children].filter(inFlow)
+      if (kids.length >= 2) {
+        const rs = kids.map(rect)
+        const inRow = rs.every((k) => Math.abs(k.top - rs[0].top) <= 1)
+        const column = !inRow && rs.every((k, i) => i === 0 || k.top >= rs[i - 1].bottom - 1)
+        if (kids.length >= 3 && inRow && sameKind(kids)) {
+          const gaps = rs.slice(1).map((k, i) => Math.round((k.left - rs[i].right) * 10) / 10)
+          // a last child pushed to the far edge is a spacer, not an uneven gap
+          const spacer = gaps.at(-1) === Math.max(...gaps) && Math.abs(rs.at(-1).right - (r.right - px(c.paddingRight) - px(c.borderRightWidth))) <= 1 && spread(gaps.slice(0, -1)) <= 1
+          if (spread(gaps) > 1 && gaps.every((g) => g >= -1) && !spacer) say('uneven-gaps', 'bad', el, { axis: 'x', gaps }, `the gaps between the ${kids.length} children in a row are ${gaps.join(', ')}px`)
+        }
+        if (kids.length >= 3 && column && sameKind(kids)) {
+          const gaps = rs.slice(1).map((k, i) => Math.round((k.top - rs[i].bottom) * 10) / 10)
+          if (spread(gaps) > 1) say('uneven-gaps', 'bad', el, { axis: 'y', gaps }, `the gaps between the ${kids.length} stacked children are ${gaps.join(', ')}px`)
+        }
+        if (column) {
+          const lead = (k) => { if (boxed(k)) return rect(k).left; const tb = textBox(k); const first = k.firstElementChild; return tb ? tb.rect.left : first && visible(first) ? rect(first).left : rect(k).left }
+          // a bare child (no element, no text, no image, not a replaced element: a handle drawing a pill in ::before) has no edge to share
+          const bare = (k) => !k.children.length && !textNodes(k).length && !k.matches('img, input, select, textarea, svg, video, canvas, iframe') && cs(k).backgroundImage === 'none'
+          const lefts = kids.filter((k) => !bare(k)).map((k) => Math.round(lead(k) * 10) / 10)
+          const s = spread(lefts)
+          if (s > 1 && s < 12) say('misaligned-edges', 'bad', el, { lefts }, `the content of stacked children starts at ${[...new Set(lefts)].join(', ')}px, ${s}px apart, so the rows share no left edge`)
+        }
+        if (/grid/.test(c.display) && c.gridTemplateColumns.split(' ').length >= 2 && kids.length >= 3 && sameKind(kids)) {
+          const ws = rs.map((k) => Math.round(k.width)), hs = rs.map((k) => Math.round(k.height))
+          if (spread(hs) > 1) say('uneven-sizes', 'bad', el, { heights: [...new Set(hs)] }, `cells of one kind in a grid are ${[...new Set(hs)].join(', ')}px tall`)
+          if (spread(ws) > 1 && c.gridTemplateColumns.split(' ').every((w) => w === c.gridTemplateColumns.split(' ')[0])) say('uneven-sizes', 'bad', el, { widths: [...new Set(ws)] }, `cells of one kind in an equal-column grid are ${[...new Set(ws)].join(', ')}px wide`)
+        }
+      }
+    }
+    return { url: location.href, viewport: `${innerWidth}×${innerHeight}`, coarse, dark: matchMedia('(prefers-color-scheme: dark)').matches, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, count: f.length, findings: f }
+  }
+
+  // capture the animatable longhands of every element, keyed by the element itself, then diff two captures
+  const PROPS = ['background-color', 'color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'border-top-width', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius', 'width', 'height', 'min-height', 'max-height', 'opacity', 'translate', 'transform', 'scale', 'rotate', 'box-shadow', 'outline-color', 'outline-width', 'top', 'right', 'bottom', 'left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-left', 'gap', 'font-size', 'flex-basis', 'display', 'visibility', 'overlay']
+  const DISCRETE = ['display', 'visibility', 'overlay']
+  const SIZE = ['width', 'height', 'min-height', 'max-height']
+  const PLACE = /^(margin-|top$|right$|bottom$|left$)/
+  const AT_ONCE = ['outline-width', 'outline-color']
+  const ids = new WeakMap()
+  let nextId = 1
+  const idOf = (el) => { if (!ids.has(el)) ids.set(el, nextId++); return ids.get(el) }
+  const captures = {}
+  look.capture = (name, root) => {
+    const base = typeof root === 'string' ? document.querySelector(root) : root || document.body
+    settle()
+    const map = {}
+    for (const el of [base, ...base.querySelectorAll('*')]) {
+      const c = cs(el), s = { _el: el, _path: path(el) }, typed = el.computedStyleMap?.()
+      // a margin or an inset compares its computed value: Chrome reports an auto margin as a used 0px after some unrelated style changes
+      for (const p of PROPS) s[p] = typed && PLACE.test(p) ? String(typed.get(p)) : c.getPropertyValue(p)
+      // a colour on a border or an outline of no width cannot be seen, nor can a size while hidden
+      for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (px(c[`border${side}Width`]) === 0 || c[`border${side}Style`] === 'none') s[`border-${side.toLowerCase()}-color`] = ''
+      if (px(c.outlineWidth) === 0 || c.outlineStyle === 'none') s['outline-color'] = ''
+      if (c.display === 'none' || !el.checkVisibility()) for (const p of PROPS) if (p !== 'display') s[p] = ''
+      s._tp = c.transitionProperty
+      s._td = c.transitionDuration
+      s._tb = c.transitionBehavior
+      s._bc = borderContrast(el)
+      map[idOf(el)] = s
+    }
+    captures[name] = { map, dark: matchMedia('(prefers-color-scheme: dark)').matches, at: performance.now() }
+    return Object.keys(map).length
+  }
+  const COVER = {
+    background: /^background-color$/, 'border-color': /^border-.*-color$/, 'border-width': /^border-.*-width$/, 'border-radius': /radius$/, border: /^border-.*-(color|width)$/,
+    'border-top': /^border-top-(color|width)$/, 'border-right': /^border-right-(color|width)$/, 'border-bottom': /^border-bottom-(color|width)$/, 'border-left': /^border-left-(color|width)$/,
+    inset: /^(top|right|bottom|left)$/, 'inset-inline': /^(left|right)$/, 'inset-block': /^(top|bottom)$/, padding: /^padding-/, 'padding-inline': /^padding-(left|right)$/, 'padding-block': /^padding-(top|bottom)$/,
+    margin: /^margin-/, 'margin-inline': /^margin-(left|right)$/, 'margin-block': /^margin-(top|bottom)$/, outline: /^outline-/, 'row-gap': /^gap$/, 'column-gap': /^gap$/, flex: /^flex-basis$/, font: /^font-size$/,
+  }
+  const covers = (prop, tp, td) => tp.split(/,\s*/).some((t, i) => {
+    const durs = td.split(/,\s*/)
+    if (px(durs[i] ?? durs[0]) <= 0) return false
+    return t === 'all' || t === prop || (COVER[t] ? COVER[t].test(prop) : false)
+  })
+  look.diff = (a, b) => {
+    const A = captures[a], B = captures[b], out = []
+    if (!A || !B) return [{ kind: 'error', severity: 'broken', say: `no capture named ${!A ? a : b}` }]
+    const scheme = A.dark !== B.dark
+    // a view transition painted between the captures covers their changes; the frames read those
+    const vt = (watching?.vtAt ?? []).some((t) => t > Math.min(A.at, B.at) && t < Math.max(A.at, B.at))
+    const changedOf = {}
+    for (const [id, sa] of Object.entries(A.map)) {
+      const sb = B.map[id]
+      if (!sb) continue
+      const changed = PROPS.filter((k) => sa[k] !== sb[k] && sa[k] !== '' && sb[k] !== '')
+      if (changed.length) changedOf[id] = changed
+    }
+    const entering = Object.keys(B.map).filter((id) => !A.map[id])
+    for (const [id, changed] of Object.entries(changedOf)) {
+      const sa = A.map[id], sb = B.map[id], el = sb._el
+      // a size that follows a changed or an entering descendant is that descendant's own motion, whatever else the box changed
+      const follows = Object.keys(changedOf).some((o) => o !== id && el.contains(B.map[o]._el)) || entering.some((o) => el.contains(B.map[o]._el))
+      const own = follows ? changed.filter((k) => !SIZE.includes(k)) : changed
+      if (!own.length) continue
+      const missing = scheme ? [] : own.filter((k) => !AT_ONCE.includes(k) && !DISCRETE.includes(k) && !covers(k, sb._tp, sb._td) && !covers(k, sa._tp, sa._td))
+      const discrete = scheme ? [] : own.filter((k) => DISCRETE.includes(k) && !/allow-discrete/.test(sb._tb) && !/allow-discrete/.test(sa._tb))
+      if (missing.length || discrete.length) out.push({ kind: 'no-transition', severity: vt ? 'note' : 'bad', where: sb._path, changed, missing, discrete, say: [missing.length ? `${missing.join(', ')} change${missing.length > 1 ? '' : 's'} between ${a} and ${b} with no transition` : '', discrete.length ? `${discrete.join(', ')} change${discrete.length > 1 ? '' : 's'} with no allow-discrete, so the entrance or the exit cannot animate` : ''].filter(Boolean).join('; ') + (vt ? '; a view transition ran meanwhile, so the frames read it' : '') })
+      const [lt, dk, ln, dn] = A.dark ? [sb, sa, b, a] : [sa, sb, a, b]
+      if (scheme && lt._bc && dk._bc && dk._bc > lt._bc + 0.5) out.push({ kind: 'border-contrast', severity: 'bad', where: sb._path, [a]: sa._bc, [b]: sb._bc, say: `the border reads ${dk._bc}:1 against its surface in ${dn} and ${lt._bc}:1 in ${ln}; a border in dark stays at or under its light contrast` })
+    }
+    for (const id of entering) out.push({ kind: 'entering', severity: 'note', where: B.map[id]._path, say: `mounted between ${a} and ${b}; its entrance is read by the frames, not by this diff` })
+    return out
+  }
+  // the box of every painted element each animation frame: await look.watch(ms, root), the state change in its own eval, then look.motion()
+  const OVER = ':popover-open, dialog[open], [role=menu], [role=listbox]'
+  let watching = null
+  // path and ancestors at first sight: an element removed during the watch has neither by the time motion() reads it
+  const meta = new Map()
+  const know = (id, el) => {
+    if (!meta.has(id)) { const up = []; for (let e = el.parentElement; e; e = e.parentElement) up.push(e); meta.set(id, { where: path(el), up }) }
+  }
+  look.watch = (ms = 1500, root) => {
+    const base = typeof root === 'string' ? document.querySelector(root) : root || document.body
+    if (!base) throw new Error(`look.watch: no element matches ${root}`)
+    let ready
+    const w = (watching = { frames: [], stop: false, vtAt: [] })
+    const primed = new Promise((r) => (ready = r))
+    const t0 = performance.now()
+    const tick = () => {
+      if (w.stop) return
+      const alpha = new Map(), moving = new Map()
+      const movingOf = (el) => {
+        if (!el || el === base.parentElement) return false
+        if (!moving.has(el)) moving.set(el, el.getAnimations().length > 0 || movingOf(el.parentElement))
+        return moving.get(el)
+      }
+      const alphaOf = (el) => {
+        if (!el || el === document.documentElement) return 1
+        if (!alpha.has(el)) alpha.set(el, +cs(el).opacity * alphaOf(el.parentElement))
+        return alpha.get(el)
+      }
+      // [x, y, follows]: the scroll of every scroller that carries the box, the window's through the root's own
+      const carry = new Map()
+      const inside = (el) => { if (!el) return [0, 0, false]; const [x, y, st] = carryOf(el); return [x + el.scrollLeft, y + el.scrollTop, st] }
+      let names
+      const named = (n) => {
+        if (!names) { names = new Map(); for (const e of document.querySelectorAll('*')) for (const a of (cs(e).anchorName ?? '').split(', ')) if (a.startsWith('--')) names.set(a, e) }
+        return names.get(n)
+      }
+      // the implicit anchor is the invoker; one given only to showPopover({ source }) is not in the DOM to find
+      const anchorOf = (el, c) => {
+        const n = c.positionAnchor ?? ''
+        if (n.startsWith('--')) return named(n)
+        if (!el.id || !(n === 'auto' || (n === 'normal' && c.positionArea !== 'none'))) return null
+        const id = CSS.escape(el.id)
+        return document.querySelector(`[popovertarget="${id}"], [commandfor="${id}"], [interestfor="${id}"]`)
+      }
+      const carryOf = (el) => {
+        if (!carry.has(el)) {
+          carry.set(el, [0, 0, false])
+          const c = cs(el), p = c.position
+          // an absolute or a fixed box scrolls with its anchor, else its containing block, which offsetParent names; a fixed one with neither stays in the window
+          const anchor = (p === 'absolute' || p === 'fixed') && anchorOf(el, c)
+          const by = p === 'absolute' || p === 'fixed' ? el.offsetParent : el.parentElement
+          const [x, y, st] = anchor ? carryOf(anchor) : p === 'fixed' && !by ? [0, 0, false] : inside(by)
+          carry.set(el, [x, y, st || p === 'sticky' || !!anchor])
+        }
+        return carry.get(el)
+      }
+      const items = new Map()
+      for (const el of [base, ...base.querySelectorAll('*')]) {
+        const r = rect(el)
+        if (r.width * r.height < 16) continue
+        const c = cs(el)
+        if (c.visibility === 'hidden') continue
+        const paints = !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(c.backgroundColor) || c.backgroundImage !== 'none' || c.boxShadow !== 'none' || px(c.borderTopWidth) + px(c.borderRightWidth) + px(c.borderBottomWidth) + px(c.borderLeftWidth) > 0
+        const shows = paints || textNodes(el).length > 0 || el.matches('img, svg, video, canvas, input, textarea, select')
+        const a = alphaOf(el)
+        if (a <= 0.02) continue
+        const id = idOf(el)
+        know(id, el)
+        // content coordinates, so a scroll of the window or of a pane moves no box
+        const [sx, sy, follows] = carryOf(el)
+        items.set(id, { el, x: r.left + sx, y: r.top + sy, w: r.width, h: r.height, a, shows, anim: movingOf(el), over: el.matches(OVER), follows, sx, sy })
+      }
+      const vt = document.getAnimations().some((a) => a.effect?.pseudoElement?.startsWith('::view-transition'))
+      if (vt) w.vtAt.push(performance.now())
+      w.frames.push({ t: performance.now() - t0, items, vt })
+      if (w.frames.length === 3) ready('watching')
+      if (performance.now() - t0 < ms) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    // resolves once the frames a snap or a vanish is judged against are recorded; await it before the change
+    return primed
+  }
+  look.motion = () => {
+    if (!watching) return [{ kind: 'error', severity: 'broken', say: 'look.motion() needs a look.watch() before the state change' }]
+    watching.stop = true
+    const F = watching.frames, out = [], seen = new Set()
+    const dts = F.slice(1).map((f, i) => f.t - F[i].t).sort((a, b) => a - b)
+    const frameMs = dts[dts.length >> 1] || 16.7
+    // a late frame carries several frames of glide at once, so it cannot tell a snap from a glide
+    const late = (f) => f > 0 && F[f].t - F[f - 1].t > frameMs * 1.6
+    const ms = (f) => Math.round(F[f].t)
+    // under a view transition the page paints its snapshots, not these boxes: the frames read that change
+    const under = (f) => F[f]?.vt || F[f - 1]?.vt
+    const vtFrames = F.map((fr, i) => (fr.vt ? i : -1)).filter((i) => i >= 0)
+    if (vtFrames.length) out.push({ kind: 'view-transition', severity: 'note', ms: ms(vtFrames[0]), say: `a view transition ran from +${ms(vtFrames[0])}ms to +${ms(vtFrames[vtFrames.length - 1])}ms; the changes under it are read by the frames` })
+    const report = (kind, id, el, detail, line) => {
+      const key = `${kind} ${id} ${detail.axis ?? ''}`
+      if (!seen.has(key)) { seen.add(key); out.push({ kind, severity: 'bad', where: meta.get(id)?.where ?? path(el), ...detail, say: line }) }
+    }
+    const snaps = []
+    for (let f = 2; f < F.length - 1; f++) {
+      if (late(f - 1) || late(f) || late(f + 1) || under(f)) continue
+      for (const [id, it] of F[f].items) {
+        const a = F[f - 2].items.get(id), b = F[f - 1].items.get(id), c = F[f + 1].items.get(id)
+        if (!it.shows || !a || !b || !c) continue
+        for (const k of ['x', 'y', 'w', 'h']) {
+          // a sticky box, and an anchored one whose box Chrome reports a frame behind the scroll, are not judged on an axis that scrolls them
+          if (it.follows && ((k === 'x' && it.sx !== b.sx) || (k === 'y' && it.sy !== b.sy))) continue
+          const d = it[k] - b[k]
+          if (Math.abs(d) > 2 && Math.abs(d) > 3 * Math.max(Math.abs(b[k] - a[k]), Math.abs(c[k] - it[k]), 0.4)) snaps.push({ f, id, el: it.el, k, d })
+        }
+      }
+    }
+    // a parent's snap carries its children: the outermost only, and boxes jumping together in one frame as one line
+    const groups = new Map()
+    for (const s of snaps) {
+      if (snaps.some((o) => o !== s && o.f === s.f && o.k === s.k && Math.abs(o.d - s.d) < 0.6 && meta.get(s.id).up.includes(o.el))) continue
+      const g = `${s.f} ${s.k} ${Math.round(s.d * 2)}`
+      if (groups.has(g)) groups.get(g).with++
+      else groups.set(g, { ...s, with: 0 })
+    }
+    for (const s of groups.values()) {
+      const more = s.with ? ` with ${s.with} more box${s.with > 1 ? 'es' : ''} moving the same` : ''
+      report('snap', s.id, s.el, { axis: s.k, px: +s.d.toFixed(1), ms: ms(s.f), with: s.with }, `${s.k} moves ${s.d > 0 ? '+' : ''}${s.d.toFixed(1)}px in one frame at +${ms(s.f)}ms${more}, still the frame before and after: a jump inside the motion`)
+    }
+    // a pop: whole and opaque on its first or last frame, with no ancestor popping with it
+    const same = (p, q) => q && ['x', 'y', 'w', 'h'].every((k) => Math.abs(p[k] - q[k]) <= 2)
+    for (let f = 1; f < F.length; f++) {
+      if (under(f)) continue
+      for (const [dir, from, to, near] of [['appears', F[f - 1].items, F[f].items, F[f + 2]?.items], ['vanishes', F[f].items, F[f - 1].items, F[f - 3]?.items]]) {
+        const popped = [...to].filter(([id, it]) => it.shows && !from.has(id) && it.a >= 0.9 && same(it, near?.get(id))).map(([id, it]) => [id, it.el])
+        for (const [id, el] of popped) {
+          if (popped.some(([o, p]) => o !== id && meta.get(id).up.includes(p))) continue
+          report('pop', id, el, { ms: ms(f) }, `${dir} whole and opaque in one frame at +${ms(f)}ms; an entrance or an exit transitions opacity or translate, or the element stays mounted until its exit ends`)
+        }
+      }
+    }
+    // an open surface holds the edge it opened from; its top and its bottom moving as its height changes reads as a re-centre
+    const drift = new Map()
+    for (let f = 1; f < F.length; f++) {
+      for (const [id, it] of F[f].items) {
+        const p = F[f - 1].items.get(id)
+        if (!it.over || it.anim || !p || p.anim || Math.abs(it.h - p.h) < 0.3) continue
+        const dt = it.y - p.y, db = it.y + it.h - (p.y + p.h)
+        if (Math.abs(dt) < 0.3 || Math.abs(db) < 0.3) continue
+        const d = drift.get(id) ?? { el: it.el, f, top: 0, h: 0 }
+        d.top += dt
+        d.h += it.h - p.h
+        drift.set(id, d)
+      }
+    }
+    for (const [id, d] of drift) if (Math.abs(d.top) >= 1) report('anchor-drift', id, d.el, { top: +d.top.toFixed(1), height: +d.h.toFixed(1), ms: ms(d.f) }, `its top moves ${d.top.toFixed(1)}px while its height changes ${d.h.toFixed(1)}px, from +${ms(d.f)}ms; an open popover, menu or list holds the edge it opened from and grows away from it`)
+    return out
+  }
+  window.look = look
+  return 'look ready'
+})()

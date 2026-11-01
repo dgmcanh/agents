@@ -12,9 +12,9 @@ check() { # check <case> <expected exit>
   [ "$got" = "$2" ] && echo "ok   $1 exit $got" || { echo "FAIL $1 exit $got, expected $2"; fail=1; }
 }
 check commit 0; check docsdaily 0; check docsdate 0; check pr 2; check pr 0; check echo 0
-check passnoev 2; check passev 0; check defectnofix 2; check jira 2; check jirasprint 0
+check passnoev 2; check passev 0; check defectnofix 2; check jira 0; check jirasprint 0
 clean
-err=$(printf '{"session_id":"t1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin b"}}' | python3.14 "$HOOK" 2>&1 >/dev/null); got=$?
+err=$(printf '{"session_id":"t1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push -u origin b"}}' | python3.14 "$HOOK" 2>&1 >/dev/null); got=$?
 printf '%s\n' "$err" | grep -q "Anything that leaves the machine" && echo "ok   push names the leaves-the-machine section" || { echo "FAIL push misses the leaves-the-machine section"; fail=1; }
 printf '%s\n' "$err" | grep -q '^- ' && echo "ok   push refusal lists the section's items" || { echo "FAIL push refusal lists no items"; fail=1; }
 stopcase() { # stopcase <label> <bash command> <block|pass>
@@ -44,6 +44,20 @@ stopcase "a stdin script under uv run editing a code file" "$(printf "uv run pyt
 stopcase "a stdin script that only reads a code file" "$(printf "python3 - <<'EOF'\nprint(open('src/a.ts').read())\nEOF")" pass
 stopcase "a stdin script editing a doc that names a code file" "$(printf "python3 - <<'EOF'\np=open('spec.md','w'); p.write('see src/a.ts')\nEOF")" pass
 stopcase "a stdin script writing through a variable path" "$(printf "python3 - <<'EOF'\nfrom pathlib import Path\np=Path('src/a.ts'); p.write_text('x')\nEOF")" block
+stopcase "a stdin script writing a doc through a joined path, its text naming a code file" "$(printf "uv run python - <<'EOF'\nimport pathlib\nbase=pathlib.Path('board/triage')\np=base/'2026-11-02.md'\np.write_text('fixed in invoice-period-group.service.ts')\nEOF")" pass
+stopcase "a stdin script writing a code file through a joined path" "$(printf "python3 - <<'EOF'\nfrom pathlib import Path\nbase=Path('src')\n(base/'a.ts').write_text('x')\nEOF")" block
+stopcase "a stdin script writing a code file through an f-string path" "$(printf "python3 - <<'EOF'\nfrom pathlib import Path\nn='a'\nPath(f'src/{n}.ts').write_text('x')\nEOF")" block
+stopcase "a stdin script opening a variable code path for writing" "$(printf "python3 - <<'EOF'\nf='src/a.ts'\nopen(f,'w').write('x')\nEOF")" block
+stopcase "a stdin script opening a variable doc path, its text naming a code file" "$(printf "python3 - <<'EOF'\nf='notes.md'\nopen(f,'w').write('see src/a.ts')\nEOF")" pass
+stopcase "a stdin script writing a path known only at run time, naming a code file" "$(printf "python3 - <<'EOF'\nimport sys\nopen(sys.argv[1],'w').write('see src/a.ts')\nEOF")" block
+stopcase "a stdin script moving a file onto a code path" "$(printf "python3 - <<'EOF'\nimport os\nos.replace('a.tmp','src/a.ts')\nEOF")" block
+stopcase "a stdin script copying a code file into a doc" "$(printf "python3 - <<'EOF'\nimport shutil\nshutil.copy('src/a.ts','notes.md')\nEOF")" pass
+stopcase "a doc heredoc naming a code write beside a stdin script" "$(printf "cat > notes.md <<'EOF'\nopen('src/a.ts','w')\nEOF\npython3 - <<'EOF'\nprint(1)\nEOF")" pass
+stopcase "a stdin script that does not parse, writing a code file" "$(printf "python3 - <<'EOF'\nopen('src/a.ts','w') if\nEOF")" block
+stopcase "a heredoc into a yaml whose text names a code file" "$(printf "cat > .prok/scratch/s.yaml <<'EOF'\nsee src/a.ts\nEOF")" pass
+stopcase "a heredoc into a code file" "$(printf "cat > src/a.ts <<'EOF'\nx\nEOF")" block
+stopcase "python -c writing a code file" "python3 -c \"open('src/a.ts','w').write('x')\"" block
+stopcase "python -c writing a doc whose text names a code file" "uv run python -c \"open('n.md','w').write('src/a.ts')\"" pass
 stopcase "a redirect into a doc" "echo x >> notes.md" pass
 stopcase "a redirect into a code file" "echo x > src/a.ts" block
 stopcase "a redirect into a scratch code file" "echo x > /private/tmp/scratchpad/a.sh" pass
@@ -77,7 +91,67 @@ stopcase "sed -i on a doc with a balanced \$( ) in its script, then a read of a 
 stopcase "sed -i inside zsh -c" "zsh -c 'sed -i \"\" \"s/a/b/\" src/a.ts'" block
 stopcase "a commit message naming sed -i and a code file" "git commit -m \"fix sed -i on src/a.ts\"" pass
 stopcase "a local commit alone" "git commit -m 'fix: x'" pass
+stopcase "a board run script written by heredoc" "$(printf "cat > /w/.workspace/board/t/i/artifacts/cost.py <<'EOF'\nx=1\nEOF")" pass
+stopcase "a board run script edited by sed" "A=/w/.workspace/board/t/i/artifacts && sed -i '' 's/a/b/' \$A/compact.py" pass
+stopcase "a worktree code file edited by sed" "W=/w/.workspace/.wt/sm-1; sed -i '' 's/a/b/' \$W/src/a.ts" block
+stopcase "sed -i on a doc through a variable, a code script named on the line" "f=docs/x/item.md; sed -i '' 's/a/b/' \$f; uv run ../agents/skills/board/scripts/board.py mv x done" pass
+stopcase "sed -i on a doc through a braced variable" "f=docs/x.md && sed -i '' 's/a/b/' \"\${f}\" && cat src/a.ts" pass
+stopcase "sed -i through a variable built from another" "W=/w/src; F=\$W/a.ts; sed -i '' 's/a/b/' \$F" block
+stopcase "sed -i through a variable set by a command" "F=\$(git ls-files '*.ts'); sed -i '' 's/a/b/' \$F" block
+stopcase "a code edit then a hyphen-named test script" "echo x > src/a.sh; bash \$D/scripts/test-dave-claude.sh 2>&1 | tail -3" pass
+stopcase "a code edit then terraform validate" "echo x > a.tf; TFENV_TERRAFORM_VERSION=1.16.1 terraform validate -no-color" pass
+stopcase "a code edit then a self-test" "echo x > s.sh; \$S --self-test" pass
 stopcase "a code edit then a test run" "$(printf "echo x > src/a.ts; npx vitest run > out.log 2>&1")" pass
+pre=0
+precase() { # precase <label> <bash command> <exit> [session], a fresh session unless named
+  pre=$((pre+1))
+  python3.14 -c 'import json,sys; print(json.dumps({"session_id":"t-p"+sys.argv[2],"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$2" "${4:-$pre}" | python3.14 "$HOOK" > /dev/null 2>&1; got=$?
+  [ "$got" = "$3" ] && echo "ok   pre $1: exit $got" || { echo "FAIL pre $1: exit $got, expected $3"; fail=1; }
+}
+precase "a first push with -u" "git push -u origin b" 2
+precase "a first push with --set-upstream after cd" "cd /x && git push -q --set-upstream origin b 2>&1 | tail -2" 2
+precase "git -C push -u" "git -C /x push -u origin b" 2
+precase "a plain push to an existing upstream" "git push -q 2>&1 | tail -2" 0
+precase "a plain push of a named branch" "git push origin b" 0
+precase "a branch delete" "git push origin --delete b" 0
+precase "a refspec delete" "git push -u origin :b" 0
+precase "gh pr create" "git push -u origin b && gh pr create --repo o/r --head b" 2
+precase "gh pr create after a plain push" "git push -q; gh pr create --repo o/r" 2
+precase "gh pr ready" "gh pr ready 101 -R o/r" 2
+precase "gh pr edit with a body file" "git push -q; gh pr edit 3672 -R o/r --body-file b.md" 2
+precase "gh pr edit with a title" "gh pr edit 3672 --title t" 2
+precase "gh pr edit adding a label" "gh pr edit 3672 --add-label x" 0
+precase "gh pr create --help" "gh pr create --help | head -3" 0
+precase "a quoted git push inside jq" "jq '.allow[] | select(test(\"gh |git push|gh api\"))' s.json" 0
+precase "gh pr create inside a git log -S" "git log -S'Bash(gh pr create:*)' --format=%h" 0
+precase "gh pr ready inside a grep pattern" "grep -c \"x --repo\\|gh pr ready\" spans.txt" 0
+precase "gh pr create in backticks inside printf" "printf 'the call \`gh pr create --help\` asked\\n' > n.md" 0
+precase "a push inside a command substitution" "h=\$(git push -u origin b)" 2
+precase "an env assignment before the push" "GIT_TRACE=1 git push -u origin b" 2
+precase "a heredoc body naming a push" "$(printf "cat > n.md <<'EOF'\ngit push -u origin b\nEOF")" 0
+precase "first refusal of a push and its PR" "cd /x && git push -u origin b && gh pr create --repo o/r --head b --body-file v1.md" 2 same
+precase "the same push with its cd dropped passes" "git push -u origin b 2>&1 | tail -1" 0 same
+precase "a PR create whose body changed after the refusal passes" "gh pr create --repo o/r --head b --body-file v2.md" 0 same
+precase "gh pr create in a double-quoted command substitution" "url=\"\$(gh pr create --repo o/r --head b --body-file x)\"" 2
+precase "a push in backticks inside double quotes" "echo \"pushed: \`git push -u origin b\`\"" 2
+precase "a push in a single-quoted command substitution text" "echo 'run \$(git push -u origin b) later'" 0
+precase "a push with a line continuation" "$(printf 'git push \\\n  -u origin b')" 2
+precase "gh pr edit with a line continuation" "$(printf 'gh pr edit 5 \\\n  --body-file x.md')" 2
+precase "a push after if" "if true; then git push -u origin b; fi" 2
+precase "a push under timeout" "timeout 60 git push -u origin b" 2
+precase "a push under env -i" "env -i git push -u origin b" 2
+precase "a push under time" "time git push -u origin b" 2
+precase "git --git-dir X push -u" "git --git-dir /x/.git push -u origin b" 2
+precase "a bare PR create in one repo" "cd /r1 && gh pr create --title a" 2 weak
+precase "a bare PR create in another repo" "cd /r2 && gh pr create --title b" 2 weak
+precase "a HEAD push in one repo" "cd /r1 && git push -u origin HEAD" 2 weak
+precase "a HEAD push in another repo" "cd /r2 && git push -u origin HEAD" 2 weak
+precase "a push in a nested quoted substitution" "x=\"\$(git push -u origin \"\$(git branch --show-current)\")\"" 2
+precase "timeout with flags before a push" "timeout --foreground -s KILL 60 git push -u origin b" 2
+precase "a PR edit by URL" "gh pr edit https://github.com/o/r/pull/5 --body x" 2 url
+precase "another PR edit by URL" "gh pr edit https://github.com/o/r/pull/6 --body x" 2 url
+jira=$(printf '{"session_id":"t-j","hook_event_name":"PreToolUse","tool_name":"mcp__claude_ai_Atlassian_MCP__transitionJiraIssue","tool_input":{"issueIdOrKey":"DPT-1","transitionId":"12"}}' | python3.14 "$HOOK" 2>&1); got=$?
+[ "$got" = 0 ] && echo "ok   a Jira transition is not gated" || { echo "FAIL a Jira transition exit $got"; fail=1; }
 transcript() { # transcript <file> <row>...
   f=$1; shift; : > "$f"; for r in "$@"; do printf '%s\n' "$r" >> "$f"; done
 }
@@ -115,6 +189,12 @@ stopon "a notification starts a new turn" "$tr" t-w5 pass
 SEP=$(python3.14 -c 'import json; print(json.dumps({"type":"user","message":{"role":"user","content":"line break"}}, ensure_ascii=False))')
 transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$DONE" "$SEP" "$DONE"
 stopon "a raw U+2028 in a prompt does not open the previous turn" "$tr" t-w6 pass
+ASK='{"type":"assistant","message":{"content":[{"type":"text","text":"**Size:** S, item x, building.\n\nThe patch is written.\n\n**Tested:** not yet.\n\n1. Run the install.\n2. Say done; I start the peer."}]}}'
+transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$ASK"
+stopon "a done word only in the asks passes" "$tr" t-w7 pass
+LATE='{"type":"assistant","message":{"content":[{"type":"text","text":"**Size:** S, item x, now done.\n\nThe patch is written."}]}}'
+transcript "$tr" "$U" "$EDIT_RS" "$RESULT" "$LATE"
+stopon "a done claim in the size line blocks" "$tr" t-w8 block
 rm -f "$tr"
 clean
 exit $fail

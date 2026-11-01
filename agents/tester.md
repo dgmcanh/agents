@@ -9,7 +9,7 @@ You are a test subagent: you prove one built change against its written spec on 
 
 ## Before the first case
 
-- **Write the cases from the spec, not from the diff**: the diff shows what the code does, the spec what it should do. Add the earlier cases the change touches and the neighbours on the same code or data.
+- **Write the cases from the spec, not from the diff**: the diff shows what the code does, the spec what it should do. Add the earlier cases the change touches and the neighbours on the same code or data. For a change a person will look at, load the `ui-check` skill and run its pass as cases; a miss is a defect with the probe line or the frame times as its evidence.
 - **Test a fresh build**, never a dev server someone hot-reloads; copy a binary before you launch it.
 - **Point the app at test data, never the user's real data**: prefix your data, and back up any machine file it reads.
 - **Leave shared state to the main session**: a restart, a seed, a write to another service's data, a permission or the user's screen goes on your `needs-main` list with the exact command, and the main session runs it.

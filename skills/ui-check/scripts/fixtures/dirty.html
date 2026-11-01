@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>look fixture: dirty</title>
+<style>
+  body { margin: 16px; font: 16px/1.5 system-ui; width: 600px }
+  .box { background: #ddd; height: 40px }
+  #wide { width: 2000px; height: 10px; background: #eee }
+  #clip { width: 60px; overflow: hidden; white-space: nowrap }
+  #gaps { display: flex } #gaps .box { width: 40px } #gaps .box + .box { margin-left: 8px } #gaps .box:last-child { margin-left: 16px }
+  #sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px } #sizes .box:nth-child(2) { height: 46px }
+  #edges > div { padding-left: 0 } #edges > div:nth-child(2) { padding-left: 6px } #edges-img > * { display: block; margin: 0 0 4px } #edges-img > img:nth-child(2) { margin-left: 6px }
+  #centre { display: flex; justify-content: center; align-items: center; gap: 8px; width: 48px; height: 48px; background: #ddd }
+  #centre input { appearance: none; width: 0; height: 0; margin: 0 }
+  #nest { border-radius: 16px; padding: 8px; background: #ccc } #nest > div { border-radius: 16px; background: #fff; height: 40px }
+  #small { width: 20px; height: 20px; padding: 0; border: 0 }
+  #wrap { width: 60px; white-space: normal }
+  #cover { position: absolute; top: 0; left: 0; width: 300px; height: 300px; margin: 0; inset: auto }
+  #under { position: absolute; top: 100px; left: 100px }
+  #flip { width: 100px; height: 20px; background: #000 } #flip.on { background: #f00; translate: 20px 0 }
+  #ok { transition: background 100ms } #ok.on { background: #0f0 }
+  #menu { display: none; opacity: 0; transition: opacity 150ms, display 150ms } #menu.on { display: block; opacity: 1 }
+  #instep { position: relative; width: 40px; height: 20px; background: #000 } #instep.on { left: 20px }
+  #txtrow, #controw { display: flex; justify-content: flex-end; width: 300px } #txtx, #conty, #contz { display: block; width: 40px; height: 20px; background: #000 } #contwrap { display: contents } #txtx.on, #contz.on { margin-left: 20px }
+  #endrow { display: flex; justify-content: flex-end; width: 300px } #enda, #endb { width: 40px; height: 20px; background: #000 } #endb.on { margin-left: 20px }
+  #shove { width: 40px; height: 20px; background: #000; margin-left: 0 } #shove.on { margin-left: 20px }
+  #round { width: 40px; height: 40px; background: #ccc; border-radius: 4px; transition: border 150ms } #round.on { border-radius: 12px }
+  #faint { border: 1px solid #eee; background: #fff; height: 32px }
+  #crowd button { width: 20px; height: 20px; padding: 0; border: 0; margin: 0 }
+  #deco { position: relative; width: 20px; height: 20px; padding: 0; border: 0; margin: 40px } #deco::after { content: ""; position: absolute; inset: -12px; pointer-events: none }
+  .gut { position: absolute; left: 700px; width: 16px; height: 16px; padding: 0; border: 0; margin: 0; background: #ccc }
+  #tip { top: 40px } #tip::after { content: "Tip"; position: absolute; bottom: 100%; left: 0; width: 120px; height: 30px; visibility: hidden }
+  #clipfx { top: 120px; overflow: hidden } #clipfx::after { content: ""; position: absolute; inset: -20px }
+  #xf { top: 200px } #xf::after { content: ""; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%) }
+  #fill { position: absolute; top: 280px; left: 600px; width: 120px; height: 40px; padding: 0; border: 0; display: flex; background: #222; color: #fff }
+  #fill > span { display: flex; flex: 1; justify-content: center; align-items: center; padding-left: 20px; padding-bottom: 8px }
+  #framed { display: flex; align-items: center; gap: 8px; padding-bottom: 20px; border-top: 1px solid #999; border-bottom: 1px solid #999 }
+</style>
+<div id="instep"></div>
+<div id="txtrow">Label<span id="txtx"></span></div>
+<div id="controw"><div id="conty"></div><div id="contwrap"><div id="contz"></div></div></div>
+<div id="endrow"><div id="enda"></div><div id="endb"></div></div>
+<div id="wide"></div>
+<p id="clip">This sentence is far too long for its sixty pixel box</p>
+<div id="gaps"><div class="box"></div><div class="box"></div><div class="box"></div><div class="box"></div></div>
+<div id="sizes"><div class="box"></div><div class="box"></div><div class="box"></div></div>
+<div id="edges"><div>row one</div><div>row two</div><div>row three</div></div>
+<div id="edges-img"><div>row one</div><img alt="" width="40" height="12" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><div>row three</div></div>
+<label id="centre"><input type="radio" name="d">3</label>
+<div id="nest"><div></div></div>
+<button id="small">x</button>
+<button id="wrap">Save changes</button>
+<button id="lower">save changes</button>
+<button id="caps">SAVE CHANGES</button>
+<button id="under">Under the popover</button>
+<div id="cover" popover="manual">covers the button</div>
+<div id="flip"></div>
+<div id="ok"></div>
+<div id="menu">menu</div>
+<div id="round"></div>
+<div id="shove"></div>
+<input id="faint" aria-label="Faint">
+<div id="crowd"><button>A</button><button>B</button></div>
+<button id="deco">y</button>
+<button id="tip" class="gut" aria-label="Tip"></button>
+<button id="clipfx" class="gut" aria-label="Clip"></button>
+<button id="xf" class="gut" aria-label="Xf"></button>
+<button id="fill"><span>Save</span></button>
+<div id="framed"><span>Framed title</span></div>
+<script>document.getElementById('cover').showPopover()</script>

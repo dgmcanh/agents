@@ -1,8 +1,8 @@
 #!/usr/bin/env -S uv run --script
-"""Definition of Done gate: a push, a pull request or a status transition is refused once with its section's items;
+"""Definition of Done gate: a first push, a pull request create, ready or body edit is refused once with its section's items;
 a status cell is checked; a done claim after a code edit with no check run is sent back once per cooldown."""
 
-import hashlib, json, os, re, shlex, sys, tempfile, time
+import ast, hashlib, json, os, re, shlex, sys, tempfile, time, warnings
 
 DOC_PATH = "docs/agents/definition-of-done.md"
 DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "definition-of-done.md")
@@ -17,11 +17,16 @@ CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|
 STATUS = re.compile(r"^(pass|verified|built|fixed|done)\b", re.I)
 PATHLIKE = re.compile(r"[\w./-]+\.\w+")
 # scratch and temp files are not the product
-SCRATCH = re.compile(r"(?:^|/)(?:scratchpad|tmp|private/tmp)/")
+SCRATCH = re.compile(r"(?:^|/)(?:scratchpad|tmp|private/tmp|\.workspace/board)/")
 # what a shell edit writes: a redirect or tee names its target; sed -i writes the operands after its script
 TARGETS = re.compile(r"(?:^|[^\d&>])>>?\s*[\"']?([^\s;&|\"']+)|\btee\s+(?:-a\s+)?[\"']?([^\s;&|\"']+)")
 SED_EDIT = re.compile(r"\bsed\s(?:[^;&|\n]*\s)?(?:-\w*[iI]|--in-place)")
 SHELL_OPS = set("();<>|&")
+GH_EDITS = ("--body", "--body-file", "--title", "-b", "-F", "-t")
+# words that run the next word as the command; timeout also takes its duration
+WRAPPERS = set("if then else elif do while until ! { time sudo nohup command exec env".split())
+ASSIGN = re.compile(r"(?:^|[\s;&|(])(\w+)=(\"[^\"$`]*\"|'[^']*'|[^\s;&|\"'`()]+)(?=[\s;&|)]|$)")
+VAR = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
 SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
 WORD = re.compile(r"[^\s'\"`;&|()<>]+")
 STDIN_SCRIPT = re.compile(r"\bpython[\d.]*\s+-(?:\s|$)")
@@ -29,8 +34,29 @@ STDIN_SCRIPT = re.compile(r"\bpython[\d.]*\s+-(?:\s|$)")
 WRITE_CALL = re.compile(
     r"\bopen\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"][wa]|Path\(\s*['\"]([^'\"]+)['\"]\s*\)\.write_(?:text|bytes)\(|\.write_(?:text|bytes)\(|\bos\.(?:replace|rename)\(|\bshutil\.(?:copy|move)"
 )
+# the Python calls that build a path, and the ones that write their second argument
+PATH_CALLS = {
+    "Path",
+    "PurePath",
+    "PosixPath",
+    "join",
+    "joinpath",
+    "with_name",
+    "with_suffix",
+    "resolve",
+    "absolute",
+    "expanduser",
+}
+MOVES = {
+    ("os", "replace"),
+    ("os", "rename"),
+    ("shutil", "copy"),
+    ("shutil", "copy2"),
+    ("shutil", "copyfile"),
+    ("shutil", "move"),
+}
 CHECK = re.compile(
-    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e))|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./-]*(?:test_\w+\.sh|tests/[\w/-]*run\.sh)"
+    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)"
 )
 CLAIM = re.compile(
     r"\b(done|finished|completed?|fixed|verified|implemented|shipped|ready (?:for|to)|all (?:pass|green)|passes)\b",
@@ -65,8 +91,9 @@ def items(title):
     return [line for line in section.splitlines() if line.startswith("- ")]
 
 
-def refuse_once(data, key, title, what):
-    if not once(data.get("session_id"), hashlib.sha1(key.encode()).hexdigest()):
+def refuse_once(data, keys, title, what):
+    fresh = [once(data.get("session_id"), hashlib.sha1(k.encode()).hexdigest()) for k in keys]
+    if not any(fresh):
         return 0
     head = f"Definition of Done, before {what}: meet each item of `## {title}` in {DOC_PATH}, then repeat the same call unchanged."
     print("\n".join([head] + items(title)), file=sys.stderr)
@@ -111,16 +138,15 @@ def pre(data):
     if tool == "Bash":
         command = ti.get("command", "") or ""
         live = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
-        if PR.search(live):
-            return refuse_once(data, "pr:" + command, LEAVES, "this pull request")
-        if PUSH.search(live):
-            return refuse_once(data, "push:" + command, LEAVES, "this push")
-        return 0
-    if tool.endswith("transitionJiraIssue"):
-        # a sprint or assignee move through the same tool changes no status
-        if not (ti.get("transition") or ti.get("transitionId")):
+        found = gated(live)
+        if found is None:
+            found = [("pr", command)] if PR.search(live) else [("push", command)] if PUSH.search(live) else []
+        if not found:
             return 0
-        return refuse_once(data, "jira:" + json.dumps(ti, sort_keys=True), LEAVES, "this transition")
+        pr = any(k == "pr" for k, _ in found)
+        # a target with no repo or branch of its own is told apart by where it runs
+        keys = [f"{k}:{t}" + (f"@{data.get('cwd', '')}" if "@" in t else "") for k, t in found]
+        return refuse_once(data, keys, LEAVES, "this pull request" if pr else "this push")
     if tool in ("Edit", "MultiEdit", "Write") and str(ti.get("file_path", "")).endswith(".md"):
         if tool == "Write":
             new, old = ti.get("content", "") or "", ""
@@ -201,6 +227,128 @@ def shell_words(text):
     return None
 
 
+def flag_value(args, *names):
+    """The value of the first of the named options, as `--x v` or `--x=v`; empty when absent."""
+    for i, a in enumerate(args):
+        if a in names and i + 1 < len(args):
+            return args[i + 1]
+        if "=" in a and a.split("=", 1)[0] in names:
+            return a.split("=", 1)[1]
+    return ""
+
+
+def quoted_substitutions(command):
+    """The text of each $( ) or backtick inside double quotes, which shlex keeps inside one word."""
+    out, i, q = [], 0, None
+    while i < len(command):
+        c = command[i]
+        if c == "\\" and q != "'":
+            i += 2
+            continue
+        if c in "'\"" and q in (None, c):
+            q = None if q else c
+        elif q == '"' and (command.startswith("$(", i) or c == "`"):
+            start = end = i + (2 if c == "$" else 1)
+            if c == "`":
+                end = command.find("`", start)
+            else:
+                depth = 1
+                while end < len(command) and depth:
+                    depth += {"(": 1, ")": -1}.get(command[end], 0)
+                    end += 1
+                end = end - 1 if not depth else -1
+            if end < 0:
+                break
+            out.append(command[start:end])
+            i = end
+        i += 1
+    return out
+
+
+def gated(command):
+    """The calls on a command line the gate stops, as (kind, target): a push that sets an upstream, and gh pr create,
+    ready or a body or title edit; only words in a command position count. None when the line does not lex."""
+    command = re.sub(r"\\\n", " ", command)
+    words = shell_words(command.replace("`", " ; "))
+    if words is None:
+        return None
+    out, i, here = [], 0, ""
+    for inner in quoted_substitutions(command):
+        found = gated(inner)
+        out += (
+            found
+            if found is not None
+            else [("pr", inner)]
+            if PR.search(inner)
+            else [("push", inner)]
+            if PUSH.search(inner)
+            else []
+        )
+    while i < len(words):
+        if i and not is_op(words[i - 1]):
+            i += 1
+            continue
+        j = i
+        while j < len(words):
+            w = words[j]
+            if re.fullmatch(r"\w+=.*", w) or w in WRAPPERS:
+                j += 1
+            elif w == "timeout":
+                j += 1
+                while j < len(words) and words[j].startswith("-"):
+                    j += 2 if words[j] in ("-s", "-k", "--signal", "--kill-after") else 1
+                j += 1
+            elif w.startswith("-") and j > i and words[j - 1] in ("env", "sudo", "nohup", "time", "command", "exec"):
+                j += 1
+            else:
+                break
+        if j < len(words) and is_op(words[j]):
+            i = j + 1
+            continue
+        k = j + 1
+        while k < len(words) and not is_op(words[k]):
+            k += 1
+        name, args, i = (words[j].rsplit("/", 1)[-1] if j < len(words) else ""), words[j + 1 : k], max(k, i + 1)
+        # the fd of a redirect such as 2>&1 lexes as its own word
+        if args and args[-1].isdigit() and k < len(words) and words[k][0] in "<>":
+            args = args[:-1]
+        if name == "cd" and args:
+            here = args[0]
+        if "--help" in args or "-h" in args:
+            continue
+        if name == "git":
+            g = 0
+            while g < len(args) and args[g].startswith("-"):
+                g += 2 if args[g] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+            rest = args[g + 1 :] if g < len(args) and args[g] == "push" else None
+            if rest is None or any(a in ("--delete", "-d") or a.startswith(":") for a in rest):
+                continue
+            if any(a == "--set-upstream" or re.fullmatch(r"-[a-zA-Z]*u[a-zA-Z]*", a) for a in rest):
+                branch = ([a for a in rest if not a.startswith("-")] or [""])[-1]
+                out.append(("push", branch if branch not in ("", "HEAD") else f"{branch}@{here}"))
+        elif name == "gh" and args[:1] == ["pr"] and len(args) > 1 and args[1] in ("create", "ready", "edit"):
+            sub, rest = args[1], args[2:]
+            if sub == "edit" and not any(a.split("=", 1)[0] in GH_EDITS for a in rest):
+                continue
+            repo = flag_value(rest, "--repo", "-R")
+            target = (
+                flag_value(rest, "--head", "-H")
+                if sub == "create"
+                else next((m.group(1) for a in rest if (m := re.fullmatch(r"(?:\S*/pull/)?(\d+)/?", a))), "")
+            )
+            out.append(("pr", f"{repo}#{target}" if repo and target else f"{repo}#{target}@{here}"))
+    return out
+
+
+def expand_vars(command):
+    """The command with each $NAME set by a literal assignment on the same line replaced by its value."""
+    vals = {m.group(1): m.group(2).strip("\"'") for m in ASSIGN.finditer(command)}
+    sub = lambda t: VAR.sub(lambda m: vals.get(m.group(1) or m.group(2), m.group(0)), t)
+    for _ in range(3):
+        vals = {k: sub(v) for k, v in vals.items()}
+    return sub(command)
+
+
 def shell_c(words, j):
     """True when words[j] is the -c flag of a shell (bash -lc, sh -l -c), not of another command such as grep -c."""
     if not re.fullmatch(r"-\w*c", words[j]):
@@ -257,24 +405,111 @@ def sed_files(command):
     return files
 
 
+def py_paths(e, names, depth=0):
+    """The paths a Python expression can name, None standing for a part known only at run time."""
+    join = lambda a, b, sep: None if b is None else b if a is None else a.rstrip("/") + sep + b
+    if depth > 12:
+        return {None}
+    if isinstance(e, ast.Constant):
+        return {e.value if isinstance(e.value, str) else None}
+    if isinstance(e, ast.Name):
+        return set().union(*(py_paths(v, names, depth + 1) for v in names.get(e.id, []))) or {None}
+    if isinstance(e, ast.JoinedStr):
+        known = e.values and isinstance(e.values[-1], ast.Constant)
+        return {"".join(v.value for v in e.values if isinstance(v, ast.Constant)) if known else None}
+    if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Div, ast.Add)):
+        sep = "/" if isinstance(e.op, ast.Div) else ""
+        lefts, rights = py_paths(e.left, names, depth + 1), py_paths(e.right, names, depth + 1)
+        return {join(a, b, sep) for a in lefts for b in rights}
+    if isinstance(e, ast.Call):
+        f = e.func
+        fname = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+        parts = list(e.args)
+        if fname in PATH_CALLS - {"Path", "PurePath", "PosixPath", "join"} and isinstance(f, ast.Attribute):
+            parts = [f.value] + parts
+        if fname in PATH_CALLS and parts:
+            sep = "" if fname == "with_suffix" else "/"
+            out = py_paths(parts[0], names, depth + 1)
+            for part in parts[1:]:
+                out = {join(a, b, sep) for a in out for b in py_paths(part, names, depth + 1)}
+            return out
+    return {None}
+
+
+def py_targets(src):
+    """The paths a Python script writes, None for one known only at run time; None when the script does not parse."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(src)
+    except SyntaxError, ValueError:
+        return None
+    names = {}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
+            for t in getattr(n, "targets", None) or [n.target]:
+                if isinstance(t, ast.Name):
+                    names.setdefault(t.id, []).append(n.value)
+        elif isinstance(n, ast.For) and isinstance(n.target, ast.Name):
+            items = n.iter.elts if isinstance(n.iter, (ast.List, ast.Tuple)) else [ast.Constant(None)]
+            names.setdefault(n.target.id, []).extend(items)
+    out = set()
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f, args = n.func, n.args
+        mod = f.value.id if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) else None
+        fname = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+        target = mode = None
+        if fname == "open" and (isinstance(f, ast.Name) or mod in ("io", "codecs")):
+            target, mode = (args[0] if args else None), (args[1] if len(args) > 1 else None)
+        elif fname == "open" and isinstance(f, ast.Attribute):
+            target, mode = f.value, (args[0] if args else None)
+        elif fname in ("write_text", "write_bytes") and isinstance(f, ast.Attribute):
+            out |= py_paths(f.value, names)
+        elif (mod, fname) in MOVES:
+            out |= py_paths(args[1], names) if len(args) > 1 else {None}
+        mode = mode or next((k.value for k in n.keywords if k.arg == "mode"), None)
+        if target is not None and mode is not None:
+            m = mode.value if isinstance(mode, ast.Constant) else "w"
+            if isinstance(m, str) and set(m) & set("wax+"):
+                out |= py_paths(target, names)
+    return out
+
+
+def py_writes_code(src):
+    """True when a Python script writes a code file; a target known only at run time counts when the script names one."""
+    targets = py_targets(src)
+    if targets is None:
+        targets = {w.group(1) or w.group(2) for w in WRITE_CALL.finditer(src)}
+    if any(t is not None and product(t) for t in targets):
+        return True
+    return None in targets and any(product(p) for p in PATHLIKE.findall(src))
+
+
+def python_c_scripts(command):
+    """The script of each `python -c` on a command line."""
+    words = shell_words(command) or []
+    return [
+        s
+        for w, c, s in zip(words, words[1:], words[2:])
+        if c == "-c" and re.fullmatch(r"python[\d.]*", w.rsplit("/", 1)[-1])
+    ]
+
+
 def shell_edits_code(command):
-    """True when a Bash command writes a code file: a redirect, tee, sed -i, or a stdin script with a write call."""
-    live = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
+    """True when a Bash command writes a code file: a redirect, tee, sed -i, or a Python script with a write call."""
+    live = expand_vars(HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command))
     if any(product(a or b) for a, b in TARGETS.findall(live)):
         return True
     if any(product(p) for p in sed_files(live)):
         return True
-    if not STDIN_SCRIPT.search(live):
-        return False
     for m in HEREDOC.finditer(command):
-        body = m.group(2)
-        for w in WRITE_CALL.finditer(body):
-            target = w.group(1) or w.group(2)
-            if target is None and any(product(p) for p in PATHLIKE.findall(body)):
-                return True
-            if target is not None and product(target):
-                return True
-    return False
+        # only the heredoc fed to `python -` is a script; one fed to cat is text
+        line = command[command.rfind("\n", 0, m.start()) + 1 : m.start()]
+        if STDIN_SCRIPT.search(line) and py_writes_code(m.group(2)):
+            return True
+    return any(py_writes_code(s) for s in python_c_scripts(live))
 
 
 def stop(data):
@@ -295,7 +530,9 @@ def stop(data):
                 checked = True
         if name == "Agent" and re.search(r"test", json.dumps(ti), re.I):
             checked = True
-    if not worked or checked or not CLAIM.search(text or ""):
+    # the size and answer lines carry a done claim; a word in the asks or the confidence line does not
+    head = "\n".join([line for line in (text or "").splitlines() if line.strip()][:3])
+    if not worked or checked or not CLAIM.search(head):
         return 0
     if not once(data.get("session_id"), "stop", STOP_COOLDOWN_S):
         return 0

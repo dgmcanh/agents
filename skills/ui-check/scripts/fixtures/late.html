@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>late fixture</title>
+<style>
+  @keyframes grow { from { opacity: 0 } to { opacity: 1 } }
+  #intro { width: 200px; height: 40px; background: #345; animation: grow 400ms ease-out }
+</style>
+<div id="intro"></div>
+<script>
+  // a target that mounts only once the intro animation ends, as content arrives after a load-time transition
+  document.getElementById('intro').addEventListener('animationend', () =>
+    document.body.append(Object.assign(document.createElement('button'), { id: 'late', textContent: 'x', style: 'width: 16px; height: 16px; padding: 0; border: 0' })))
+</script>

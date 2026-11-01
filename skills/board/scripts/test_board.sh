@@ -64,6 +64,12 @@ b mv 3.1 building > /dev/null; ok "$(grep -c '^Links:' "$R/t/b/3.1/item.md")" "1
 b add t ABC-9 --title 'the ticket summary' --jira ABC-9 > /dev/null
 ok "$([ -f "$R/t/ABC-9/item.md" ] && [ ! -e "$R/t/ABC-9/block.md" ] && echo topic)" "topic" "add with no block puts a ticket on its topic"
 b mv t/ABC-9 building > /dev/null; ok "$(b show ABC-9 | grep '^status:')" "status: building" "a ticket on its topic moves and shows"
+L=$R/t/ABC-9/item.md; grep '^since:' "$L" > "$T/since"
+b log ABC-9 'review posted' --owner dev > /dev/null; ok $? 0 "log exits 0"
+ok "$(tail -1 "$L" | sed 's/^- [0-9-]* [0-9:]* //')" "building (dev): review posted" "log appends one line with the current status and the note"
+ok "$(grep '^status:' "$L"; grep '^since:' "$L" | cmp -s - "$T/since" && echo same)" "status: building
+same" "log keeps the status and its since"
+b log NOPE-1 'x' > /dev/null 2>&1; ok $? 1 "log on an unknown id exits 1"
 mkdir -p "$R/t/ABC-9/artifacts/evidence"; touch "$R/t/ABC-9/artifacts/evidence/run.md"; b view
 ok "$(grep -o '\[evidence\](artifacts/evidence/) · \[artifacts\](artifacts/)' "$R/t/ABC-9/item.md")" "[evidence](artifacts/evidence/) · [artifacts](artifacts/)" "the links line points into artifacts/"
 b check > "$T/check" 2>&1; ok $? 0 "a ticket on its topic passes check"

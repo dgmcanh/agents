@@ -27,3 +27,5 @@ Run it before you report done on any doc or any draft that leaves the machine, a
 | Measured number in words | `five policies` for a run result; write the digits with the unit | Plain English |
 | Rename damage | after a regex rename, grep code spans, fenced blocks and proper names for the new word | Rewriting for plainness |
 | Local reference in outbound text | a local path, a `docs/` link, a local-env detail or a scratchpad note in a PR body, a ticket or an issue | Anything that leaves this machine |
+| Fix in an investigation reply | a fix option, `if <they> want`, `I'd start with` in a reply that answers why something happened | Writing a chat message |
+| Dropped topic paraphrased back | after "don't mention X": X's idea, its numbers or a rewording of it still in the text | Writing a chat message |

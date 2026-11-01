@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in artifact-write park planning-work claim-verify board tauri-builds remove-project test-design repos-sync harness-learn harness-sync intake; do
+for s in artifact-write park planning-work claim-verify board tauri-builds remove-project test-design repos-sync harness-learn harness-sync intake ui-check; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -66,7 +66,7 @@ for f in .python-version ruff.toml; do
   fi
 done
 
-for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md board-reference.md opus-5-5-effort-medium-vs-high-2026-10-24.md; do
+for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md ui-check-reference.md board-reference.md opus-5-5-effort-medium-vs-high-2026-10-24.md; do
   link "docs/agents/$f" "../../../agents/docs/$f"
 done
 
@@ -153,10 +153,29 @@ if not any(h.get("command") == ATTR for g in post for h in g.get("hooks", [])):
         group = {"matcher": "Bash", "hooks": []}
         post.append(group)
     group["hooks"].append({"type": "command", "command": ATTR})
-# the Definition of Done: at every submission (commit, push, PR, tracker transition, status cell) and at a done claim
+# the UI rules, stated on a session's first UI-file edit; the Bash group covers a shell write
+UIR = cmd("ui-rules.py")
+for g in pre:
+    if g.get("matcher") == "Edit|MultiEdit|Write|Read":
+        if not any(h.get("command") == UIR for h in g.get("hooks", [])):
+            g["hooks"].append({"type": "command", "command": UIR})
+        break
+group = next((g for g in post if g.get("matcher") == "Bash"), None)
+if group is None:
+    group = {"matcher": "Bash", "hooks": []}
+    post.append(group)
+if not any(h.get("command") == UIR for h in group["hooks"]):
+    group["hooks"].append({"type": "command", "command": UIR})
+# the park threshold: the model cannot see its context usage, so a hook names it past 60 % of the window
+CTX = cmd("context-watch.py")
+if not any(h.get("command") == CTX for g in post for h in g.get("hooks", [])):
+    post.append({"hooks": [{"type": "command", "command": CTX}]})
+# the Definition of Done: at a first push, a PR create, ready or body edit, a status cell, and a done claim
 DOD = cmd("dod-gate.py")
-for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "PreToolUse"),
-                       (".*transitionJiraIssue", "PreToolUse"), (None, "Stop")):
+# a tracker transition is no longer gated: an older wiring's group for it is dropped
+pre[:] = [g for g in pre if not (g.get("matcher") == ".*transitionJiraIssue"
+          and all("dod-gate.py" in h.get("command", "") for h in g.get("hooks", [])))]
+for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "PreToolUse"), (None, "Stop")):
     groups = d["hooks"].setdefault(event, [])
     group = next((g for g in groups if g.get("matcher") == matcher), None)
     if group is None:
@@ -187,10 +206,14 @@ d["skillListingBudgetFraction"] = 0.02
 deny = d.setdefault("permissions", {}).setdefault("deny", [])
 if "Agent(fork)" not in deny:
     deny.append("Agent(fork)")
+# peerctl starts, drives and closes peer sessions; without the rule auto mode refuses a session that may run it
+allow = d["permissions"].setdefault("allow", [])
+if "Bash(uv run ../agents/skills/park/scripts/peerctl.py:*)" not in allow:
+    allow.append("Bash(uv run ../agents/skills/park/scripts/peerctl.py:*)")
 d.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "1"
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: comment-cap, no-counting, board gate, nested-agent, subagent-scope and Definition of Done hooks, Agent(fork) denied, no nested spawns, ../agents in additionalDirectories")
+print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope and Definition of Done hooks, Agent(fork) denied, no nested spawns, peerctl allowed, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

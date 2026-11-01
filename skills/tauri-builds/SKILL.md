@@ -40,7 +40,7 @@ Copy the binaries a run needs into the item's `artifacts/bin/` with `cp -c` (an 
 
 - **When an item's patch is saved**, run `cargo clean` in the tree you built it in, unless that tree is frozen for a tester.
 - **When a frozen build's tester is done**, clean its tree. The binaries in `artifacts/bin/` stay.
-- **At a park**, the parked prompt names each tree that still holds a `target/` and why.
+- **At a park**, the handover names each tree that still holds a `target/` and why.
 - **To find what is left**, run the read-only audit from the workspace root:
 
   ```bash

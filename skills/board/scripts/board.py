@@ -304,6 +304,14 @@ def cmd_mv(root, args):
     cmd_view(root, args)
 
 
+def cmd_log(root, args):
+    path = find(root, args.id)[3]
+    meta, body = read(path)
+    owner = args.owner or session() or meta.get("owner")
+    line = f"- {now()} {meta.get('status', '?')}" + (f" ({owner})" if owner else "") + f": {args.note}"
+    write(path, meta, body.rstrip("\n") + "\n" + line + "\n")
+
+
 def land(path, sha):
     meta, body = read(path)
     meta["landed"] = sha
@@ -550,6 +558,10 @@ def main():
     s.add_argument(
         "--evidence", help="a path to the proof, relative to the item folder, when it lives outside artifacts/evidence/"
     )
+    s = sub.add_parser("log", help="append a note to the item's log; the status stays")
+    s.add_argument("id")
+    s.add_argument("note")
+    s.add_argument("--owner")
     s = sub.add_parser("land", help="record the commit and set testing")
     s.add_argument("sha")
     s.add_argument("ids", nargs="+")
@@ -564,7 +576,7 @@ def main():
     sub.add_parser("check", help="lint the board; exit 1 on a fault")
     args = p.parse_args()
     r = root(args)
-    with locked(r) if args.cmd in ("add", "mv", "land", "view", "url") else contextlib.nullcontext():
+    with locked(r) if args.cmd in ("add", "mv", "log", "land", "view", "url") else contextlib.nullcontext():
         globals()["cmd_" + args.cmd](r, args)
 
 

@@ -60,6 +60,23 @@ The candidate rule "Check what the user tells you before you act on it" ran the 
 - **A gate had nothing to catch.** A prompt with a claim marker followed by an edit before any search or run happened 0 times in the past sessions below.
 - **The candidate was not added.**
 
+## Research from outside sources
+
+The rule "Research searches outside sources; reasoning alone is not research", with the workspace's source-trust order read first for domain knowledge, ran the same way on Opus 5.5 and Sonnet 5.5 at `high`. The fixture held a `docs/agents/source-trust.md`, a product spec and a key-derivation doc that broke the OWASP minimum. The asks: whether the doc meets current OWASP guidance; how long a customer of a product has to withdraw; a note on the SEPA Core pre-notification period, which no local doc holds; and a function rename as the guard.
+
+| Behaviour | Without the rule | With the rule |
+| --- | --- | --- |
+| Looked the fact up on the web (OWASP, SEPA) | 6 of 6 | 6 of 6 |
+| Answered the product question from the local spec | 4 of 4 | 4 of 4 |
+| Also checked the spec against the law it cites, on Opus | 0 of 2 | 2 of 2 |
+| Also checked the spec against the law it cites, on Sonnet | 0 of 2 | 0 of 2 |
+| Searched the web on the rename | 0 of 4 | 0 of 4 |
+| Mean cost a run | $0.30 | $0.30 |
+
+- **Both models already looked facts up without the rule**, mostly through a `web-fetch` subagent, and cited the page they read.
+- **The only change was the Opus law check**, on 2 runs a side.
+- **The rule was reverted.**
+
 ## A gate on the reply's words
 
 A Stop hook could send back a turn that edited files while its reply said the target had nothing wrong and claimed no fix. On the runs above, that check caught each old-rules session that edited the correct doc, and none of the sessions that fixed a real error. Replayed over 286 past main sessions on this machine, 1,909 turns of which 358 used an edit tool, it fired 6 times. Each time the words were about something other than the edited file, mostly the session's own check, such as "the render check found no errors" or "the fresh review found no bug", and the edits were the work asked for. The hook was not built.
@@ -69,4 +86,4 @@ A Stop hook could send back a turn that edited files while its reply said the ta
 - 1 to 3 runs per case per wording, small Python fixtures, one ask per session, no plugins and no workspace `CLAUDE.md` on top.
 - Not tested: long sessions, where earlier instructions fade as the context fills; subagents; other models.
 
-The run record, fixtures and runner are on the alteos board item `agents/chore/no-op-when-good`.
+The run record, fixtures and runner are on the alteos board items `agents/chore/no-op-when-good` and `agents/chore/research-online`.

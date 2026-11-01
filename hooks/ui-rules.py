@@ -1,0 +1,47 @@
+#!/usr/bin/env -S uv run --script
+"""States the UI rules on a session's first UI-file edit: PreToolUse on Edit/MultiEdit/Write, PostToolUse on a Bash write."""
+
+import json, os, re, sys, tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _common import touched
+
+UI = re.compile(r"\.(tsx|jsx|css|scss|vue|svelte|html)$")
+RULES = (
+    "This is a UI change. Load the `ui-check` skill before you hand back any change a person will look at — a component, "
+    "a page, a style, a transition — and run its pass; it also holds the transition rule every state change follows. "
+    "Load the `frontend-design` skill before a new screen or page whose look no spec fixes. A copy fix needs neither. "
+    "Where a project's spec fixes the look, the spec wins."
+)
+
+
+def ui_paths(data):
+    ti = data.get("tool_input") or {}
+    if data.get("tool_name") == "Read":
+        return []
+    if data.get("tool_name") == "Bash":
+        cwd = data.get("cwd") or os.getcwd()
+        return touched(ti.get("command", ""), cwd, os.environ.get("CLAUDE_PROJECT_DIR", cwd), UI, lambda p: False)
+    path = ti.get("file_path") or ""
+    return [path] if UI.search(path) else []
+
+
+def main():
+    data = json.load(sys.stdin)
+    # a subagent shares the session id, so its edit must not use up the main session's statement
+    if data.get("agent_id") or not ui_paths(data):
+        return 0
+    marker = os.path.join(tempfile.gettempdir(), "claude-ui-rules-%s" % re.sub(r"\W", "", data.get("session_id", "")))
+    if os.path.exists(marker):
+        return 0
+    open(marker, "w").close()
+    event = "PostToolUse" if data.get("hook_event_name") == "PostToolUse" else "PreToolUse"
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": RULES}}))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        sys.exit(0)

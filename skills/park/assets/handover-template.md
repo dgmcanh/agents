@@ -1,6 +1,6 @@
 # <Topic> — carry on
 
-<What to carry on, which workspace to paste this into, and the one thing that mattered most about the last run.>
+<What to carry on, and the one thing that mattered most about the last run.>
 
 ## What the thing is
 

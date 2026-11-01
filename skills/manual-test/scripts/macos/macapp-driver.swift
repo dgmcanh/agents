@@ -7,6 +7,7 @@
 //   macapp-driver <app> hover                 pointer to the top of the app's screen, held, then into the toolbar row
 //   macapp-driver <app> move <x> <y>          pointer to a point, in screen points from the top left
 //   macapp-driver <app> click <x> <y>         a left click there
+//   macapp-driver <app> rightclick <x> <y>    a right click there, for a context menu
 //   macapp-driver <app> dblclick <x> <y>      a double click there
 //   macapp-driver <app> place <x> <y>         the first window's top-left corner, through the accessibility API
 //
@@ -20,7 +21,7 @@ import Foundation
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else {
-    print("usage: macapp-driver <app> check|windows|fullscreen on|off|hover|move x y|click x y|dblclick x y|place x y"); exit(2)
+    print("usage: macapp-driver <app> check|windows|fullscreen on|off|hover|move x y|click x y|rightclick x y|dblclick x y|place x y"); exit(2)
 }
 let app = args[0], command = args[1]
 
@@ -103,6 +104,12 @@ case "click":
     CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(80_000)
     CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
     print("clicked \(p)")
+case "rightclick":
+    let p = point(2)
+    last = p; CGWarpMouseCursorPosition(p); usleep(100_000); move(p); usleep(100_000)
+    CGEvent(mouseEventSource: source, mouseType: .rightMouseDown, mouseCursorPosition: p, mouseButton: .right)?.post(tap: .cghidEventTap); usleep(80_000)
+    CGEvent(mouseEventSource: source, mouseType: .rightMouseUp, mouseCursorPosition: p, mouseButton: .right)?.post(tap: .cghidEventTap)
+    print("right clicked \(p)")
 default:
     print("unknown command \(command)"); exit(2)
 }

@@ -17,6 +17,7 @@ The brief gives you the diff or the doc, the spec or criteria it answers to, and
 - **Only gaps that break correctness or a stated requirement**: wrong behaviour, a case the spec names and the code misses, a missed caller or mirror type, data loss, a leak, a race, a write or secret path left open, a test that cannot fail. A reviewer asked for gaps finds some in sound work; style, naming and "could be cleaner" are not findings.
 - **Each finding**: `path:line`, what breaks and for which input, the evidence (the line, the command and its output), the concrete fix, and its confidence per `docs/agents/confidence.md`.
 - **For a cross-cutting rule, list every site** from the source of truth, never from the diff alone.
+- **For a change a person will look at, the brief hands you the screenshots and the probe output of the `ui-check` pass**: read them as that skill's screenshot read says, and report a look that reads wrong as a finding.
 
 ## The report
 

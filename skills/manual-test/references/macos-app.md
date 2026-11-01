@@ -19,7 +19,7 @@ swiftc -O $D/image-tool.swift -o .build/driver/image-tool
 | `macapp-driver <app> windows` | Every window the app owns: id, size, origin. The id is what `screencapture -l` takes. |
 | `macapp-driver <app> fullscreen on\|off` | The first window, through the accessibility API. The same as the green button. |
 | `macapp-driver <app> hover` | The pointer to the top edge of the app's screen, held, then into the toolbar row, then away. |
-| `macapp-driver <app> move x y`, `click x y`, `dblclick x y` | A pointer move, a left click or a double click, in screen points from the top left. |
+| `macapp-driver <app> move x y`, `click x y`, `rightclick x y`, `dblclick x y` | A pointer move, a left click, a right click or a double click, in screen points from the top left. |
 | `macapp-driver <app> place x y` | The first window's top-left corner, through the accessibility API — the way to put a window on a given display before a full screen check. |
 | `image-tool px <png> x,y ...` | The rgb under each pixel. A colour difference of a few units is real; the eye misses it. |
 | `image-tool column <png> x y0 y1 step` | The red channel down a column, for finding a band or a shadow. |

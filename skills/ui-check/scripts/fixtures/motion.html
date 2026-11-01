@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>motion fixture</title>
+<style>
+  body { font: 16px system-ui; margin: 24px; }
+  .box { width: 120px; height: 40px; background: #345; color: #fff; margin: 8px 0; }
+  #glide, #snap { transition: translate 400ms linear; }
+  #glide.on, #snap.on { translate: 200px 0; }
+  #snap.hop { margin-top: 30px; }
+  #fade { position: absolute; left: 400px; top: 24px; margin: 0; transition: opacity 200ms ease-out; }
+  #fade.out { opacity: 0; }
+  #enter { transition: opacity 200ms ease-out; }
+  @starting-style { #enter { opacity: 0; } }
+  #tint { width: 120px; height: 40px; margin: 8px 0; transition: background-color 300ms ease-out; }
+  #tint.on { background-color: #345; }
+  #wrap { position: absolute; left: 600px; top: 300px; transition: scale 300ms ease-out; transform-origin: center; }
+  #wrap.on { scale: 1; }
+  #wrap.off { scale: 0.5; }
+  #grow { width: 160px; margin: 0; padding: 0; background: #eee; }
+  #grow li { height: 30px; list-style: none; }
+  #pop-menu { position: absolute; left: 400px; top: 300px; width: 160px; margin: 0; padding: 0; border: 1px solid #999; background: #eee; }
+  #pop-menu li { height: 30px; list-style: none; }
+</style>
+<div id="stick" class="box" style="position: sticky; top: 0; margin: 0">stick</div>
+<div id="pin" class="box" style="position: fixed; right: 24px; top: 24px; margin: 0">pin</div>
+<div id="lens" style="position: absolute; left: 600px; top: 120px; translate: 0 0"><div id="held" class="box" style="position: fixed; margin: 0">held</div></div>
+<div id="jump" class="box" style="position: absolute; left: 400px; top: 700px; margin: 0">jump</div>
+<div id="glide" class="box">glide</div>
+<div id="snap" class="box">snap</div>
+<div id="fade" class="box">fade</div>
+<div id="gone" class="box">gone</div>
+<div id="now" class="box">now</div>
+<div id="tint"></div>
+<div id="slot"></div>
+<ul id="pop-menu" role="listbox"><li>a</li><li>b</li><li>c</li><li>d</li></ul>
+<div id="wrap" class="off"><ul id="grow" role="listbox"><li>a</li><li>b</li></ul></div>
+<div id="pane" style="position: absolute; left: 200px; top: 420px; width: 160px; height: 120px; overflow: auto"><div id="pane-head" class="box" style="position: sticky; top: 0; margin: 0">head</div><div class="box">p1</div><div id="pane-hop" class="box">p2</div><button id="pane-anchor" style="anchor-name: --pane">anchor</button><div class="box">p3</div><div class="box">p4</div><div class="box">p5</div><div class="box">p6</div><div class="box">p7</div></div>
+<button id="menu-btn" style="position: absolute; left: 24px; top: 520px; anchor-name: --menu">menu</button>
+<div id="menu-pop" class="box" popover="manual" style="position-anchor: --menu; inset: auto; top: anchor(bottom); left: anchor(left); margin: 0">named</div>
+<div id="pane-pop" class="box" popover="manual" style="position-anchor: --pane; inset: auto; top: anchor(bottom); left: anchor(left); margin: 0; width: 80px">in pane</div>
+<button id="tip-btn" popovertarget="tip-pop" style="position: absolute; left: 200px; top: 560px">tip</button>
+<div id="tip-pop" class="box" popover style="position-area: bottom; margin: 0">implicit</div>
+<div id="tall" style="height: 1600px"></div>
+<script>
+  // #menu-pop hangs from its named anchor and #tip-pop from its invoker, so both scroll with the page
+  document.getElementById('menu-pop').showPopover()
+  document.getElementById('pane-pop').showPopover()
+  document.getElementById('tip-btn').click()
+  // dirty: #now and #gone change in the action itself, #snap hops mid-glide, #arrive appears at full opacity, #pop-menu re-centres as it shrinks
+  window.dirty = () => {
+    document.getElementById('now').style.marginLeft = '40px'
+    document.getElementById('gone').remove()
+    document.getElementById('snap').classList.add('on')
+    setTimeout(() => document.getElementById('snap').classList.add('hop'), 200)
+    setTimeout(() => document.getElementById('slot').append(Object.assign(document.createElement('div'), { id: 'arrive', className: 'box', textContent: 'arrive' })), 100)
+    const m = document.getElementById('pop-menu')
+    let n = 4
+    const t = setInterval(() => { if (--n < 1) return clearInterval(t); m.lastElementChild.remove(); m.style.top = `${300 + (4 - n) * 15}px` }, 150)
+  }
+  // swap: the same changes as dirty() makes to #now and #gone, under a view transition
+  window.swap = () => document.startViewTransition(() => {
+    document.getElementById('now').style.marginLeft = '40px'
+    document.getElementById('gone').remove()
+  })
+  // clean: a glide, a fade out then unmount, a fade-in mount, a fill fading in, a list scaling in from its centre
+  // scrolled: the window jumps 500px, as a focus that scrolls a field into view does; a scroll is no snap
+  window.scrolled = () => window.scrollTo(0, 500)
+  // panned: the overflow #pane jumps 200px, its sticky head held; hopped: the same jump in the frame #pane-hop moves 60px and the anchored #pane-pop 40px
+  window.panned = () => (document.getElementById('pane').scrollTop = 200)
+  // slid: #pane scrolls smoothly, #pane-pop hung from an anchor inside it
+  window.slid = () => document.getElementById('pane').scrollTo({ top: 60, behavior: 'smooth' })
+  window.hopped = () => { document.getElementById('pane').scrollTop = 200; document.getElementById('pane-hop').style.marginLeft = '60px'; document.getElementById('pane-pop').style.marginLeft = '40px' }
+  // #held is fixed inside a translated #lens, so it scrolls with the page
+  // pinned: the window jumps 500px in the frame the fixed #pin drops 60px; glided: a smooth scroll with #jump hopping 60px midway
+  window.pinned = () => { window.scrollTo(0, 500); document.getElementById('pin').style.top = '84px' }
+  window.glided = () => { window.scrollTo({ top: 500, behavior: 'smooth' }); setTimeout(() => (document.getElementById('jump').style.left = '460px'), 150) }
+  window.clean = () => {
+    document.getElementById('tint').classList.add('on')
+    document.getElementById('wrap').classList.replace('off', 'on')
+    document.getElementById('glide').classList.add('on')
+    const f = document.getElementById('fade')
+    f.classList.add('out')
+    f.addEventListener('transitionend', () => f.remove(), { once: true })
+    document.getElementById('slot').append(Object.assign(document.createElement('div'), { id: 'enter', className: 'box', textContent: 'enter' }))
+  }
+</script>

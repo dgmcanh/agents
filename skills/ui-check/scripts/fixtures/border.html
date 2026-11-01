@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>look fixture: border</title>
+<style>
+  :root { color-scheme: light dark } body { background: light-dark(#fff, #111); color: light-dark(#111, #eee); margin: 16px }
+  input { display: block; height: 32px; margin-bottom: 8px; background: light-dark(#fff, #111); color: inherit }
+  #hard { border: 1px solid light-dark(#ddd, #888) }
+  #soft { border: 1px solid light-dark(#ccc, #333); transition: border-color 100ms }
+</style>
+<input id="hard" aria-label="Hard"><input id="soft" aria-label="Soft">

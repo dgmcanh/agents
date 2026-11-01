@@ -12,7 +12,8 @@ cat > "$WS/.claude/settings.json" <<EOF
   {"type": "command", "command": "echo hi"},
   {"type": "prompt", "prompt": "check it"}]}],
  "Stop": [{"hooks": [{"type": "command", "command": "${OLD}confidence-gate.py\""}]}],
- "PreToolUse": [{"matcher": "Edit|MultiEdit|Write|Read", "hooks": [
+ "PreToolUse": [{"matcher": ".*transitionJiraIssue", "hooks": [{"type": "command", "command": "${OLD}dod-gate.py\""}]},
+  {"matcher": "Edit|MultiEdit|Write|Read", "hooks": [
   {"type": "command", "command": "${OLD}comment-length.py\""},
   {"type": "command", "command": "[ ! -f \"\$CLAUDE_PROJECT_DIR/../agents/hooks/git-guard.py\" ] || ${OLD}git-guard.py\""},
   {"type": "command", "command": "python3 \"\$CLAUDE_PROJECT_DIR/.claude/hooks/own.py\""}]}]}}
@@ -24,7 +25,9 @@ q() { python3.14 -c "import json,sys; d=json.load(open('$S')); h=[x['command'] f
 ok "$(q 'print(sum("load-rules" in c for c in h))')" 0 "the load-rules hooks are gone"
 ok "$(q 'print("echo hi" in h)')" True "an unrelated SessionStart hook stays"
 ok "$(q 'print(sum("confidence-gate" in c for c in h), sum("dod-gate" in c for g in d["hooks"]["Stop"] for c in [x["command"] for x in g["hooks"]]))')" "0 1" "a stale confidence-gate Stop hook is gone and the Stop event keeps the Definition of Done gate"
+ok "$(q 'print([g["matcher"] for g in d["hooks"]["PreToolUse"] if "Jira" in g.get("matcher", "")])')" "[]" "the Jira transition matcher of an older Definition of Done wiring is gone"
 ok "$(python3.14 -c "import json; d=json.load(open('$S')); print('Agent(fork)' in d['permissions']['deny'], d['env']['CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'])")" "True 1" "forks are denied and nested spawns are off"
+ok "$(python3.14 -c "import json; d=json.load(open('$S'))['hooks']; f=lambda ev,m,n: sum(n in x['command'] for g in d[ev] if g.get('matcher')==m for x in g['hooks']); print(f('PreToolUse','Edit|MultiEdit|Write|Read','ui-rules.py'), f('PostToolUse','Bash','ui-rules.py'), f('PostToolUse',None,'context-watch.py'))")" "1 1 1" "the UI rules hook sits on edits and Bash writes, the context watch on every tool"
 ok "$(python3.14 -c "import json; d=json.load(open('$S')); print([x for e in d['hooks'].values() for g in e for x in g['hooks'] if x.get('type') == 'prompt'])")" "[{'type': 'prompt', 'prompt': 'check it'}]" "a prompt hook is left as it is"
 guarded=$(python3.14 - "$S" "$V" <<'PY'
 import json, re, sys
