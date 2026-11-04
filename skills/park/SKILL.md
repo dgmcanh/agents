@@ -115,11 +115,11 @@ work to those items.
 1. `.workspace/board/<topic>/artifacts/handover.md`, where it exists: read it first, then check each
    state it names before you trust it. A card at the root that still holds a full prompt, written
    before cards were short, counts as the handover: read it, then rewrite it as a short card.
-2. `.workspace/board/<topic>/topic.md` for the topic's `docs:` line, then that folder's `README.md`
+2. `board.py topic <topic>` for the topic's `docs:` line, then that folder's `README.md`
    and the project's agent file (`AGENTS.md` or `CLAUDE.md` at the repo root) for the commands, the
    layout and how the work runs.
 3. `board.py ls <topic>` for the open items; `board.py show` on the last `done` item and on each
-   `blocked` or `backlog` one, for its log line and its evidence paths. The log line of the last
+   `on hold` or `todo` one, for its log line and its evidence paths. The log line of the last
    item names the next step.
 4. The last lines of the topic's decision log, where it has one: every ruling in force.
 5. `git status --short`, `git log -3 --oneline` and the remote state of the repo; then the gate the

@@ -26,3 +26,12 @@ All on 2026-10-25, on the `alteos` board of 355 items.
 - **5 of 10 `built` items with a pull request** had every pull request merged or closed, one of them merged 12 days earlier.
 - **210 of 355 items had the owner `main` or none**, out of 48 distinct owner values.
 - **A plan doc's delivery count had drifted**: a build order last edited on 2026-09-08 said 45 items were left, while Jira showed 6 of the matching tickets open. A register of 36 open search tickets had 27 of them done.
+
+## Our runs on the SQLite board
+
+On 2026-11-04, on the `alteos` board of 700 items, right after its migration from the markdown board.
+
+- **A `log` write took 0.05 s** and `ls` 0.22 s, each as a `uv run` of the script; the markdown board's move was 0.24 s.
+- **`board.db` was 1.0 MB and `board.html` 1.4 MB** with the database embedded as base64.
+- **The migration renamed 90 of 700 items** whose id another item held, 14 of them open; on the `self` board 37 of 558. Every topic's plan rows were `1.1`, `2.1`, so a clash was the norm.
+- **A `file://` page cannot fetch a sibling file and cannot load an ES module from `file://`** in Chrome, so the page carries the database inline and loads PyScript from its CDN; a cold open with Pyodide and a `sqlite3` query took 3.5 s, about 6 MB on the wire.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Drives board.py on a temp board.db through add, mv, log, land, prs, view, json, check and rm; prints FAIL lines and exits 1 on any.
-B=${B:-$(dirname "$0")/board_new.py}  # board.py once the boards are migrated
+B=${B:-$(dirname "$0")/board.py}
 T=$(mktemp -d); R=$T/board
 unset CLAUDE_CODE_SESSION_ID
 b() { uv run "$B" --root "$R" "$@"; }
@@ -51,9 +51,13 @@ ok "$(b show b/1.1 | grep '^title:')" "title: first item" "<block>/<id> still re
 ok "$(b show t/b/1.1 | grep '^title:')" "title: first item" "<topic>/<block>/<id> still resolves"
 b show b2/1.1 > /dev/null 2>&1; ok $? 1 "a scope that holds no such item is refused"
 b show 1.1 | grep -q '^title: first item' && echo "ok   show prints the item" || { echo "FAIL show"; fail=1; }
+sqlite3 "$R/board.db" "update topic set title = 'Topic T', docs = 'docs/t', jira = 'K-1' where id = 't'"
+ok "$(b topic t | tr '\n' '|')" "id: t|title: Topic T|docs: docs/t|jira: K-1|block: b (b) b|" "topic prints the topic's fields and its blocks"
+b topic nope > /dev/null 2>&1; ok $? 1 "topic on an unknown topic exits 1"
 b json | uv run python -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if len(d)==4 and d[0]["topic"]=="t" and d[0]["path"]=="t/b/1.1" and d[0]["log"][0].endswith("todo: added") else 1)'; ok $? 0 "json parses with every item, its path and its log"
 echo 'hand-written' > "$R/t/b/1.1/notes.md"; b view; b check > "$T/check" 2>&1; ok $? 0 "a hand-written file in the item folder passes check"
 ok "$(b ls --status done | awk '{print $4}')" "1.1" "ls filters by status"
+b ls --status bogus > /dev/null 2>&1; ok $? 1 "ls --status with a word that is no status exits 1"
 b add t b 2.1 --title 'started now' --status in-progress --owner me > /dev/null
 ok "$(f 2.1 status)/$(f 2.1 owner)" "in progress/me" "add can start the item in one call"
 ok "$(b ls | grep -c '^done')" "0" "ls hides done by default"
@@ -184,6 +188,13 @@ b rm t > /dev/null
 W=$T/ws; WR=$W/.workspace/board; wb() { uv run "$B" --root "$WR" "$@"; }
 wb add t b H-1 --title 'a </script> title' --status in-progress --owner o --note 'first move' > /dev/null
 ok "$([ -f "$W/board.html" ] && echo made)" "made" "a write on a board under .workspace writes board.html at the workspace root"
+W0=$T/ws0; mkdir -p "$W0/.workspace/board"; uv run "$B" --root "$W0/.workspace/board" view
+uv run python - "$W0/board.html" <<'EOF2'; ok $? 0 "view on a board with no database embeds an empty database with the schema"
+import base64, re, sqlite3, sys, tempfile
+html = open(sys.argv[1]).read()
+db = tempfile.mktemp(); open(db, "wb").write(base64.b64decode(re.search(r'<script id="board-db"[^>]*>(.*?)</script>', html, re.S).group(1)))
+sys.exit(0 if sqlite3.connect(db).execute("select count(*) from item").fetchone()[0] == 0 else 1)
+EOF2
 ok "$([ -e "$T/board.html" ] || [ -e "$R/board.html" ] && echo made || echo none)" "none" "a board outside .workspace gets no board.html"
 uv run python - "$W/board.html" <<'EOF2'; ok $? 0 "board.html embeds the database, boardq.py and page.py, and loads PyScript"
 import base64, json, re, sqlite3, sys, tempfile

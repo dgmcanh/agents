@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds a markdown board with every retired status, each dropped ruling word, a ticket on its topic, hand-written log lines
 # and one id held in more than one topic; migrates it; diffs the mapped old json against the new json. Prints ok or FAIL per check.
-B=${B:-$(dirname "$0")/board_new.py}; OLD=${OLD:-$(dirname "$0")/legacy/board_md.py}; C=$(dirname "$0")/migrate_check.py
+B=${B:-$(dirname "$0")/board.py}; OLD=${OLD:-$(dirname "$0")/legacy/board_md.py}; C=$(dirname "$0")/migrate_check.py
 T=$(mktemp -d); R=$T/board
 fail=0
 ok() { if [ "$1" = "$2" ]; then echo "ok   $3"; else echo "FAIL $3: got '$1' want '$2'"; fail=1; fi; }
@@ -62,13 +62,21 @@ item u 13-things D-6 backlog defect 1.1 <<'EOF2'
 - 2026-10-02 10:00 backlog: added
 EOF2
 sed -i '' 's|^evidence: $|evidence: ../1.1/artifacts/evidence/run.md|' "$R/u/13-things/D-6/item.md"
+item u 13-things D-7 done defect "" <<'EOF2'
+- 2026-10-02 10:00 done (o): proof in the sibling
+EOF2
+sed -i '' "s|^evidence: \$|evidence: $R/u/13-things/1.1/artifacts/evidence/run.md|" "$R/u/13-things/D-7/item.md"
 mkdir -p "$R/u/13-things/1.1/artifacts/evidence"; touch "$R/u/13-things/1.1/artifacts/evidence/run.md"
+mkdir -p "$R/t/b/BAD"; printf -- '---\nid: BAD\nkind: bug\ntitle: a kind outside the table\nstatus: backlog\n---\n' > "$R/t/b/BAD/item.md"
+uv run "$B" --root "$R" migrate > /dev/null 2>&1; ok $? 1 "migrate exits 1 on a kind outside the table"
+ok "$([ -e "$R/board.db" ] && echo left || echo none)/$([ -d "$R/t/b/1.1" ] && echo kept || echo moved)" "none/kept" "a failed migrate leaves no board.db and renames no folder"
+rm -r "$R/t/b/BAD"
 uv run "$OLD" --root "$R" json > "$T/old.json"
 uv run "$B" --root "$R" migrate > "$T/out" 2>&1; ok $? 0 "migrate exits 0"
-ok "$(tail -1 "$T/out")" "migrated 2 topics, 2 blocks, 15 items, 21 log lines into $R/board.db" "migrate prints the counts"
+ok "$(tail -1 "$T/out")" "migrated 2 topics, 2 blocks, 16 items, 22 log lines into $R/board.db" "migrate prints the counts"
 uv run "$B" --root "$R" json > "$T/new.json"
-uv run "$C" "$T/old.json" "$T/new.json" > "$T/diff"; rc=$?; ok $rc 0 "the mapped old json equals the new json"; [ $rc = 0 ] || cat "$T/diff"; [ $? = 0 ] || cat "$T/diff"
-ok "$(tail -1 "$T/diff")" "15 old items, 15 new items, 0 differences" "the comparer counts every item"
+uv run "$C" "$T/old.json" "$T/new.json" "$R" > "$T/diff"; rc=$?; ok $rc 0 "the mapped old json equals the new json"; [ $rc = 0 ] || cat "$T/diff"; [ $? = 0 ] || cat "$T/diff"
+ok "$(tail -1 "$T/diff")" "16 old items, 16 new items, 0 differences" "the comparer counts every item"
 f() { uv run "$B" --root "$R" show "$1" | sed -n "s/^$2: //p" | head -n 1; }
 ok "$(f 1.2 status)/$(f 1.2 reason)" "todo/specified" "specified becomes todo with reason specified"
 ok "$(f 1.5 status)/$(f 1.5 reason)" "in review/testing" "testing becomes in review with reason testing"
@@ -85,6 +93,7 @@ ok "$(sqlite3 "$R/board.db" "select title, docs, jira from topic where id = 't'"
 ok "$(f K-9 block)" "" "a ticket stays on its topic"
 ok "$(uv run "$B" --root "$R" show 1.4 | grep -c '^- 2026-10-02 11:00 built locally on a branch, with no colon after the word$')" "1" "a status word with free text after it is no status and stays whole"
 ok "$(f D-6 evidence)" "../u.1.1/artifacts/evidence/run.md" "an evidence: path through a renamed folder is rewritten"
+ok "$(f D-7 evidence)" "$R/u/13-things/u.1.1/artifacts/evidence/run.md" "an absolute evidence: path through a renamed folder is rewritten and stays absolute"
 uv run "$B" --root "$R" migrate > /dev/null 2>&1; ok $? 1 "migrate refuses a root that holds board.db"
 uv run "$B" --root "$R" check > "$T/check" 2>&1; ok $? 0 "the migrated board passes check"
 rm -rf "$T"; exit $fail

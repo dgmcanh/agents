@@ -1,6 +1,7 @@
 #!/usr/bin/env -S uv run --script
 """Diffs the old script's json of a markdown board, mapped to the new statuses and ids, against the new script's json after migrate.
-Usage: migrate_check.py <old.json> <new.json>; prints each difference and exits 1 on any."""
+Usage: migrate_check.py <old.json> <new.json> [<board root>]; prints each difference and exits 1 on any.
+The root resolves an absolute evidence: path into the board, so a rename under it is followed."""
 
 import json
 import posixpath
@@ -58,8 +59,13 @@ def renames(items):
 
 def moved_evidence(ev, old_dir, new_dir, moves):
     rel, _, anchor = ev.partition("#")
-    if not rel or posixpath.isabs(rel):
+    if not rel:
         return ev
+    if posixpath.isabs(rel):
+        if not ROOT or not rel.startswith(ROOT + "/"):
+            return ev
+        target = ROOT + "/" + moved_evidence(posixpath.relpath(rel, ROOT), "", "", moves)
+        return target + ("#" + anchor if anchor else "")
     target = posixpath.normpath(posixpath.join(old_dir, rel))
     for a, b in moves.items():
         if target == a or target.startswith(a + "/"):
@@ -111,7 +117,12 @@ def mapped_old(items):
     return out
 
 
+ROOT = ""
+
+
 def main():
+    global ROOT
+    ROOT = sys.argv[3].rstrip("/") if len(sys.argv) > 3 else ""
     old = mapped_old(json.load(open(sys.argv[1])))
     new = {i["id"]: i for i in json.load(open(sys.argv[2]))}
     bad = 0

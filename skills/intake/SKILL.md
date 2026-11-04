@@ -17,7 +17,7 @@ The argument is the board topic the items go on, such as `prok`. Load the `board
    ```bash
    uv run "$HOME"/workspace/agents/skills/board/scripts/board.py json | uv run python -c "import json,sys,re; print(max(int(m[1]) for i in json.load(sys.stdin) if (m:=re.fullmatch(r'D-(\d+)',i['id']))) + 1)"
    ```
-3. **Add it at `backlog`** with `board.py add <topic> <block> <id> [--kind defect] --size S --title "<what is wrong, and what it should do>"`.
+3. **Add it at `todo`** with `board.py add <topic> <block> <id> [--kind defect] --size S --title "<what is wrong, and what it should do>"`.
 4. **Append the log line by hand.** `add` drops `--note` unless `--status` is given. Write what the user showed and said, the expected behaviour, and any rule the user gave that reaches past the screenshot (`in every tree, at every level`):
 
    `- <yyyy-mm-dd hh:mm> backlog: from user screenshot — <what happens>. Expected: <what should>. Recorded only; not investigated.`

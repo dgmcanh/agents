@@ -301,7 +301,7 @@ def show(it):
 
 
 def closer(e):
-    if e.target is e.currentTarget:
+    if e.target == e.currentTarget:  # JsProxy identity: `is` compares the proxies, not the nodes
         e.currentTarget.close()
 
 

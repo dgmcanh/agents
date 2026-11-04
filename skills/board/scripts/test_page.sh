@@ -1,15 +1,19 @@
 #!/bin/sh
-# Renders board.html from a temp board with an item in every status in headless Chrome over file://, and checks the DOM.
-# Needs Google Chrome and the network (PyScript loads from pyscript.net). Prints ok or FAIL per check; exits 1 on any FAIL.
-B=${B:-$(dirname "$0")/board_new.py}
-CH=${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}
-[ -x "$CH" ] || { echo "skip: no Chrome at $CH"; exit 0; }
+# Renders board.html from a temp board with an item in every status in agent-browser's Chrome over file://, waits for the
+# columns, and checks the DOM. Needs agent-browser and the network (PyScript loads from pyscript.net). Prints ok or FAIL per check.
+B=${B:-$(dirname "$0")/board.py}
+command -v agent-browser > /dev/null || { echo "skip: no agent-browser on PATH"; exit 0; }
+S=$(agent-browser session id --scope worktree --prefix test-page)
 T=$(mktemp -d); W=$T/ws; R=$W/.workspace/board
 unset CLAUDE_CODE_SESSION_ID
 b() { uv run "$B" --root "$R" "$@"; }
 fail=0
 ok() { if [ "$1" = "$2" ]; then echo "ok   $3"; else echo "FAIL $3: got '$1' want '$2'"; fail=1; fi; }
-dom() { "$CH" --headless=new --disable-gpu --virtual-time-budget=30000 --timeout=60000 --dump-dom "$1" 2>/dev/null; }
+dom() { # the page as rendered once PyScript built the columns; a real wait, since the CDN load has no fixed length
+  agent-browser --session "$S" open "$1" > /dev/null 2>&1
+  agent-browser --session "$S" wait --fn "document.querySelector('section.column')" > /dev/null 2>&1
+  agent-browser --session "$S" eval "document.documentElement.outerHTML" 2> /dev/null | uv run python -c 'import json, sys; print(json.load(sys.stdin))'
+}
 mkdir -p "$R"; echo 'https://example.atlassian.net/browse/' > "$R/.jira-site"
 b add t b T-1 --title 'a todo item' > /dev/null
 b add t b T-2 --title 'a specified item' --status todo --reason specified > /dev/null
@@ -31,4 +35,4 @@ dom "file://$W/board.html?topic=t&q=finished&defects=1&closed=1" > "$T/dom2.html
 ok "$(cols "$T/dom2.html")" "todo,on hold,in progress,in review,done," "closed=1 shows the done column"
 ok "$(grep -o 'class="id">[^<]*' "$T/dom2.html" | sed 's/.*>//' | tr '\n' ',')" "D-1," "topic, words and defects filter the cards"
 ok "$(grep -o 'class="id">[^<]*' "$T/dom.html" | sed 's/.*>//' | grep -c 'U-1')" "1" "with no topic filter the other topic's card shows"
-rm -rf "$T"; exit $fail
+agent-browser --session "$S" close > /dev/null 2>&1; rm -rf "$T"; exit $fail
