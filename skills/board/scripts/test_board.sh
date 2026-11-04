@@ -185,11 +185,15 @@ W=$T/ws; WR=$W/.workspace/board; wb() { uv run "$B" --root "$WR" "$@"; }
 wb add t b H-1 --title 'a </script> title' --status in-progress --owner o --note 'first move' > /dev/null
 ok "$([ -f "$W/board.html" ] && echo made)" "made" "a write on a board under .workspace writes board.html at the workspace root"
 ok "$([ -e "$T/board.html" ] || [ -e "$R/board.html" ] && echo made || echo none)" "none" "a board outside .workspace gets no board.html"
-uv run python - "$W/board.html" <<'EOF2'; ok $? 0 "board.html embeds every item with its log, a </script> title escaped"
-import json, re, sys
-d = json.loads(re.search(r'<script id="board-data" type="application/json">(.*?)</script>', open(sys.argv[1]).read(), re.S).group(1))
-i = d['items'][0]
-sys.exit(0 if len(d['items']) == 1 and i['title'] == 'a </script> title' and i['path'] == 't/b/H-1' and any('first move' in l for l in i['log']) else 1)
+uv run python - "$W/board.html" <<'EOF2'; ok $? 0 "board.html embeds the database, boardq.py and page.py, and loads PyScript"
+import base64, json, re, sqlite3, sys, tempfile
+html = open(sys.argv[1]).read()
+tag = lambda i: re.search(r'<script id="%s"[^>]*>(.*?)</script>' % i, html, re.S).group(1)
+db = tempfile.mktemp(); open(db, "wb").write(base64.b64decode(tag("board-db")))
+rows = sqlite3.connect(db).execute("select title, status from item").fetchall()
+ok = rows == [("a </script> title", "in progress")] and "def dump(conn)" in tag("boardq-src") and "def render(" in html
+ok = ok and "pyscript.net/releases/2026.7.3/core.js" in html and "__BOARD_" not in html and json.loads(tag("board-meta"))["root"].endswith("/.workspace/board")
+sys.exit(0 if ok else 1)
 EOF2
 ok "$(wb url t)" "file://$W/board.html?topic=t" "url prints board.html filtered to a topic"
 ok "$(wb url t --q 'a b' --defects --closed)" "file://$W/board.html?topic=t&q=a+b&defects=1&closed=1" "url carries the search and both switches"

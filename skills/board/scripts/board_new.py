@@ -3,6 +3,7 @@
 Usage: board.py [--root DIR] ls|find|show|add|mv|log|land|prs|view|url|json|check|rm ... (board.py -h for the arguments)"""
 
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -330,15 +331,22 @@ def page(root, conn):
     if os.path.basename(os.path.dirname(root)) != ".workspace":
         return
     site = os.path.join(root, ".jira-site")
-    data = dict(
-        root=root,
-        statuses=list(STATUSES),
-        open=OPEN,
-        items=boardq.dump(conn),
-        jira=open(site, encoding="utf-8").read().strip() if os.path.exists(site) else "",
-    )
-    template = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "board.html")
-    html = open(template, encoding="utf-8").read().replace("__BOARD_DATA__", json.dumps(data).replace("</", "<\\/"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    db_path = os.path.join(root, "board.db")
+    meta = dict(root=root, jira=open(site, encoding="utf-8").read().strip() if os.path.exists(site) else "")
+    if conn.in_transaction:
+        conn.commit()
+    fills = {
+        "__BOARD_META__": json.dumps(meta).replace("</", "<\\/"),
+        "__BOARD_DB__": base64.b64encode(open(db_path, "rb").read()).decode() if os.path.exists(db_path) else "",
+        "__BOARDQ__": open(os.path.join(here, "boardq.py"), encoding="utf-8").read(),
+        "__PAGE__": open(os.path.join(here, "..", "assets", "page.py"), encoding="utf-8").read(),
+    }
+    html = open(os.path.join(here, "..", "assets", "board.html"), encoding="utf-8").read()
+    for marker, text in fills.items():
+        if "</script" in text:
+            sys.exit(f"{marker}: its text holds </script, which would end the page's script early")
+        html = html.replace(marker, text)
     out = os.path.join(os.path.dirname(os.path.dirname(root)), "board.html")
     if os.path.exists(out) and open(out, encoding="utf-8").read() == html:
         return
