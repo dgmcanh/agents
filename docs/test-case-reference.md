@@ -15,6 +15,7 @@ This page is a reference on how to choose test cases: what the testing literatur
 | [Khorikov, When to mock](https://enterprisecraftsmanship.com/posts/when-to-mock/) | 2020-04-15 | "The way your system talks to the external world forms the observable behavior of that system as a whole." Only dependencies the system does not own are replaced with mocks. |
 | [Beck, Test Desiderata](https://testdesiderata.com/) | undated page | A test is behavioural ("sensitive to changes in the behavior") and structure-insensitive ("should not change their result if the structure of the code changes"). |
 | [ISTQB CTFL syllabus v4.0.1](https://www.istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf), section 4.1 | 2024-09-15 | Black-box cases "are independent of how the software is implemented. Consequently, if the implementation changes, but the required behavior stays the same, then the test cases are still useful." |
+| [Testing Library: guiding principles](https://testing-library.com/docs/guiding-principles) | live doc, read 2026-11-08 | "The more your tests resemble the way your software is used, the more confidence they can give you." A UI test should "closely resemble how your web pages are used". |
 
 ## Bug fixes
 

@@ -16,7 +16,7 @@ Every unit is a board item (the `board` skill); its status moves with the unit, 
 - Before the pull request, a fresh reviewer that did not write the change reads the whole diff against its spec on the `pr-review` rules, and no finding is left open. The item's log line names the prover and the reviewer.
 - The `manual-test` gate is green from its log totals: tests, lint, formatter, type check, front-end tests. A network, clock or race test passes several runs.
 - A secret's raw value reaches no new output: grep every log, output and written file.
-- The spec, where the topic has one, names the files, the test and each decision as a dated line. The board item is at `in review`, its log line naming the files and the test; it reaches `done` only after the second prover, with the evidence in the item's `artifacts/evidence/`.
+- The spec, where the topic has one, names the files, the test and each decision as a dated line. The board item is at `in review`, its log line naming the files and the test; it reaches `done` only after the second prover, with the evidence in the item's `evidence/`.
 - Processes stopped by PID, machine files restored, prefixed test data listed or dropped.
 
 ## A test result or a defect
@@ -30,7 +30,7 @@ Every unit is a board item (the `board` skill); its status moves with the unit, 
 ## A doc or spec edit
 
 - Every status cell and every board item matches a result that says the same; an item whose cases all pass moves off `in review`.
-- Every claim was checked this session and meets its bar in `docs/agents/confidence.md`; a claim you cannot raise to its bar stays out and the reply names it unconfirmed. The `writing` skill holds, the index is updated, inbound links resolve.
+- Every claim was checked this session and meets its bar in `.claude/docs/confidence.md`; a claim you cannot raise to its bar stays out and the reply names it unconfirmed. The `writing` skill holds, the index is updated, inbound links resolve.
 - A scripted rewrite copies the file first, never writes what it reads in one expression, and keeps every table cell.
 
 ## Anything that leaves the machine
@@ -39,11 +39,11 @@ A push, a pull request, a tracker transition, a ticket, a page, a message. A loc
 
 - Its units meet their sections, the gate has run, and it holds only your own work.
 - The person said yes to this action and its target, or the workspace's rules hand it to agents. A tracker transition is one the workspace allows an agent, never a merge, and a close only where the workspace hands it to agents.
-- No local path, no secret, no claim below its bar in `docs/agents/confidence.md`, written for someone with only the remote. A line another agent supplied is unconfirmed until you read its evidence or re-ran it; a line from memory, until you re-checked it at its source.
+- No local path, no secret, no claim below its bar in `.claude/docs/confidence.md`, written for someone with only the remote. A line another agent supplied is unconfirmed until you read its evidence or re-ran it; a line from memory, until you re-checked it at its source.
 
 ## A finished job or a handover
 
 - Every unit meets its section. Every board item of the job is at `done`, `done` with its ruling as the reason, or `on hold` with its reason in the log line, none left at `in progress` or `in review` without an owner, and `board.py check` exits 0. The report names the decisions taken alone, the unproved clauses, the items not met and what only the person can do. Nothing you started still runs.
 - A case-table job ends with a final pass of every case through the runners, on one fresh build with no change after it, every derived list (changed files, coverage scope) regenerated from it, the gate green on the same tree, every failure reproduced and explained, no defect left `open`, `fixing` or `fixed` without its reason, and the counts of `pass`, `fail`, `known` and `blocked`.
 - A job with no case table checked each claim against the code or a run, and the report says which held.
-- A pause or a handover stops where the tree builds, with the results in the item's `artifacts/evidence/`, the park card written, and the park handover where the board cannot hold the state (the `park` skill says which), every item moved to where it truly stands with the next step in its log line, claims released, and nothing only in a scratchpad.
+- A pause or a handover stops where the tree builds, with the results in the item's `evidence/`, the park card written, and the park handover where the board cannot hold the state (the `park` skill says which), every item moved to where it truly stands with the next step in its log line, claims released, and nothing only in a scratchpad.

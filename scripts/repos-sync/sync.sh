@@ -9,12 +9,11 @@ shopt -s nullglob
 repos=(source/*/)
 [ ${#repos[@]} -gt 0 ] || { echo "no source/ folder here — run this from the workspace root"; exit 1; }
 
-for repo in "${repos[@]}"; do
-  [ -d "$repo/.git" ] || continue
-  name=${repo%/}
+sync_repo() {
+  local repo=$1 name=${1%/} out cur dirty ff skip br up tgt
   if ! out=$(git -C "$repo" fetch --all --prune --tags 2>&1); then
     echo "$name: FETCH FAILED: $out"
-    continue
+    return
   fi
   ignore_noise "$repo"
   cur=$(git -C "$repo" branch --show-current)
@@ -32,4 +31,7 @@ for repo in "${repos[@]}"; do
     esac
   done
   echo "$name [${cur:-detached}]${dirty:+ dirty} ff:${ff:- none} skipped:${skip:- none}"
-done
+}
+
+git_repos=(); for r in "${repos[@]}"; do [ -d "$r/.git" ] && git_repos+=("$r"); done
+in_parallel sync_repo "${git_repos[@]}"

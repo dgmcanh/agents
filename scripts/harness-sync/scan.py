@@ -14,7 +14,7 @@ import argparse, json, os, re, sys
 KINDS = (  # kind, folder in the workspace, home when the item names no workspace
     ("skill", ".claude/skills", "../agents/skills"),
     ("rule", ".claude/rules", "rules.md"),
-    ("doc", "docs/agents", "../agents/docs"),
+    ("doc", ".claude/docs", "../agents/docs"),
 )
 SHARED = {"skill": "skills", "doc": "docs"}  # kind -> folder under ../agents
 DRAFT = re.compile(r"draft($|[-.])")

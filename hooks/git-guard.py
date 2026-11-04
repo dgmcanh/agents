@@ -20,34 +20,110 @@ FORCE = re.compile(AT + r"git\s+(?:-C\s+\S+\s+)?push\b[^\n;&|]*(\s--force(?:-wit
 COMMIT = re.compile(AT + r"git\s+(?:-C\s+\S+\s+)?commit\b", re.M)
 
 
+def blank(command):
+    """The command with heredoc bodies blanked, and each body with the offset of its `<<` in that text."""
+    out, docs, last = "", [], 0
+    for m in HEREDOC.finditer(command):
+        out += command[last : m.start()]
+        docs.append((len(out), m.group(2).strip("\n")))
+        out += m.group(0).split("\n", 1)[0]
+        last = m.end()
+    return out + command[last:], docs
+
+
 def live(command):
     """The command with heredoc bodies blanked, so only what the shell runs is matched."""
-    return HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
+    return blank(command)[0]
+
+
+def words(text):
+    """Shell words as (offset, word, expands); a separator comes back with expands None. Stops at an unclosed quote."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in " \t":
+            i += 1
+        elif c == "#":
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif c in ";&|()\n":
+            j = i + 2 if c in "&|" and text[i + 1 : i + 2] == c else i + 1
+            out.append((i, text[i:j], None))
+            i = j
+        else:
+            start, buf, exp, quote = i, [], False, None
+            while i < n and (quote or text[i] not in " \t;&|()\n"):
+                c = text[i]
+                if quote == "'" and c != "'" or quote == '"' and c not in '"\\':
+                    exp |= quote == '"' and c in "$`"
+                    buf.append(c)
+                elif c == quote:
+                    quote = None
+                elif c == "\\" and i + 1 < n:
+                    i += 1
+                    buf.append(text[i])
+                elif c in "'\"":
+                    quote = c
+                else:
+                    exp |= c in "$`"
+                    buf.append(c)
+                i += 1
+            if quote:
+                return out
+            out.append((start, "".join(buf), exp))
+    return out
+
+
+def commit(text):
+    """The arguments of the first `git [-C x] commit` at a command position, with its start and end offsets."""
+    ws = words(text)
+    for k, (pos, w, e) in enumerate(ws):
+        if w != "git" or e is None or (k and ws[k - 1][2] is not None):
+            continue
+        j = k + 1
+        while j + 1 < len(ws) and ws[j][1] in ("-C", "-c"):
+            j += 2
+        if j < len(ws) and ws[j][1] == "commit":
+            rest = ws[j + 1 :]
+            stop = next((i for i, x in enumerate(rest) if x[2] is None), len(rest))
+            return rest[:stop], pos, rest[stop][0] if stop < len(rest) else len(text)
+    return None
 
 
 def message(command):
     """The commit message the command passes, or None when it passes none we can read."""
-    m = COMMIT.search(live(command))
-    if not m:
+    text, docs = blank(command)
+    found = commit(text)
+    if not found:
         return None
-    start = command.find(m.group(0).lstrip(";&|(`$ \t\n"))
-    rest = command[start:]
-    doc = HEREDOC.search(rest)
-    head = rest.split("\n", 1)[0]
-    if doc and ("-F" in head or "--file" in head or "$(cat" in head):
-        return doc.group(2).strip("\n")
-    parts = [
-        p[1] for p in re.findall(r"(?:-[a-zA-Z]*m|--message)\s+(['\"])(.*?)\1", re.split(r"&&|;|\|\|", head)[0], re.S)
-    ]
-    if parts:
-        return "\n\n".join(parts)
-    f = re.search(r"(?:-F|--file)\s+([^\s;&|]+)", head)
-    if f and f.group(1) != "-":
-        try:
-            return open(f.group(1), encoding="utf-8").read().strip("\n")
-        except OSError:
-            return None
-    return None
+    args, start, end = found
+    doc = next((body for at, body in docs if start < at < end), None)
+    parts, i = [], 0
+    while i < len(args):
+        w = args[i][1]
+        if re.fullmatch(r"-[a-zA-Z]*m|--message", w) and i + 1 < len(args):
+            i += 1
+            value, exp = args[i][1], args[i][2]
+            if not exp:
+                parts.append(value)
+            elif value.startswith("$(cat") and doc is not None:
+                parts.append(doc)
+            elif not parts:
+                return None
+        elif w.startswith("--message="):
+            if args[i][2]:
+                return None
+            parts.append(w.split("=", 1)[1])
+        elif re.fullmatch(r"-[a-zA-Z]*F|--file", w) and i + 1 < len(args):
+            path = args[i + 1][1]
+            if path == "-":
+                return doc
+            try:
+                return open(path, encoding="utf-8").read().strip("\n")
+            except OSError:
+                return None
+        i += 1
+    return "\n\n".join(parts) if parts else None
 
 
 def problems(msg):
@@ -93,7 +169,7 @@ def main():
         )
     if FORCE.search(run):
         return ask(
-            "Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the stacked-PR flow that the workspace's docs/agents/pr-workflow.md owns, and it needs the user's yes."
+            "Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the stacked-PR flow that the workspace's .claude/docs/pr-workflow.md owns, and it needs the user's yes."
         )
     msg = message(command)
     if msg is None:

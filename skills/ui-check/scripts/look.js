@@ -96,7 +96,8 @@
     const n = v.endsWith('%') ? (parseFloat(v) / 100) * Math.min(r.width, r.height) : px(v)
     return Math.min(n, Math.min(r.width, r.height) / 2)
   }
-  const INTERACTIVE = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=option], [role=menuitem], [tabindex]'
+  const POINTER = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=option], [role=menuitem]'
+  const INTERACTIVE = `${POINTER}, [tabindex]`
   const LABELLED = 'button, label, h1, h2, h3, h4, h5, h6, summary, a[href], [role=tab], [role=option], [role=menuitem]'
   const ONE_LINE = 'button, summary, [role=tab], [role=option], [role=menuitem], label:has(> input[type=radio]), label:has(> input[type=checkbox])'
   const CONTROL = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea'
@@ -125,10 +126,14 @@
     if (de.scrollWidth > de.clientWidth + 1) say('page-overflow', 'broken', de, { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth }, `the page scrolls sideways: ${de.scrollWidth}px of content in a ${de.clientWidth}px viewport`)
     const tops = [...document.querySelectorAll(':popover-open, dialog[open]')].filter((d) => !d.matches(':modal')).map((d) => ({ d, r: rect(d) }))
     const all = [root, ...root.querySelectorAll('*')].filter(visible)
-    const targets = all.filter((el) => el.matches(INTERACTIVE) && !el.disabled && !el.closest('[inert]') && el.tabIndex >= 0 && !(el.matches('a') && prose(el))).map((el) => {
+    // a radio or checkbox hidden by sr-only styling is tapped through its label, so the label is the target
+    const hiddenBox = [...root.querySelectorAll('input[type=radio], input[type=checkbox]')].filter((i) => !all.includes(i) && !i.disabled && i.closest('label') && visible(i.closest('label'))).map((i) => i.closest('label'))
+    const targets = [...all, ...new Set(hiddenBox)].filter((el) => (el.matches(INTERACTIVE) || hiddenBox.includes(el)) && !el.disabled && !el.closest('[inert]') && (el.tabIndex >= 0 || hiddenBox.includes(el)) && !(el.matches('a') && prose(el))).map((el) => {
       const box = el.matches('input[type=radio], input[type=checkbox]') && el.closest('label') ? rect(el.closest('label')) : rect(el)
       const r = box.width < 44 || box.height < 44 ? hitRect(el, box) : box
-      return { el, r, small: r.width < 24 || r.height < 24 }
+      // a box that takes focus only so its keys scroll it is no pointer target
+      const o = cs(el), scroll = !el.matches(POINTER) && ((el.scrollWidth > el.clientWidth && /auto|scroll/.test(o.overflowX)) || (el.scrollHeight > el.clientHeight && /auto|scroll/.test(o.overflowY)))
+      return { el, r, scroll, small: r.width < 24 || r.height < 24 }
     }).filter((t) => t.r.width >= 1 && t.r.height >= 1)
     for (const el of all) {
       const c = cs(el), r = rect(el), t = text(el)
@@ -178,11 +183,11 @@
       const tg = targets.find((x) => x.el === el)
       if (tg) {
         const w = Math.round(tg.r.width), h = Math.round(tg.r.height), cx = (tg.r.left + tg.r.right) / 2, cy = (tg.r.top + tg.r.bottom) / 2
-        if (tg.small) {
-          const crowded = targets.some((o) => o.el !== el && (dist(cx, cy, o.r) < 12 || (o.small && Math.hypot(cx - (o.r.left + o.r.right) / 2, cy - (o.r.top + o.r.bottom) / 2) < 24)))
+        if (tg.small && !tg.scroll) {
+          const crowded = targets.some((o) => o.el !== el && !o.scroll && (dist(cx, cy, o.r) < 12 || (o.small && Math.hypot(cx - (o.r.left + o.r.right) / 2, cy - (o.r.top + o.r.bottom) / 2) < 24)))
           const unread = tg.r.unread ? '; its centre is off the viewport or covered, so only its box was read' : ''
           say('tap-target', crowded ? 'broken' : 'bad', el, { width: w, height: h, crowded }, `a ${w}×${h}px target${crowded ? ' with another target inside its 24px circle' : ', spaced'}; WCAG 2.5.8 asks 24×24${unread}`)
-        } else if (coarse && (w < 44 || h < 44)) say('tap-target', 'bad', el, { width: w, height: h, coarse: true }, `a ${w}×${h}px target on a touch screen; 44×44 is the platform floor${tg.r.unread ? '; only its box was read' : ''}`)
+        } else if (coarse && !tg.scroll && (w < 44 || h < 44)) say('tap-target', 'bad', el, { width: w, height: h, coarse: true }, `a ${w}×${h}px target on a touch screen; 44×44 is the platform floor${tg.r.unread ? '; only its box was read' : ''}`)
         for (const { d, r: tr } of tops) if (!d.contains(el) && r.left < tr.right - 4 && r.right > tr.left + 4 && r.top < tr.bottom - 4 && r.bottom > tr.top + 4) say('covered-tabbable', 'bad', el, { under: path(d) }, `a focusable control sits under the open ${d.tagName.toLowerCase()}: Tab must not land on it while the ${d.tagName.toLowerCase()} is open`)
       }
       // the words
@@ -232,6 +237,7 @@
   const SIZE = ['width', 'height', 'min-height', 'max-height']
   const PLACE = /^(margin-|top$|right$|bottom$|left$)/
   const AT_ONCE = ['outline-width', 'outline-color']
+  const INHERITED = ['color', 'font-size', 'visibility']
   const ids = new WeakMap()
   let nextId = 1
   const idOf = (el) => { if (!ids.has(el)) ids.set(el, nextId++); return ids.get(el) }
@@ -254,7 +260,9 @@
       s._bc = borderContrast(el)
       map[idOf(el)] = s
     }
-    captures[name] = { map, dark: matchMedia('(prefers-color-scheme: dark)').matches, at: performance.now() }
+    const up = base.parentElement
+    const outer = up && { _id: idOf(up), ...Object.fromEntries(INHERITED.map((p) => [p, cs(up).getPropertyValue(p)])) }
+    captures[name] = { map, outer, dark: matchMedia('(prefers-color-scheme: dark)').matches, at: performance.now() }
     return Object.keys(map).length
   }
   const COVER = {
@@ -286,7 +294,10 @@
       const sa = A.map[id], sb = B.map[id], el = sb._el
       // a size that follows a changed or an entering descendant is that descendant's own motion, whatever else the box changed
       const follows = Object.keys(changedOf).some((o) => o !== id && el.contains(B.map[o]._el)) || entering.some((o) => el.contains(B.map[o]._el))
-      const own = follows ? changed.filter((k) => !SIZE.includes(k)) : changed
+      // an inherited value equal to the parent's in both captures moves with the parent, which is judged on its own
+      const up = (C) => { const id = ids.get(el.parentElement); return C.map[id] ?? (C.outer?._id === id ? C.outer : undefined) }
+      const pa = up(A), pb = up(B)
+      const own = (follows ? changed.filter((k) => !SIZE.includes(k)) : changed).filter((k) => !(INHERITED.includes(k) && pa && pb && pa[k] === sa[k] && pb[k] === sb[k]))
       if (!own.length) continue
       const missing = scheme ? [] : own.filter((k) => !AT_ONCE.includes(k) && !DISCRETE.includes(k) && !covers(k, sb._tp, sb._td) && !covers(k, sa._tp, sa._td))
       const discrete = scheme ? [] : own.filter((k) => DISCRETE.includes(k) && !/allow-discrete/.test(sb._tb) && !/allow-discrete/.test(sa._tb))

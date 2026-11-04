@@ -5,7 +5,7 @@ type: Agent Rulebook
 
 This page is the standing runbook for the work around a pull request: prove the change works before the PR exists, and record the proof after it does. It sits on top of the `manual-test` skill — that skill is how you test; this page is when, around a PR.
 
-A workspace's own `docs/agents/pr-workflow.md` points here and adds only what is that workspace's own: how many PRs a change becomes, where the proof is posted after the PR opens, and whether opening a PR needs approval first.
+A workspace's own `.claude/docs/pr-workflow.md` points here and adds only what is that workspace's own: how many PRs a change becomes, where the proof is posted after the PR opens, and whether opening a PR needs approval first.
 
 ## Before opening the PR
 
@@ -33,7 +33,7 @@ Do not open a PR on an untested change.
 An open PR is not handed back until the review bots and CI are settled. **Start watching in the same turn the PR opens, without being asked, and again after every push to it.** Poll it (`gh pr checks`, `gh pr view --comments`, the review-thread API) until both are done.
 
 - **Every bot comment gets checked, not trusted** — a claim is a lead until you verify it against the code, and against a run when the behaviour is ambiguous. A wrong or stale claim is dropped.
-- **Apply the fix where the claim is valid**, then push it to the branch once the person has said yes to that push, per `## Anything that leaves the machine` in `docs/agents/definition-of-done.md`.
+- **Apply the fix where the claim is valid**, then push it to the branch once the person has said yes to that push, per `## Anything that leaves the machine` in `.claude/docs/definition-of-done.md`.
 - **Resolve every thread you handled** — the valid ones you fixed and the wrong ones you dropped. Do not reply; resolving is the answer. A reply is a comment on an external system, so it still needs approval first.
 - **CI goes green.** Fix failures until every required check passes. A red check is never explained away and never left for the reviewer.
 - **Say what you did** in your reply: which bot claims were valid and fixed, which were wrong and why, and the final check status.

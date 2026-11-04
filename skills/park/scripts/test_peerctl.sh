@@ -6,8 +6,9 @@ unset TERM_PROGRAM PEERCTL_TABS   # no VS Code tab for a fake peer, even when th
 FAKE=$(mktemp -d)
 cat > "$FAKE/claude" <<'FAKE_EOF'
 #!/bin/sh
-# echoes its lines; pc-prompt asks a permission question, pc-crash exits 3, pc-hang ignores /exit
-echo "fake claude $* tabs=${PEERCTL_TABS:-unset}"
+# echoes its lines after a ❯ prompt; pc-slow draws it after 2 s, pc-prompt asks a permission question, pc-crash exits 3, pc-hang ignores /exit
+case "$*" in *pc-slow*) sleep 2;; esac
+echo "fake claude $* tabs=${PEERCTL_TABS:-unset} sock=${PEER_TABS_SOCK:-unset} ❯"
 case "$*" in *pc-crash*) exit 3;; *pc-prompt*) echo "Do you want to proceed?";; esac
 while IFS= read -r l; do echo "$l"; [ "$l" = /exit ] && case "$*" in *pc-hang*) ;; *) exit 0;; esac; done
 FAKE_EOF
@@ -42,6 +43,8 @@ has "$(uv run "$P" screen pc-fake)" "hello there" && ok "type: the peer got the 
 uv run "$P" key pc-fake esc; sleep 1
 has "$(uv run "$P" screen pc-fake)" '^[' && ok "key esc reaches the peer" || bad "key esc: screen: $(uv run "$P" screen pc-fake)"
 uv run "$P" key pc-fake enter
+uv run "$P" start pc-slow --cwd "$FAKE" >/dev/null; t0=$(date +%s); uv run "$P" type pc-slow late hello; t1=$(date +%s)
+[ $((t1 - t0)) -ge 2 ] && has "$(uv run "$P" screen pc-slow)" "late hello" && ok "type right after start waits for the input prompt before it types" || bad "type did not wait for the prompt: $((t1 - t0)) s, screen: $(uv run "$P" screen pc-slow)"
 has "$(uv run "$P" context pc-fake)" "no transcript yet" && ok "context on a peer with no transcript" || bad "context: $(uv run "$P" context pc-fake 2>&1)"
 echo done > "$FAKE/done.txt"
 has "$(uv run "$P" watch pc-fake "$FAKE/done.txt" 1)" "wrote $FAKE/done.txt" && ok "watch returns on the file" || bad "watch on the file"
@@ -50,6 +53,15 @@ uv run "$P" start pc-prompt --cwd "$FAKE" >/dev/null; sleep 1
 has "$(uv run "$P" watch pc-prompt "" 1)" "permission prompt" && ok "watch returns at a permission prompt" || bad "watch at a prompt"
 uv run "$P" focus pc-fake
 [ "$(tmux -L "$PEERCTL_SOCKET" display -p -t 'peers:' '#{window_name}')" = pc-fake ] && ok "focus makes the peer the current window" || bad "focus: current window $(tmux -L "$PEERCTL_SOCKET" display -p -t 'peers:' '#{window_name}')"
+
+uv run "$P" start pc-bg --cwd "$FAKE" >/dev/null; sleep 1
+sid=$(uv run "$P" screen pc-bg | sed -n 's/.*--session-id \([^ ]*\).*/\1/p' | head -1)
+TD="$HOME/.claude/projects/$(printf %s "$FAKE" | sed 's/[^A-Za-z0-9]/-/g')"; mkdir -p "$TD"
+printf '%s\n' '{"type":"system","subtype":"turn_duration","pendingBackgroundAgentCount":1}' > "$TD/$sid.jsonl"
+has "$(uv run "$P" watch pc-bg "" 0.2)" "still working" && ok "watch keeps waiting while the peer's background agent runs" || bad "watch on a pending background agent"
+printf '%s\n' '{"type":"system","subtype":"turn_duration","pendingBackgroundAgentCount":0}' > "$TD/$sid.jsonl"
+has "$(uv run "$P" watch pc-bg "" 0.2)" "ended its turn" && ok "watch returns when the turn ends with no background agent" || bad "watch on an ended turn"
+rm -rf "$TD"
 
 uv run "$P" start pc-crash --cwd "$FAKE" >/dev/null; sleep 1
 has "$(uv run "$P" list)" "pc-crash dead" && ok "a crashed peer stays listed as dead" || bad "crash: list: $(uv run "$P" list)"
@@ -79,6 +91,23 @@ has "$out" "VS Code tab opened" && ok "start in a tabbed chain says it opened a 
 has "$(cat "$FAKE/open.log" 2>&1)" "-g vscode://canhdm.peer-tabs/open?name=pc-tab&socket=$PEERCTL_SOCKET" && ok "start opens the peer-tabs URI" || bad "open.log: $(cat "$FAKE/open.log" 2>&1)"
 has "$(uv run "$P" screen pc-tab)" "tabs=1" && ok "a peer of a tabbed chain inherits the tab setting" || bad "tab env: $(uv run "$P" screen pc-tab)"
 [ "$(wc -l < "$FAKE/open.log" | tr -d ' ')" = 1 ] && ok "a start outside a tabbed chain opens no tab" || bad "open.log has $(wc -l < "$FAKE/open.log") lines"
+tmux -L "$PEERCTL_SOCKET" new-window -d -n pc-caller "PATH=\"$PATH\" PEERCTL_SOCKET=$PEERCTL_SOCKET PEERCTL_TABS=1 uv run \"$P\" focus pc-tab"; sleep 2
+has "$(cat "$FAKE/open.log")" "-g vscode://canhdm.peer-tabs/focus?name=pc-tab&socket=$PEERCTL_SOCKET&from=pc-caller" && ok "focus from a peer's window names the caller, so its tab takes the view only when the caller's holds it" || bad "focus open.log: $(cat "$FAKE/open.log")"
+uv run "$P" focus pc-tab
+[ "$(wc -l < "$FAKE/open.log" | tr -d ' ')" = 2 ] && ok "focus outside a tabbed chain asks for no tab" || bad "focus outside tabs: open.log has $(wc -l < "$FAKE/open.log") lines"
+
+# a window's peer-tabs socket: a start from a terminal that has PEER_TABS_SOCK reaches that window, not the active one
+uv run python -c 'import socket, sys
+s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen()
+while True:
+    c, _ = s.accept(); open(sys.argv[2], "a").write(c.recv(4096).decode()); c.close()' "$FAKE/pt.sock" "$FAKE/sock.log" & srv=$!; sleep 1
+PEER_TABS_SOCK="$FAKE/pt.sock" PEERCTL_TABS=1 uv run "$P" start pc-sock --cwd "$FAKE" >/dev/null; sleep 1
+has "$(cat "$FAKE/sock.log" 2>&1)" "vscode://canhdm.peer-tabs/open?name=pc-sock&socket=$PEERCTL_SOCKET" && ok "start with PEER_TABS_SOCK reaches the window's own socket" || bad "sock.log: $(cat "$FAKE/sock.log" 2>&1)"
+[ "$(wc -l < "$FAKE/open.log" | tr -d ' ')" = 2 ] && ok "start over the socket opens no URI" || bad "open.log grew to $(wc -l < "$FAKE/open.log") lines"
+has "$(uv run "$P" screen pc-sock)" "sock=$FAKE/pt.sock" && ok "a peer inherits the caller's PEER_TABS_SOCK, so its own peers land in the same window" || bad "sock env: $(uv run "$P" screen pc-sock)"
+PEER_TABS_SOCK="$FAKE/gone.sock" PEERCTL_TABS=1 uv run "$P" start pc-nosock --cwd "$FAKE" >/dev/null; sleep 1
+[ "$(wc -l < "$FAKE/open.log" | tr -d ' ')" = 3 ] && ok "start with a dead socket falls back to the URI" || bad "fallback: open.log has $(wc -l < "$FAKE/open.log") lines"
+kill $srv 2>/dev/null
 uv run "$P" stop pc-tab >/dev/null
 
 # close-tab walks up to the claude process: sh linked as claude stands in; ps names a shebang script by its interpreter, and a copied sh is killed

@@ -26,23 +26,21 @@ landed() {
   return 1
 }
 
-shopt -s nullglob
-for repo in source/*/ bench/*/; do
-  [ -d "$repo/.git" ] || continue
-  repo=${repo%/}
+prune_repo() {
+  local repo=$1 slug prs merged closed open main wts dets busy gone kept path branch head br c note
 
   # stale admin records for directories that are already gone
   git -C "$repo" worktree prune
   ignore_noise "$repo"
 
   slug=$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##')
-  [ -z "$slug" ] && continue
-  merged=$(gh pr list --repo "$slug" --state merged --limit 1000 \
-    --json headRefName,headRefOid --jq '.[] | "\(.headRefName) \(.headRefOid)"' 2>/dev/null) ||
-    { echo "$repo: gh pr list failed, skipped"; continue; }
-  # --state closed includes merged PRs, hence the mergedAt filter
-  closed=$(gh pr list --repo "$slug" --state closed --limit 1000 --json headRefName,headRefOid,number,mergedAt \
-    --jq '.[] | select(.mergedAt == null) | "\(.headRefName) \(.headRefOid) \(.number)"' 2>/dev/null)
+  [ -z "$slug" ] && return
+  # one call: --state closed holds the merged PRs too, told apart by mergedAt
+  prs=$(gh pr list --repo "$slug" --state closed --limit 1000 --json headRefName,headRefOid,number,mergedAt \
+    --jq '.[] | "\(.headRefName) \(.headRefOid) \(.number) \(.mergedAt != null)"' 2>/dev/null) ||
+    { echo "$repo: gh pr list failed, skipped"; return; }
+  merged=$(awk '$4=="true"{print $1, $2}' <<< "$prs")
+  closed=$(awk '$4=="false"{print $1, $2, $3}' <<< "$prs")
   open=" $(gh pr list --repo "$slug" --state open --limit 1000 \
     --json headRefName --jq '.[].headRefName' 2>/dev/null | tr '\n' ' ')"
 
@@ -111,4 +109,8 @@ for repo in source/*/ bench/*/; do
   if [ -n "$gone$kept" ]; then
     echo "$repo branches $([ "$br_yes" = 1 ] && echo deleted || echo would-delete):${gone:- none}${kept:+ kept:$kept}"
   fi
-done
+}
+
+shopt -s nullglob
+repos=(); for r in source/*/ bench/*/; do [ -d "$r/.git" ] && repos+=("${r%/}"); done
+in_parallel prune_repo "${repos[@]}"

@@ -107,5 +107,5 @@ It drives `agent-browser`, which must be on `PATH`; the `manual-test` skill's `r
 
 **The page stays local unless the user asks for a link** — "share", "publish", "artifact to share", "send to the team". This overrides the Artifact tool's own advice to publish finished work unasked.
 
-- **Write it into the workspace**, never the scratchpad: the path the ask names, or the board item's `artifacts/` folder. Hand back that path.
+- **Write it into the workspace**, never the scratchpad: the path the ask names, or the board item's folder. Hand back that path.
 - **Publish on the user's ask only**, through the workspace's outbound rule. Republish from the same file path to keep the URL, and keep the page and its source doc in step.

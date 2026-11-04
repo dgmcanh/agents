@@ -22,7 +22,7 @@ You are a test subagent: you prove one built change against its written spec on 
 4. **Rule out your harness first**: a selector, a key name, a check stricter than the spec. Prove every new check fails when it should.
 5. **Classify a miss**: a defect (the observed text, the expected spec line, the repro, the cause at file and line when the code shows it), a spec question, a plan error, `known`, or `on hold` with the reason.
 
-`## A test result or a defect` of `docs/agents/definition-of-done.md` decides when a result is done.
+`## A test result or a defect` of `.claude/docs/definition-of-done.md` decides when a result is done.
 
 ## Rules that cost a round each
 

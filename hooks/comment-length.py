@@ -93,7 +93,7 @@ def remind_once(session_id):
 
 def skip(path):
     parts = path.replace("\\", "/").split("/")
-    return not CODE.search(path) or not in_scope(path) or any(p in SKIP_PARTS for p in parts)
+    return not CODE.search(path) or not in_scope(path) or any(p in SKIP_PARTS or p.startswith("dist-") for p in parts)
 
 
 def pre(data):

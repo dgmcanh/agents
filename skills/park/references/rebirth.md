@@ -9,7 +9,7 @@ P=../agents/skills/park/scripts/peerctl.py   # from the workspace root; `uv run 
 1. **Measure, never guess**: `uv run $P context ~/.claude/projects/*/"$CLAUDE_CODE_SESSION_ID".jsonl <window>`, with `<window>` the model's context window in tokens (`1000000` for a 1M model).
 2. **Park** with the `park` skill: the card, the handover when the board cannot hold the state, and the line `renewals <n> of limit <limit>` in the handover, or in the log line of the item you move when there is no handover. At the limit, stop there and ask the person to start the successor.
 3. **Learn your own name** from `ListAgents`: its first line names this session.
-4. **Start the successor** with your own model, effort and tools, then type its first task; a prompt passed at start does not run. Read its screen once: the TUI with the task typed is the proof it started. `focus` makes it the current window of `peers`, which is what a person attached there sees; its VS Code tab opens by itself.
+4. **Start the successor** with your own model, effort and tools, then type its first task; a prompt passed at start does not run. Read its screen once: the TUI with the task typed is the proof it started. `focus` makes it the current window of `peers`, which is what a person attached there sees; its VS Code tab opens in the background, and `focus` brings it into view only when your own tab holds the view.
 
    ```sh
    uv run $P start <name>-<n+1> --model <model id> --effort <effort> --cwd <workspace root> --add-dir <folder> --tools '<tools>'

@@ -24,7 +24,7 @@ The wiring, with magit as the first instance:
 
 ## A look check without the app
 
-The `ui-check` pass needs Chrome over CDP, which a WKWebView does not offer. Serve the UI on the project's own Vite config with Tauri's `mockIPC` (`@tauri-apps/api/mocks`) placed ahead of the app's entry script; every UI state then loads from a URL query in agent-browser's Chrome, with no app build and no file added to the repository. A node script in the board item's `artifacts/` folder starts the server:
+The `ui-check` pass needs Chrome over CDP, which a WKWebView does not offer. Serve the UI on the project's own Vite config with Tauri's `mockIPC` (`@tauri-apps/api/mocks`) placed ahead of the app's entry script; every UI state then loads from a URL query in agent-browser's Chrome, with no app build and no file added to the repository. A node script in the board item's folder starts the server:
 
 ```js
 const { createServer } = await import(pathToFileURL(`${root}/node_modules/vite/dist/node/index.js`).href)

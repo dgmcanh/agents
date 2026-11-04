@@ -30,5 +30,5 @@ This page is the runbook for proving a Stop hook's send-back in a real Claude Co
 
 - `--setting-sources project` leaves out the user settings, so the user's plugins and their hooks stay out of the run.
 - A `CLAUDE.md` in any parent folder loads into the session, `--setting-sources project` or not. A scratch folder inside a workspace pulls that workspace's rules in.
-- A path the hook names relative to a workspace, such as `docs/agents/definition-of-done.md`, does not resolve in the scratch folder. The model there reports the read as blocked; judge the send-back, not that read.
+- A path the hook names relative to a workspace, such as `.claude/docs/definition-of-done.md`, does not resolve in the scratch folder. The model there reports the read as blocked; judge the send-back, not that read.
 - The Definition of Done gate keeps its once-per-session record in the temp folder, keyed by session id, and sends a turn back at most once per 30 minutes. A replay of the script with a made-up session id sets `TMPDIR` to a fresh folder, so it never shares a record with a live session.

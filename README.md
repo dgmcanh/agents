@@ -13,14 +13,14 @@ The shared Claude Code setup for every workspace under `~/workspace`. A rule, a 
 | `skills/planning-work/` | Splitting a scope into work blocks, items and one build order, plus the `business-specs` job: `SKILL.md` (the pipeline and the laws) and one `references/` file per job | the whole directory is symlinked into `.claude/skills/` |
 | `skills/claim-verify/` | Proving or refuting a claim somebody handed you, and hunting for what a change broke around it | the whole directory is symlinked into `.claude/skills/` |
 | `agents/` | The subagent roles `researcher`, `tester` and `reviewer`, as Claude Code agent definitions, each with its model and effort, the reviewer with read-only tools | the whole directory is symlinked as `.claude/agents/` |
-| `docs/work-size.md` | The size class of a unit of work, `S`, `M` or `L`, by the shape of the change | symlinked into `docs/agents/` |
-| `docs/subagent-reference.md` | The evidence behind the subagent rule in `rules.md`: our measured runs and usage, and what vendors and studies say | symlinked into `docs/agents/` |
-| `docs/ui-check-reference.md` | The evidence behind the `ui-check` skill: what our sessions measured about UI builds that reached the user with the look wrong, what studies measured about a model reviewing a screenshot, and the sources behind each threshold of its checklist | symlinked into `docs/agents/` |
-| `docs/test-case-reference.md` | The evidence behind the `test-design` skill: what the testing literature, the test design syllabi and the studies of agent-written tests say, and what our suites show | symlinked into `docs/agents/` |
-| `docs/board-reference.md` | The evidence behind the `board` skill: what other trackers and vendor guidance do, and what our runs on the board measured | symlinked into `docs/agents/` |
-| `docs/definition-of-done.md` | The stop point of every unit of work an agent hands over, read by `hooks/dod-gate.py` | symlinked into `docs/agents/` |
-| `docs/confidence.md` | The confidence score on a claim: the bands by the check behind it, the bands for a change, and the bar a claim meets before it goes into a doc or leaves the machine | symlinked into `docs/agents/` |
-| `skills/board/` | The work board: `.workspace/board/board.db` holding every topic, block, item and log line, the folders holding only run files, `scripts/board.py` to add, move, land, view, check and dump the items and to land the items whose pull requests merged, and `assets/page.py`, the kanban `board.html` renders through PyScript | the whole directory is symlinked into `.claude/skills/` |
+| `docs/work-size.md` | The size class of a unit of work, `S`, `M` or `L`, by the shape of the change | symlinked into `.claude/docs/` |
+| `docs/subagent-reference.md` | The evidence behind the subagent rule in `rules.md`: our measured runs and usage, and what vendors and studies say | symlinked into `.claude/docs/` |
+| `docs/ui-check-reference.md` | The evidence behind the `ui-check` skill: what our sessions measured about UI builds that reached the user with the look wrong, what studies measured about a model reviewing a screenshot, and the sources behind each threshold of its checklist | symlinked into `.claude/docs/` |
+| `docs/test-case-reference.md` | The evidence behind the `test-design` skill: what the testing literature, the test design syllabi and the studies of agent-written tests say, and what our suites show | symlinked into `.claude/docs/` |
+| `docs/board-reference.md` | The evidence behind the `board` skill: what other trackers and vendor guidance do, and what our runs on the board measured | symlinked into `.claude/docs/` |
+| `docs/definition-of-done.md` | The stop point of every unit of work an agent hands over, read by `hooks/dod-gate.py` | symlinked into `.claude/docs/` |
+| `docs/confidence.md` | The confidence score on a claim: the bands by the check behind it, the bands for a change, and the bar a claim meets before it goes into a doc or leaves the machine | symlinked into `.claude/docs/` |
+| `skills/board/` | The work board: `.workspace/board/board.db` holding every topic, block, item and log line, the folders holding only run files, `scripts/board.py` to add, move, land, view, check and dump the items and to land the items whose pull requests merged, and `assets/board.html`, the template of the kanban a person opens offline | the whole directory is symlinked into `.claude/skills/` |
 | `skills/tauri-builds/` | Building a Rust or Tauri app without filling the disk: where a build runs, what evidence keeps, the cleanup after an item, and `assets/cargo-config.toml`, the dev profile with small debug info | the directory is symlinked into `.claude/skills/`, and `assets/cargo-config.toml` is linked as the workspace's `.cargo/config.toml` |
 | `skills/park/` | Parking a topic — the short card at the workspace root, plus the handover on the board where the board cannot hold the state — and a session's rebirth with `scripts/peerctl.py` (`references/rebirth.md`), with `vscode-peer-tabs/` for a VS Code terminal tab per peer | the whole directory is symlinked into `.claude/skills/` |
 | `skills/remove-project/` | Removing a project with every trace it left: folder, docs, board topic, worktrees, park card, installed app, jobs and memory notes | the whole directory is symlinked into `.claude/skills/` |
@@ -30,8 +30,8 @@ The shared Claude Code setup for every workspace under `~/workspace`. A rule, a 
 | `skills/test-design/` | Designing the test cases of a change at any layer: `SKILL.md` (what a case is, where the cases come from, the expected values, the cases never written, a bug fix, the check on the list) and `references/edge-cases.md` (the technique per shape of rule, and the error list) | the whole directory is symlinked into `.claude/skills/` |
 | `skills/artifact-write/` | Writing a plan, findings or write-up as an HTML page, kept local and published as an Artifact only when the user asks for a link: the page shape, side-by-side before/after diagrams, the SVG mechanics that fail silently, and `scripts/audit-artifact.mjs` — the headless render check | the whole directory is symlinked into `.claude/skills/` |
 | `skills/repos-sync/`, `skills/harness-learn/`, `skills/harness-sync/`, `skills/intake/` | Syncing every checkout and the open pull requests; learning from the transcripts and auditing the setup; bringing the wired workspaces' setups in step; filing what the user shows as board items. All but `repos-sync` run only by `/name` | each directory is symlinked into `.claude/skills/` |
-| `docs/doc-rules.md`, `docs/pr-workflow.md` | The doc and PR runbooks | the workspace's `docs/agents/<name>.md` reads it first, then adds its own deltas — or symlinks it when there are none |
-| `docs/llm-confidence-reference.md`, `docs/mermaid-diagrams.md`, `docs/plain-english-example.md`, `docs/tauri-startup-time.md`, `docs/opus-5-5-effort-medium-vs-high-2026-10-24.md`, `docs/claude-code/` | Notes with nothing workspace-specific in them | symlinked into `docs/agents/` |
+| `docs/doc-rules.md`, `docs/pr-workflow.md` | The doc and PR runbooks | the workspace's `.claude/docs/<name>.md` reads it first, then adds its own deltas — or symlinks it when there are none |
+| `docs/llm-confidence-reference.md`, `docs/mermaid-diagrams.md`, `docs/plain-english-example.md`, `docs/opus-5-5-effort-medium-vs-high-2026-10-24.md`, `docs/claude-code/` | Notes with nothing workspace-specific in them | symlinked into `.claude/docs/` |
 | `.python-version` | The Python version every agent Python run uses, `3.14`, uv-managed | `wire.sh` installs it with `uv python install`, links `<workspace>/.python-version` to it, and writes each hook command as `python<version>` |
 | `ruff.toml` | The ruff format and lint settings for Python files: line length 120, lint rules `E9` and `F` | `wire.sh` links `<workspace>/ruff.toml` to it |
 | `wire.sh` | Creates every symlink above for one workspace | `agents/wire.sh <workspace>` |
@@ -39,7 +39,7 @@ The shared Claude Code setup for every workspace under `~/workspace`. A rule, a 
 ## What never comes here
 
 - `.claude/settings.json` and `settings.local.json` — permissions and hooks stay per workspace.
-- A workspace's `CLAUDE.md`, its `docs/agents/README.md`, and the `SKILL.md` of the `writing` skill — those are routers into workspace paths. A workspace that adds testing rules of its own writes its own `manual-test/SKILL.md` too, reading the shared one as its base.
+- A workspace's `CLAUDE.md`, its `.claude/docs/README.md`, and the `SKILL.md` of the `writing` skill — those are routers into workspace paths. A workspace that adds testing rules of its own writes its own `manual-test/SKILL.md` too, reading the shared one as its base.
 - A skill only one workspace uses: `pr-review` and `confluence-write` stay in `alteos`.
 
 ## Adding a workspace
@@ -48,7 +48,7 @@ The shared Claude Code setup for every workspace under `~/workspace`. A rule, a 
 agents/wire.sh <workspace-dir>
 ```
 
-`wire.sh` adds the shared hooks and the `../agents` read permission to that workspace's `.claude/settings.json`, and warns when its `CLAUDE.md` lacks the line `@../agents/rules.md`; at the next session start, choose "Yes, allow external imports", the dialog's second option. Then give it `docs/agents/{doc-rules,pr-workflow}.md` that read the base first and hold only its own deltas. `wire.sh` symlinks the shared `manual-test/SKILL.md` for you; replace it with a real file — reading the shared one as its base — only once the workspace has testing rules of its own.
+`wire.sh` adds the shared hooks and the `../agents` read permission to that workspace's `.claude/settings.json`, and warns when its `CLAUDE.md` lacks the line `@../agents/rules.md`; at the next session start, choose "Yes, allow external imports", the dialog's second option. Then give it `.claude/docs/{doc-rules,pr-workflow}.md` that read the base first and hold only its own deltas. `wire.sh` symlinks the shared `manual-test/SKILL.md` for you; replace it with a real file — reading the shared one as its base — only once the workspace has testing rules of its own.
 
 ## Adding or changing a rule
 

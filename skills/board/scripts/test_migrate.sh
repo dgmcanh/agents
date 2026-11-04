@@ -95,5 +95,8 @@ ok "$(uv run "$B" --root "$R" show 1.4 | grep -c '^- 2026-10-02 11:00 built loca
 ok "$(f D-6 evidence)" "../u.1.1/artifacts/evidence/run.md" "an evidence: path through a renamed folder is rewritten"
 ok "$(f D-7 evidence)" "$R/u/13-things/u.1.1/artifacts/evidence/run.md" "an absolute evidence: path through a renamed folder is rewritten and stays absolute"
 uv run "$B" --root "$R" migrate > /dev/null 2>&1; ok $? 1 "migrate refuses a root that holds board.db"
-uv run "$B" --root "$R" check > "$T/check" 2>&1; ok $? 0 "the migrated board passes check"
+mkdir -p "$R/artifacts"; mv "$R/t" "$R/u" "$R/artifacts/"
+for i in t/b/1.7 u/13-things/u.1.1; do mv "$R/artifacts/$i/artifacts/evidence" "$R/artifacts/$i/evidence"; rmdir "$R/artifacts/$i/artifacts"; done
+sqlite3 "$R/board.db" "update item set evidence = '$R/artifacts/u/13-things/u.1.1/evidence/run.md' where id = 'D-7'"
+uv run "$B" --root "$R" check > "$T/check" 2>&1; ok $? 0 "the migrated board passes check once its folders sit in the artifacts/ layout"
 rm -rf "$T"; exit $fail

@@ -11,7 +11,7 @@ You split work into items somebody can pick up, finish and prove. These laws hol
 
 **Never scope and never assign** — you split work already decided on, and who carries it is decided outside the plan. No delivery-scope document, no committed-versus-held-back split. A lane is the only grouping a plan names, and it says what runs beside what, never who runs it: no person, team, squad, role or assignee. Handed a scope decision, take it as given and start at the acceptance checklist.
 
-**Never estimate** — an item is measured by whether its output can be demonstrated, never by how long it takes. No story points, effort figure, t-shirt size, day count, due date, window, velocity, capacity table or burn-down, in a doc, a ticket or a reply, not "roughly" and not as a range. A points figure or target date on an upstream board, page or ticket stays upstream. The size class S, M or L of `docs/agents/work-size.md` is the shape of a change, not an estimate, and stays allowed.
+**Never estimate** — an item is measured by whether its output can be demonstrated, never by how long it takes. No story points, effort figure, t-shirt size, day count, due date, window, velocity, capacity table or burn-down, in a doc, a ticket or a reply, not "roughly" and not as a range. A points figure or target date on an upstream board, page or ticket stays upstream. The size class S, M or L of `.claude/docs/work-size.md` is the shape of a change, not an estimate, and stays allowed.
 
 Asked for a date, a duration, a capacity answer, a phase plan or who builds a block: say this workspace does not plan that, and hand back the sequence, the lanes and the day-one items.
 
@@ -57,7 +57,7 @@ A `development` doc changes when the plan changes, not when the design does. It 
 
 ## A block is done when all of it is tested
 
-`docs/agents/definition-of-done.md` (in the workspace) owns when an item and a block are done; built is not tested and tested is not done. The plan's own part:
+`.claude/docs/definition-of-done.md` (in the workspace) owns when an item and a block are done; built is not tested and tested is not done. The plan's own part:
 
 - **Starting the next block means starting to write its code.** Opening its plan or deriving its cases while the block behind it still has an untested item does not count as a start.
 - **A defect the block owns is fixed before it closes. One it does not own is routed**, naming the block and the item that owns it, and the block closes with that routing recorded.

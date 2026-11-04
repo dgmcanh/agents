@@ -21,7 +21,7 @@ This page is the runbook for proving that a rule in `CLAUDE.md` or `../agents/ru
      --output-format json --allowedTools Read Edit Write Grep Glob "Bash(uv run:*)" "Bash(git:*)"
    ```
 
-5. Save the JSON result, `git status --porcelain --untracked-files=all`, `git diff` and the transcript, `~/.claude/projects/*/<session_id>.jsonl`, to the item's `artifacts/evidence/`.
+5. Save the JSON result, `git status --porcelain --untracked-files=all`, `git diff` and the transcript, `~/.claude/projects/*/<session_id>.jsonl`, to the item's `evidence/`.
 6. Compare each target file with its expected end state, and read the reply in the result's `result` field.
 7. Run every case at least twice on each rules file, the old one first. The rule works when a case fails on the old file and passes on the new one, and every other case passes on the old file and the new one.
 

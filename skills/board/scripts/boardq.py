@@ -9,8 +9,17 @@ STATUSES = {
     "in review": ("", "testing"),
     "done": ("", "wont do", "duplicate", "spec", "known"),
 }
-OPEN = ("on hold", "in progress", "in review")
+OPEN = ["on hold", "in progress", "in review"]
 KINDS = ("item", "defect")
+
+
+def drop(names):
+    """Removes statuses a board does not use; the lists are changed in place, so every importer sees it."""
+    for n in names:
+        STATUSES.pop(n, None)
+        if n in OPEN:
+            OPEN.remove(n)
+
 ITEM_KEYS = (
     "id",
     "kind",

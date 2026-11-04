@@ -3,7 +3,6 @@
 Usage: board.py [--root DIR] ls|find|show|topic|add|mv|log|land|prs|view|url|json|check|rm|migrate ... (board.py -h for the arguments)"""
 
 import argparse
-import base64
 import datetime
 import glob
 import json
@@ -40,10 +39,10 @@ def holds_proof(path):
 
 
 def has_evidence(d, it):
-    """True when the item folder's artifacts/evidence/ holds proof, or `evidence:` names proof outside the folder and no parked prompt."""
+    """True when the item folder's evidence/ holds proof, or `evidence:` names proof outside the folder and no parked prompt."""
     linked = it.get("evidence", "").partition("#")[0]
     target = os.path.normpath(os.path.join(d, linked)) if linked else ""
-    return holds_proof(os.path.join(d, "artifacts", "evidence")) or bool(
+    return holds_proof(os.path.join(d, "evidence")) or bool(
         target
         and not linked.endswith(".prompt.md")
         and not (d + os.sep).startswith(target + os.sep)
@@ -76,7 +75,7 @@ def db(root, write=False):
 
 
 def folder(root, it):
-    return os.path.join(root, *it["path"].split("/"))
+    return os.path.join(root, "artifacts", *it["path"].split("/"))
 
 
 def find(conn, ref):
@@ -120,13 +119,15 @@ def add_log(conn, it, status, reason, owner, note, at=None):
     )
 
 
-def set_status(root, conn, it, status, reason=None, owner=None, note="", pr=None, evidence=None):
+def set_status(root, conn, it, status, reason=None, owner=None, note="", pr=None, evidence=None, drop_pr=()):
     status, reason = checked(status, reason)
+    if missing := [u for u in drop_pr if u not in it.get("pr", "").split()]:
+        sys.exit(f"{it['id']}: no such pull request on the item: {' '.join(missing)}")
     if evidence:
         it["evidence"] = evidence
     if status == "done" and not reason and not has_evidence(folder(root, it), it):
         sys.exit(
-            f"{it['id']}: done needs its proof first, a file under {os.path.join(folder(root, it), 'artifacts', 'evidence')}/ "
+            f"{it['id']}: done needs its proof first, a file under {os.path.join(folder(root, it), 'evidence')}/ "
             "or an evidence: path that exists; or a --reason when it will not be done"
         )
     it.update(status=status, reason=reason, since=now())
@@ -134,6 +135,8 @@ def set_status(root, conn, it, status, reason=None, owner=None, note="", pr=None
         it["owner"] = owner
     if pr:
         it["pr"] = " ".join(dict.fromkeys(it.get("pr", "").split() + [pr]))
+    if drop_pr:
+        it["pr"] = " ".join(u for u in it["pr"].split() if u not in drop_pr)
     conn.execute(
         "update item set status = ?, reason = ?, since = ?, owner = ?, pr = ?, evidence = ? where topic = ? and block = ? and id = ?",
         (status, reason, it["since"], it["owner"], it["pr"], it["evidence"], it["topic"], it["block"], it["id"]),
@@ -272,7 +275,16 @@ def cmd_mv(root, conn, args):
     it = find(conn, args.id)
     with conn:
         set_status(
-            root, conn, it, args.status, args.reason, args.owner or session(), args.note or "", args.pr, args.evidence
+            root,
+            conn,
+            it,
+            args.status,
+            args.reason,
+            args.owner or session(),
+            args.note or "",
+            args.pr,
+            args.evidence,
+            args.drop_pr,
         )
     page(root, conn)
 
@@ -288,8 +300,8 @@ def land(root, conn, it, sha):
     conn.execute(
         "update item set landed = ? where topic = ? and block = ? and id = ?", (sha, it["topic"], it["block"], it["id"])
     )
-    if it["status"] == "done":
-        add_log(conn, it, "done", it["reason"], it["owner"], f"landed {sha}")
+    if it["status"] == "done" or "in review" not in STATUSES:
+        add_log(conn, it, it["status"], it["reason"], it["owner"], f"landed {sha}")
     else:
         set_status(root, conn, it, "in review", "testing", note=f"landed {sha}")
 
@@ -342,7 +354,11 @@ def cmd_prs(root, conn, args):
                 print(f"warn {ref}: merged, but gh gave no merge commit")
             elif it and it["pr"].split() == urls:
                 land(root, conn, it, sha)
-                print(f"{ref}: every PR merged, landed {sha}")
+                if has_evidence(folder(root, it), it):
+                    set_status(root, conn, it, "done", note=f"every PR merged, landed {sha}; proof found")
+                    print(f"{ref}: every PR merged, landed {sha}, done on its proof")
+                else:
+                    print(f"{ref}: every PR merged, landed {sha}")
     page(root, conn)
 
 
@@ -356,22 +372,17 @@ def page(root, conn):
         return
     site = os.path.join(root, ".jira-site")
     here = os.path.dirname(os.path.abspath(__file__))
-    meta = dict(root=root, jira=open(site, encoding="utf-8").read().strip() if os.path.exists(site) else "")
     if conn.in_transaction:
         conn.commit()
-    fills = {
-        "__BOARD_META__": json.dumps(meta).replace("</", "<\\/"),
-        "__BOARD_DB__": base64.b64encode(
-            conn.serialize()
-        ).decode(),  # a consistent copy, whatever another process writes
-        "__BOARDQ__": open(os.path.join(here, "boardq.py"), encoding="utf-8").read(),
-        "__PAGE__": open(os.path.join(here, "..", "assets", "page.py"), encoding="utf-8").read(),
-    }
-    html = open(os.path.join(here, "..", "assets", "board.html"), encoding="utf-8").read()
-    for marker, text in fills.items():
-        if "</script" in text:
-            sys.exit(f"{marker}: its text holds </script, which would end the page's script early")
-        html = html.replace(marker, text)
+    data = dict(
+        root=root,
+        jira=open(site, encoding="utf-8").read().strip() if os.path.exists(site) else "",
+        statuses=list(STATUSES),
+        open=OPEN,
+        items=boardq.dump(conn),
+    )
+    template = open(os.path.join(here, "..", "assets", "board.html"), encoding="utf-8").read()
+    html = template.replace("__BOARD_DATA__", json.dumps(data).replace("</", "<\\/"))
     out = os.path.join(os.path.dirname(os.path.dirname(root)), "board.html")
     if os.path.exists(out) and open(out, encoding="utf-8").read() == html:
         return
@@ -429,7 +440,7 @@ def faults(root, conn):
         if it["evidence"].partition("#")[0].endswith(".prompt.md"):
             bad.append(f"{ref}: evidence: points at a parked prompt, which is never evidence")
         if it["status"] == "done" and not it["reason"] and not has_evidence(folder(root, it), it):
-            bad.append(f"{ref}: done with no reason, no artifacts/evidence/ and no evidence: path that exists")
+            bad.append(f"{ref}: done with no reason, no evidence/ and no evidence: path that exists")
         if it["fixes"] and it["fixes"] not in {r[2] for r in refs}:
             warns.append(f"warn {ref}: fixes {it['fixes']}, which is not on the board")
     if not os.path.isdir(root):
@@ -437,38 +448,38 @@ def faults(root, conn):
     topics = {r[0] for r in conn.execute("select id from topic")}
     blocks = {(r[0], r[2] or r[1]): r[1] for r in conn.execute("select topic, id, folder from block")}
 
-    def inside(rel, path):
-        for sub in dirs(path):
-            if sub in ("evidence", "work"):
-                bad.append(f"{rel}/{sub}: run files go under artifacts/, proof in artifacts/evidence/")
+    art = os.path.join(root, "artifacts")
+    nested = "an artifacts/ folder inside artifacts/; its files go one level up"
+    shared = ("runs", "evidence")
 
-    for topic in dirs(root):
-        if topic in RESERVED:
-            continue
+    def inside(rel, path):
+        if "artifacts" in dirs(path):
+            bad.append(f"{rel}/artifacts: {nested}")
+
+    for name in dirs(root):
+        if name != "artifacts":
+            bad.append(f"{name}: the board root holds only board.db, .jira-site and artifacts/")
+    for topic in dirs(art) if os.path.isdir(art) else []:
         if topic not in topics:
             bad.append(f"{topic}: a folder with no topic row")
             continue
-        for name in dirs(os.path.join(root, topic)):
+        for name in dirs(os.path.join(art, topic)):
             rel = f"{topic}/{name}"
-            if name in ("artifacts", "runs"):
-                continue
-            if name in ("evidence", "work"):
-                bad.append(f"{rel}: run files go under artifacts/, proof in artifacts/evidence/")
+            if name == "artifacts":
+                bad.append(f"{rel}: {nested}")
             elif (topic, name) in blocks:
                 bid = blocks[(topic, name)]
-                for sub in dirs(os.path.join(root, topic, name)):
-                    if sub in ("artifacts", "runs"):
-                        continue
-                    if sub in ("evidence", "work"):
-                        bad.append(f"{rel}/{sub}: run files go under artifacts/, proof in artifacts/evidence/")
-                    elif (topic, bid, sub) not in refs:
-                        bad.append(f"{rel}/{sub}: a folder under a block with no item row")
-                    else:
-                        inside(f"{rel}/{sub}", os.path.join(root, topic, name, sub))
+                for sub in dirs(os.path.join(art, topic, name)):
+                    if sub == "artifacts":
+                        bad.append(f"{rel}/{sub}: {nested}")
+                    elif (topic, bid, sub) in refs:
+                        inside(f"{rel}/{sub}", os.path.join(art, topic, name, sub))
+                    elif sub not in shared:
+                        warns.append(f"warn {rel}/{sub}: a folder under a block with no item row")
             elif (topic, "", name) in refs:
-                inside(rel, os.path.join(root, topic, name))
-            else:
-                bad.append(f"{rel}: a folder under a topic with no block or item row")
+                inside(rel, os.path.join(art, topic, name))
+            elif name not in shared:
+                warns.append(f"warn {rel}: a folder under a topic with no block or item row")
     return bad, warns
 
 
@@ -485,7 +496,7 @@ def cmd_rm(root, conn, args):
     with conn:
         for table in ("log", "item", "block", "topic"):
             conn.execute(f"delete from {table} where {'id' if table == 'topic' else 'topic'} = ?", (args.topic,))
-    d = os.path.join(root, args.topic)
+    d = os.path.join(root, "artifacts", args.topic)
     print(f"{args.topic}: rows deleted" + (f"; its folder {d} is left for you to remove" if os.path.isdir(d) else ""))
     page(root, conn)
 
@@ -709,7 +720,8 @@ def main():
     s.add_argument("--owner")
     s.add_argument("--note")
     s.add_argument(
-        "--evidence", help="a path to the proof, relative to the item folder, when it lives outside artifacts/evidence/"
+        "--evidence",
+        help="a path to the proof, relative to the item folder, when it lives outside the item's evidence/",
     )
     s = sub.add_parser("mv", help="set the status and its reason")
     s.add_argument("id")
@@ -718,8 +730,10 @@ def main():
     s.add_argument("--owner")
     s.add_argument("--note")
     s.add_argument("--pr", help="a pull request url to add")
+    s.add_argument("--drop-pr", action="append", default=[], help="a pull request url to remove; repeatable")
     s.add_argument(
-        "--evidence", help="a path to the proof, relative to the item folder, when it lives outside artifacts/evidence/"
+        "--evidence",
+        help="a path to the proof, relative to the item folder, when it lives outside the item's evidence/",
     )
     s = sub.add_parser("log", help="append a note to the item's log; the status stays")
     s.add_argument("id")
@@ -742,6 +756,9 @@ def main():
     s.add_argument("topic")
     args = p.parse_args()
     r = root(args)
+    gone = os.path.join(r, "dropped-statuses")
+    if os.path.exists(gone):
+        boardq.drop(open(gone, encoding="utf-8").read().split("\n"))
     conn = db(r, write=args.cmd in ("add", "mv", "log", "land", "prs", "rm")) if args.cmd != "migrate" else None
     globals()["cmd_" + args.cmd](r, conn, args)
 

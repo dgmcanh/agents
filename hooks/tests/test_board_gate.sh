@@ -18,10 +18,10 @@ python3.14 "$B" --root "$WS/.workspace/board" mv DPT-77 in-review > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "an item at in review keeps it open"
 python3.14 "$B" --root "$WS/.workspace/board" mv DPT-77 on-hold --reason blocked > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item on hold closes it"
-mkdir -p "$WS/.workspace/board/t/DPT-77/artifacts/evidence"; touch "$WS/.workspace/board/t/DPT-77/artifacts/evidence/run.md"
+mkdir -p "$WS/.workspace/board/artifacts/t/DPT-77/evidence"; touch "$WS/.workspace/board/artifacts/t/DPT-77/evidence/run.md"
 python3.14 "$B" --root "$WS/.workspace/board" mv DPT-77 done > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item at done closes it again"
 python3.14 "$B" --root "$WS/.workspace/board" add t epic X-1 --title y --jira DPT-77 --status in-progress > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a jira field matches too"
-ok "$(gate "$WS/.workspace/board/t/epic/X-1/artifacts/notes.md" | grep -c deny)" "0" "a board file is never gated"
+ok "$(gate "$WS/.workspace/board/artifacts/t/epic/X-1/notes.md" | grep -c deny)" "0" "a board file is never gated"
 rm -rf "$T"; exit $fail

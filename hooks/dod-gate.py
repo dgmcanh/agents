@@ -4,7 +4,7 @@ a status cell is checked; a done claim after a code edit with no check run is se
 
 import ast, hashlib, json, os, re, shlex, sys, tempfile, time, warnings
 
-DOC_PATH = "docs/agents/definition-of-done.md"
+DOC_PATH = ".claude/docs/definition-of-done.md"
 DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "definition-of-done.md")
 WINDOW_S = 20 * 60
 STOP_COOLDOWN_S = 30 * 60
@@ -58,6 +58,8 @@ MOVES = {
 CHECK = re.compile(
     r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)"
 )
+# ponytail's skipped/risk line names what was not done, so it carries no done claim
+TRAILER = re.compile(r"\s*\**\s*(skipped|risks?|not checked|unchecked)\b", re.I)
 CLAIM = re.compile(
     r"\b(done|finished|completed?|fixed|verified|implemented|shipped|ready (?:for|to)|all (?:pass|green)|passes)\b",
     re.I,
@@ -531,7 +533,8 @@ def stop(data):
         if name == "Agent" and re.search(r"test", json.dumps(ti), re.I):
             checked = True
     # the size and answer lines carry a done claim; a word in the asks or the confidence line does not
-    head = "\n".join([line for line in (text or "").splitlines() if line.strip()][:3])
+    lines = [line for line in (text or "").splitlines() if line.strip() and not TRAILER.match(line)]
+    head = "\n".join(lines[:3])
     if not worked or checked or not CLAIM.search(head):
         return 0
     if not once(data.get("session_id"), "stop", STOP_COOLDOWN_S):

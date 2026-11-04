@@ -25,7 +25,7 @@ The score is the chance, from 0 to 100, that a claim is right. For a change, the
 | 0-49 | No source, not even memory. Run the check; only where it is out of reach, write the claim as `unknown` in the answer and leave it out of the score. |
 
 - **A run counts for the system it ran on.** A claim about production is run on production, or on a copy that runs the deployed commit with the production configuration. A claim about the code is run on the code under test.
-- **The owning source is the most trusted source in the workspace's source trust order that states the fact as scoped**, where the workspace has one, at `docs/agents/source-trust.md`. A workspace with none takes the source that defines the fact: the code for what the code does, the owner's page for a rule, the vendor doc for a library.
+- **The owning source is the most trusted source in the workspace's source trust order that states the fact as scoped**, where the workspace has one, at `.claude/docs/source-trust.md`. A workspace with none takes the source that defines the fact: the code for what the code does, the owner's page for a rule, the vendor doc for a library.
 
 ## A change
 

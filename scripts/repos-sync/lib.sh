@@ -62,6 +62,16 @@ closed_pr() {
   return 0
 }
 
+# in_parallel <fn> <repo>...: run <fn> <repo> for every repo at once, then print each one's output in the given order.
+in_parallel() {
+  local fn=$1 out i=0 r; shift
+  out=$(mktemp -d)
+  for r in "$@"; do i=$((i + 1)); "$fn" "$r" > "$out/$i" 2>&1 & done
+  wait
+  for ((r = 1; r <= i; r++)); do cat "$out/$r"; done
+  rm -rf "$out"
+}
+
 # ignore_noise <repo>: exclude nested worktree folders and node_modules symlinks (`node_modules/` misses a symlink),
 # which otherwise make the checkout read dirty, so every branch in it is skipped.
 ignore_noise() {

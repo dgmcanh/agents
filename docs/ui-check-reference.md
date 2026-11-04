@@ -3,7 +3,7 @@ type: Reference
 ---
 # UI check
 
-This page is the evidence behind the `ui-check` skill: what our sessions measured about UI builds that reached the user with the look wrong, what the studies measured about models reviewing a screenshot, and the sources behind each threshold in the skill's checklist. The full research notes, with every quote, are on the self board item `agents/chore/ui-harness`, in `artifacts/research-ui-quality.md`, `research-motion-mobile.md` and `research-agent-ui-qa.md`; the transcript mining is in its `artifacts/evidence/`.
+This page is the evidence behind the `ui-check` skill: what our sessions measured about UI builds that reached the user with the look wrong, what the studies measured about models reviewing a screenshot, and the sources behind each threshold in the skill's checklist. The full research notes, with every quote, are on the self board item `agents/chore/ui-harness`, in `research-ui-quality.md`, `research-motion-mobile.md` and `research-agent-ui-qa.md`; the transcript mining is in its `evidence/`.
 
 ## What our sessions show
 

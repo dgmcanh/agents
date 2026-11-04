@@ -1,6 +1,6 @@
 ---
 name: board
-description: 'The work board of a workspace — `.workspace/board/board.db`, one row per topic, work block and work item with its status and reason, moved only with `scripts/board.py`, and the folders beside it holding only run files. Load it before starting any piece of work — a ticket, a review, a repro, a plan item — since each one is an item first, before adding an item or a defect to the board, before changing any item''s status, before reading what is in flight, and when the user says "add to the board", "put it on the board", "move 13.1 to in review", "mark D-3 done", "what is on the board", "what is in flight", "board check", "show me the board", or "show me the board of the <topic> topic". Not for the local-stack service claims — that board is `.workspace/local-stack-board.md` — and not for planning the items themselves, which the `planning-work` skill owns.'
+description: 'The work board of a workspace — `.workspace/board/board.db`, one row per topic, work block and work item with its status and reason, moved only with `scripts/board.py`, and the `artifacts/` folder beside it holding only run files. Load it before starting any piece of work — a ticket, a review, a repro, a plan item — since each one is an item first, before adding an item or a defect to the board, before changing any item''s status, before reading what is in flight, and when the user says "add to the board", "put it on the board", "move 13.1 to in review", "mark D-3 done", "what is on the board", "what is in flight", "board check", "show me the board", or "show me the board of the TOPIC topic". Not for the local-stack service claims — that board is `.workspace/local-stack-board.md` — and not for planning the items themselves, which the `planning-work` skill owns.'
 ---
 # The work board
 
@@ -10,33 +10,35 @@ One board per workspace, at `.workspace/board/`. It mirrors how work is planned:
 
 ```
 .workspace/board/
-  board.db                                    every topic, block, item and log line
-  .jira-site                                  one line, the Jira URL prefix (https://<site>.atlassian.net/browse/)
-  <topic>/artifacts/evidence/                 proof the topic's items share, outside any block
-  <topic>/<KEY>/artifacts/                    a ticket's run files; evidence/ inside it
-  <topic>/<block folder>/artifacts/evidence/  proof a block's items share (an area's case runs)
-  <topic>/<block folder>/<id>/artifacts/      an item's run files: notes, scripts, patches, builds, scratch
-  <topic>/<block folder>/<id>/artifacts/evidence/   the item's proof: what a run showed, saved when it showed it
+  board.db                                   every topic, block, item and log line
+  .jira-site                                 one line, the Jira URL prefix (https://<site>.atlassian.net/browse/)
+  artifacts/<topic>/                         artifacts the topic's items share, outside any block; evidence/ inside it
+  artifacts/<topic>/<KEY>/                   a ticket's artifacts; evidence/ inside it
+  artifacts/<topic>/<block folder>/          artifacts a block's items share (an area's case runs); evidence/ inside it
+  artifacts/<topic>/<block folder>/<id>/     an item's artifacts: notes, scripts, patches, builds, scratch
+  artifacts/<topic>/<block folder>/<id>/evidence/   the item's proof: what a run showed, saved when it showed it
 ```
 
-- **The database holds what an item is on the board**; the folders hold only what the work leaves. A folder exists once a run file lands in it, and an item with no artifacts has no folder. No `item.md`, `block.md`, `topic.md` or `_status/`: `show` prints an item, `topic` prints a topic, and SQLite's own lock serialises writers.
+- **The database holds what an item is on the board**; the folders hold only what the work leaves. A folder exists once a run file lands in it, and an item with no artifacts has no folder. Every folder sits under `artifacts/`, so the board root holds only `board.db`, `.jira-site` and `artifacts/`. A topic or block folder holds its item folders beside the artifacts its items share. No `item.md`, `block.md`, `topic.md` or `_status/`: `show` prints an item, `topic` prints a topic, and SQLite's own lock serialises writers.
 - **An item id is unique across the board.** `add` refuses an id another topic or block holds. A plan row is added as `<topic>.<row>` (`board.1.1`), a ticket as its key, a defect as the next free `D-<n>` of the whole board. The forms `<block>/<id>`, `<topic>/<id>` and `<topic>/<block>/<id>` still resolve.
 - **The item folder is named by the item id**, the block folder by the block id plus a slug when the id is a number (`13-business-events`), stored on the block row; `artifacts`, `runs`, `evidence`, `work` and `_status` are reserved names at every level.
-- **The tables**: `topic` (`id`, `title`, `docs`, `jira`), `block` (`topic`, `id`, `title`, `docs`, `jira`, `folder`), `item` (`topic`, `block`, `id`, `kind`, `title`, `status`, `reason`, `owner`, `since`, `size`, `rows`, `fixes`, `landed`, `evidence`, `jira`, `pr`) and `log` (`topic`, `block`, `item`, `at`, `status`, `reason`, `owner`, `note`). Every column is text; a ticket on its topic has `block` `''`; `owner` is who moved the item last, the Claude Code session id unless `--owner` named another, so `claude --resume <owner>` reopens that session; `evidence` is a path, relative to the item folder, only when the proof lives outside `artifacts/evidence/`; `pr` holds the urls space-separated. `scripts/boardq.py` owns the schema, the status table and the queries, shared with the page.
+- **The tables**: `topic` (`id`, `title`, `docs`, `jira`), `block` (`topic`, `id`, `title`, `docs`, `jira`, `folder`), `item` (`topic`, `block`, `id`, `kind`, `title`, `status`, `reason`, `owner`, `since`, `size`, `rows`, `fixes`, `landed`, `evidence`, `jira`, `pr`) and `log` (`topic`, `block`, `item`, `at`, `status`, `reason`, `owner`, `note`). Every column is text; a ticket on its topic has `block` `''`; `owner` is who moved the item last, the Claude Code session id unless `--owner` named another, so `claude --resume <owner>` reopens that session; `evidence` is a path, relative to the item folder, only when the proof lives outside the item's `evidence/`; `pr` holds the urls space-separated. `scripts/boardq.py` owns the schema, the status table and the queries; `view` embeds its `dump` into the page.
 - **The log is the item's history**: one row per change, printed by `show` as `- <date time> <status>[/<reason>] (<owner>): <note>`. `mv` and `land` write one, and `log` adds one for a ruling or a reason.
 - **An item's files go where their kind goes.** Ask of each file: does it say what the item is, does it show what happened, or does it help the work along?
   - **Details** — what the item is, why, the plan line, where it stands: the item row and the topic's `docs/`. Never a file under the item folder.
-  - **Evidence** — `artifacts/evidence/`: a file that shows what happened, saved right after it happened and never overwritten by a re-run. The test record (`test-run.md`, the case table with its results), `logs-<run>/`, `shots-<run>/`, captured payloads, saved inputs and outputs, a PR review doc with its verified findings, the evidence page.
-  - **Other artifacts** — `artifacts/`, beside `evidence/`: everything else the work leaves. Build and fix notes, a design note, runner scripts, a patch, binaries (`artifacts/bin/`), scratch exports, half-done drafts. An artifact can explain or reproduce the evidence, but it proves nothing by itself.
+  - **Evidence** — `evidence/`: a file that shows what happened, saved right after it happened and never overwritten by a re-run. The test record (`test-run.md`, the case table with its results), `logs-<run>/`, `shots-<run>/`, captured payloads, saved inputs and outputs, a PR review doc with its verified findings, the evidence page.
+  - **Other artifacts** — the item folder, beside `evidence/`: everything else the work leaves. Build and fix notes, a design note, runner scripts, a patch, binaries (`bin/`), scratch exports, half-done drafts. An artifact can explain or reproduce the evidence, but it proves nothing by itself.
 
   A file that fits no kind is not kept. A re-run writes new evidence beside the old (`logs-<run>-2/`), never over it. A `git worktree` is the one run file that stays outside the board, in `.workspace/.wt/<name>`.
-- **A done item needs evidence, not other artifacts.** It has files under its `artifacts/evidence/`, or an `evidence:` path to where they are (a block's shared `../artifacts/evidence/<area>`, say): a file, or a folder with a file in it, never the item's own folder. `check` fails a done item with neither, and fails a bare `evidence/` or `work/` folder anywhere outside `artifacts/`. It trusts that `artifacts/evidence/` holds only evidence, so a note or a script put there makes `check` pass on nothing.
-- **The move that leaves a topic with no open item deletes its park card and handover**: once `board.py ls <topic>` lists no item, only its hidden count, delete `<workspace root>/<topic>.prompt.md` and `.workspace/board/<topic>/artifacts/handover.md`.
-- **A park card or handover is never evidence.** `<topic>.prompt.md` and `artifacts/handover.md` are rewritten at every park, so they prove nothing: an `evidence:` path never points at one, and `check` fails an item whose path names a card. The proof a handover cites lives in the item's `artifacts/evidence/`, and the handover links there.
-- **Older item folders may mix evidence and other artifacts under `artifacts/evidence/`.** Leave them, and file new ones by kind.
+- **A done item needs evidence, not other artifacts.** It has files under its `evidence/`, or an `evidence:` path to where they are (a block's shared `../evidence/<area>`, say): a file, or a folder with a file in it, never the item's own folder. `check` fails a done item with neither, and fails a folder at the board root other than `artifacts/`, and an `artifacts/` folder anywhere under it. It trusts that `evidence/` holds only evidence, so a note or a script put there makes `check` pass on nothing.
+- **The move that leaves a topic with no open item deletes its park card and handover**: once `board.py ls <topic>` lists no item, only its hidden count, delete `<workspace root>/<topic>.prompt.md` and `.workspace/board/artifacts/<topic>/handover.md`.
+- **A park card or handover is never evidence.** `<topic>.prompt.md` and `artifacts/<topic>/handover.md` are rewritten at every park, so they prove nothing: an `evidence:` path never points at one, and `check` fails an item whose path names a card. The proof a handover cites lives in the item's `evidence/`, and the handover links there.
+- **Older item folders may mix evidence and other artifacts under `evidence/`.** Leave them, and file new ones by kind.
 - **The topic's `docs/` folder stays the source of what an item is**; the board holds only where it stands. The `rows` field points from the item to its plan heading.
 
 ## Statuses and reasons
+
+A board may drop statuses: `<board root>/dropped-statuses` lists one per line (`in review`), and every command then treats them as not existing; `land` only records the commit.
 
 A status has an optional reason from a fixed list; `mv` refuses any other status or reason. A status is typed with a space or a hyphen (`in progress`, `in-progress`).
 
@@ -48,7 +50,7 @@ A status has an optional reason from a fixed list; `mv` refuses any other status
 | `in review` | none, `testing` | the gate is green and a review or test pass is pending; `testing` once it landed on the served tree, cases running | yes |
 | `done` | none, `wont do`, `duplicate`, `spec`, `known` | verified with proof; or closed by a ruling, the reason naming it and the log line saying why | no |
 
-A defect skips `specified` as a rule. In review is not tested and tested is not done: `docs/agents/definition-of-done.md` owns what each step needs. `done` with no reason needs evidence; `done` with a reason needs none.
+A defect skips `specified` as a rule. In review is not tested and tested is not done: `.claude/docs/definition-of-done.md` owns what each step needs. `done` with no reason needs evidence; `done` with a reason needs none.
 
 ## Commands
 
@@ -61,14 +63,14 @@ A defect skips `specified` as a rule. In review is not tested and tested is not 
 | `show <id>` | prints the item's fields as `key: value` lines and its log |
 | `topic <topic>` | prints the topic's fields and its blocks |
 | `add <topic> [<block>] <id> --title T [--kind defect --fixes <id>] [--rows <path>] [--size S] [--jira KEY] [--pr URL] [--status s --reason r --owner x --note t] [--evidence <path>]` | creates the item at `todo`, or straight at `--status` with its owner, this session's id unless `--owner` names another; `--status done` needs `--evidence` or `--reason`; with no block it puts a ticket on its topic; a missing topic or block row is inserted with the id as its title |
-| `mv <id> <status> [--reason r] [--owner x] [--note t] [--pr URL] [--evidence <path>]` | sets the status, the reason, `since` and the owner (this session's id unless `--owner` names another), adds the PR url and the `evidence:` path when given, appends the log row, rewrites the page; refuses `done` with no reason while the item has no evidence, where a dot file such as `.DS_Store` is not evidence |
+| `mv <id> <status> [--reason r] [--owner x] [--note t] [--pr URL] [--drop-pr URL ...] [--evidence <path>]` | sets the status, the reason, `since` and the owner (this session's id unless `--owner` names another), adds the PR url and the `evidence:` path when given, removes each `--drop-pr` url and refuses one the item lacks, appends the log row, rewrites the page; refuses `done` with no reason while the item has no evidence, where a dot file such as `.DS_Store` is not evidence |
 | `log <id> "<note>" [--owner x]` | appends a log row with the current status and reason and the note; the status, `since` and the owner stay |
 | `land <sha> <id>...` | records the commit, sets `in review` with reason `testing` unless the item is `done`; keeps the owner |
-| `prs` | lands each `in review` item with no reason whose pull requests have all merged, on the merge commit of the one merged last; prints `<item>: closed unmerged, needs a ruling: <url>` for a PR closed unmerged, and a `warn` line for a PR `gh` cannot read. `/repos-sync` runs it after its cleanup |
+| `prs` | lands each `in review` item with no reason whose pull requests have all merged, on the merge commit of the one merged last, and moves it on to `done` when it has proof, a file under `evidence/` or an `evidence:` path that exists; prints `<item>: closed unmerged, needs a ruling: <url>` for a PR closed unmerged, and a `warn` line for a PR `gh` cannot read. `/repos-sync` runs it after its cleanup |
 | `view` | rebuilds `board.html` |
 | `url [topic] [--q words] [--defects] [--closed]` | refreshes `board.html` and prints its `file://` url, the filters in its query; refuses a topic with no item |
 | `json` | every item with its log, as a JSON list, for a tool or a UI |
-| `check` | exit 1 on a status or reason outside the table, a done item with no reason and no evidence, an `evidence:` path at a park card, a folder under the board with no topic, block or item row, or an `evidence` or `work` folder outside `artifacts/`; `warn` on a `fixes` target not on the board |
+| `check` | exit 1 on a status or reason outside the table, a done item with no reason and no evidence, an `evidence:` path at a park card, a folder at the board root other than `artifacts/`, a topic folder with no topic row, or an `artifacts/` folder under `artifacts/`; `warn` on a `fixes` target not on the board, and on a folder under a topic or block with no row, which is fine for the artifacts its items share |
 | `rm <topic>` | deletes the topic's rows and names the folder left for you to remove |
 | `migrate` | reads an `item.md`, `block.md` and `topic.md` board under the root into a new `board.db`, mapping the retired statuses and prefixing each id held by more than one item with its topic; ran once per board on 2026-11-04 |
 
@@ -85,12 +87,12 @@ A defect skips `specified` as a rule. In review is not tested and tested is not 
   6. **`epic`** — any other work on the topic that no plan row or ticket carries: a change to the product, a doc about it. The topic is the epic, so where the topic row has a `jira`, the item's `jira` is that key.
 
   A PR review is the exception: its topic keeps one block per repository, one item per PR number. Unplanned or urgent is a fact about the item, not a place: say it in the log line, never in a block name. Never make a catch-all block (`adhoc`, `misc`, `other`); a piece of work that fits none of the blocks above needs a new kind of block, which is a ruling for the user.
-- **Move it as the work moves, and it is part of done**: `in review` at the gate, `in review --reason testing` on a land, `on hold --reason blocked` with the reason in the note, `done --reason <ruling>` when it will not be done, `done` only with the evidence in the item's `artifacts/evidence/`. `docs/agents/definition-of-done.md` names the board state each section needs; a hand-over with an item left at `in progress` or `in review` and no owner is not done.
-- **A `done` needs its evidence in place first**: the files under `artifacts/evidence/`, or the `evidence:` path. `mv` refuses `done` without it, and `check` catches a direct write; run `check` before a park or a report.
+- **Move it as the work moves, and it is part of done**: `in review` at the gate, `in review --reason testing` on a land, `on hold --reason blocked` with the reason in the note, `done --reason <ruling>` when it will not be done, `done` only with the evidence in the item's `evidence/`. `.claude/docs/definition-of-done.md` names the board state each section needs; a hand-over with an item left at `in progress` or `in review` and no owner is not done.
+- **A `done` needs its evidence in place first**: the files under the item's `evidence/`, or the `evidence:` path. `mv` refuses `done` without it, and `check` catches a direct write; run `check` before a park or a report.
 - **An item left in one status shows its age**: `ls --stale <days>` lists what has sat. Move each to where it truly stands, or name in its log line what it waits for.
 - **Read the board through the script only**: `ls` for what is open, `find <words>` to look something up, `show <id>` for one item, `topic <topic>` for a topic's docs line. Never query `board.db` by hand into your context; one `ls` is a screen. `git diff` on `board.db` prints SQL through the `sqlite3` textconv the `alteos` clone configures.
-- **`board.html` at the workspace root is the board for a person**: a read-only kanban, one column per status, a card per item with its reason as a tag, its log on click, rendered through PyScript from the database `view` embeds in the page (so the page needs the network for `pyscript.net` on its first open). `view` writes it from `assets/board.html` and `assets/page.py` on every board write, for a board under `.workspace/`; never edit it, and keep it out of git. When the user asks to see the board, or the board of a topic, run `url` with that topic and give them the link it prints; never open a browser for them.
+- **`board.html` at the workspace root is the board for a person**: a read-only kanban, one column per status, a card per item with its reason as a tag, its log on click, rendered offline from the rows `view` embeds in the page as JSON. `view` writes it from `assets/board.html` on every board write, for a board under `.workspace/`; never edit it, and keep it out of git. When the user asks to see the board, or the board of a topic, run `url` with that topic and give them the link it prints; never open a browser for them.
 
 ## Self-check
 
-`sh scripts/test_board.sh` drives every command on a temp database, `sh scripts/test_page.sh` renders the page in headless Chrome, and `sh scripts/test_migrate.sh` migrates a markdown board; each prints `ok` or `FAIL` per check.
+`sh scripts/test_board.sh` drives every command on a temp database, `sh scripts/test_page.sh` renders the page in agent-browser's Chrome, and `sh scripts/test_migrate.sh` migrates a markdown board; each prints `ok` or `FAIL` per check.

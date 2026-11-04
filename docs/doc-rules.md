@@ -7,7 +7,7 @@ This page is the rulebook for every doc under `docs/`. The topic index is the wo
 
 Read before adding or moving anything under `docs/`.
 
-A workspace's own `docs/agents/doc-rules.md` points here and adds only what is that workspace's own: its upstream sources, its trackers, and how its `docs/` folder is committed.
+A workspace's own `.claude/docs/doc-rules.md` points here and adds only what is that workspace's own: its upstream sources, its trackers, and how its `docs/` folder is committed.
 
 ## The high-level rule — one purpose per doc
 
@@ -22,9 +22,9 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 | `findings/` | **Why** | Why something behaves as it does — bug notes, root causes, gotchas, code surveys. Dated. | Its spine is Symptom / Root cause / Fix. |
 | `how-to/` | — | Task runbooks: ordered steps to get a result. | A reader follows it start to finish. |
 | `testing/` | — | Test plans and run records — case table (# / Action / Expected / Source / Result / Evidence) plus pass/fail. | Its whole purpose is proving one change works. |
-| `artifacts/` | — | Non-md assets a doc needs to make its point (SQL, XML, a diagram source, a prompt, a script) — per-kind subfolder when many. Never run evidence: that lives in the board item's `artifacts/evidence/`. | Not a markdown file. |
+| `artifacts/` | — | Non-md assets a doc needs to make its point (SQL, XML, a diagram source, a prompt, a script) — per-kind subfolder when many. Never run evidence: that lives in the board item's `evidence/`. | Not a markdown file. |
 
-- **Testing results record an outcome** — not a spec, not a reference, not a finding. They are the one exception to one-question-per-kind. The run record goes in the topic's `testing/`; the evidence it cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `artifacts/evidence/` folder (`.workspace/board/<topic>/…/<id>/artifacts/evidence/`, the item folder of the `board` skill's layout, the run-files rule in `rules.md`), and the record links it there. Never under `docs/`: a `docs/` artifact is a thing a doc needs to make its point, not the proof of a run. They belong to whoever proved the run.
+- **Testing results record an outcome** — not a spec, not a reference, not a finding. They are the one exception to one-question-per-kind. The run record goes in the topic's `testing/`; the evidence it cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `evidence/` folder (`.workspace/board/artifacts/<topic>/…/<id>/evidence/`, the item folder of the `board` skill's layout, the run-files rule in `rules.md`), and the record links it there. Never under `docs/`: a `docs/` artifact is a thing a doc needs to make its point, not the proof of a run. They belong to whoever proved the run.
 - **Every kind carries only what is settled.** Anything undecided is a row in the topic's `open-questions.md` and appears in no doc of any kind — never hedged prose ("probably", "seems to", "TBD"), never a link to the register. Rule in "Open questions" below.
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
@@ -67,7 +67,7 @@ type: Finding
 | a rulebook for agents, like this file | `Agent Rulebook` |
 | any other page written for agents | `Agent Guide` |
 
-- **A workspace adds a `type` for a kind of doc this table does not name**, in its own `docs/agents/doc-rules.md`, and picks a value that reads as the kind: `Flow Spec`, `Tech Debt Audit`. Reuse an existing value before inventing one, and never rename a value in use.
+- **A workspace adds a `type` for a kind of doc this table does not name**, in its own `.claude/docs/doc-rules.md`, and picks a value that reads as the kind: `Flow Spec`, `Tech Debt Audit`. Reuse an existing value before inventing one, and never rename a value in use.
 - **`docs/README.md` is the bundle index** and is the one file that also carries `okf_version: "0.2"`, as its first key. OKF reserves the file names `index.md` and `log.md` for a directory listing and an update log; `docs/` uses neither, so no file under it may take those two names.
 - **The check, before you finish**: `find docs -name '*.md' -exec sh -c 'head -1 "$1" | grep -q "^---$" || echo "no frontmatter: $1"' _ {} \;` then `grep -RL '^type: ' --include='*.md' docs`. Both print nothing when every doc conforms. Use `grep -R`, not `-r`: `-r` skips a symlinked file, so a `docs/` folder that symlinks a doc in from elsewhere passes the check while the real file behind the link carries no frontmatter.
 

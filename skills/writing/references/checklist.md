@@ -4,7 +4,7 @@ Run it before you report done on any doc or any draft that leaves the machine, a
 
 | Check | Grep or test | Rule |
 | --- | --- | --- |
-| Justification clause | `because`, `so that`, `since`, `the reason is`, `rather than` — delete the clause and re-read; same claim means it stays deleted | Facts only |
+| Justification clause | `because`, `so that`, `since`, `the reason is`, `rather than` — delete the clause and re-read; same claim means it stays deleted. A question's why and what each answer changes stay | Facts only |
 | Traceability tag | `(from AC`, `(per <ticket key>`, `(covers`, `(accept ` | Facts only |
 | Self-justifying preamble | a "How to read this page" or "Why this doc exists" block | Facts only |
 | Hedge or open question | `TBD`, `to be confirmed`, `still open`, `probably`, `seems to`, `unclear whether`, `assumed to`, `open-questions`, a question id | Open questions |
@@ -26,6 +26,11 @@ Run it before you report done on any doc or any draft that leaves the machine, a
 | Invented example | an example value not taken from a real file, message or command | Concise |
 | Measured number in words | `five policies` for a run result; write the digits with the unit | Plain English |
 | Rename damage | after a regex rename, grep code spans, fenced blocks and proper names for the new word | Rewriting for plainness |
+| Answer not first | the first sentence of a message, comment, ticket or PR body is a greeting, context or the method, not the answer, the verdict or the ask | Every text a person reads |
+| Fragment | in a message, comment, ticket or PR body: a prose sentence with no verb, or with its articles and linking words dropped (`Pool reuses conn. No handshake.`); a heading, a label, a table cell or code is not a sentence | Every text a person reads |
+| Unglossed shorthand | in a message, comment, ticket or PR body: a range, a code, an id prefix or a label the text made up (`v1 to v17`, `MD07`, `class A`) with no plain gloss where it first appears | Every text a person reads |
+| Question with no why | in a message, comment, ticket or PR body: a question to the reader that does not say why it is asked and what each answer changes | Every text a person reads |
+| Table with no lead line | in a message, comment, ticket or PR body: a table or a list with no line above it saying what it shows | Every text a person reads |
 | Local reference in outbound text | a local path, a `docs/` link, a local-env detail or a scratchpad note in a PR body, a ticket or an issue | Anything that leaves this machine |
 | Fix in an investigation reply | a fix option, `if <they> want`, `I'd start with` in a reply that answers why something happened | Writing a chat message |
 | Dropped topic paraphrased back | after "don't mention X": X's idea, its numbers or a rewording of it still in the text | Writing a chat message |

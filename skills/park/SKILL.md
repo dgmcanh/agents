@@ -1,6 +1,6 @@
 ---
 name: park
-description: Park a topic — write the short card at the workspace root that reminds the person the topic is open and holds the line they paste to carry on, plus the full handover on the board when the board alone cannot hold the state — or unpark one. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", "unpark <topic>", "resume <topic>", "carry on with <topic>", "take over <topic>", or when a session is ending with work still open, and on "rebirth", "rebirth yourself" or "refresh yourself", or past the context threshold, when the session parks, starts its own successor and closes itself. Not for a status report and not for a doc under `docs/` — the card and the handover are local notes, and the `writing` skill owns everything that leaves the machine.
+description: Park a topic — write the short card at the workspace root that reminds the person the topic is open and holds the line they paste to carry on, plus the full handover on the board when the board alone cannot hold the state — or unpark one. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", "unpark TOPIC", "resume TOPIC", "carry on with TOPIC", "take over TOPIC", or when a session is ending with work still open, and on "rebirth", "rebirth yourself" or "refresh yourself", or past the context threshold, when the session parks, starts its own successor and closes itself. Not for a status report and not for a doc under `docs/` — the card and the handover are local notes, and the `writing` skill owns everything that leaves the machine.
 ---
 
 # Park a topic
@@ -11,7 +11,7 @@ The user is ending a session with work still open. Every park writes the **card*
 | File | Where | For | Written | Deleted |
 | --- | --- | --- | --- | --- |
 | The card | `<workspace root>/<topic>.prompt.md` | The person: the topic is still open, and the line to paste | At every park | When the topic's work is done, by the session that closes its last open item |
-| The handover | `.workspace/board/<topic>/artifacts/handover.md` | The next session: the state the board cannot hold | When there is such state: a worktree, a tree that does not build, a claim on a shared env, an open PR chain | Once its state is back on the board |
+| The handover | `.workspace/board/artifacts/<topic>/handover.md` | The next session: the state the board cannot hold | When there is such state: a worktree, a tree that does not build, a claim on a shared env, an open PR chain | Once its state is back on the board |
 
 `<topic>` is the topic's own name, the one its `docs/` folder carries — `rig`, `dunning`,
 `flow-filter`. One card and one handover per topic, each overwritten at every park, never a second
@@ -29,7 +29,11 @@ A reminder for the person, not a state report. It holds these and nothing else; 
    only some items of a wide topic are open.
 2. **What the topic is about**, short enough for a person who forgot it to read at a glance, with
    the park date in the heading.
-3. **The work that left the machine**: one line per ticket, pull request, page, post or deploy,
+3. **The scope**, one line under it: the repo paths or services the work may touch, and what it
+   leaves out when the board topic or its docs folder is wider than the work (`scope:
+   tools/bank-mock/ and its CI only; the payment service's own defects are out`). The session that
+   unparks reads "the topic" as this line.
+4. **The work that left the machine**: one line per ticket, pull request, page, post or deploy,
    each as `[name](url)` with its state now (`In Progress`, `merged`, `open, 2 approvals`). A topic
    with nothing outside the machine says so in one line.
 
@@ -110,9 +114,10 @@ placeholder under each.
 On "unpark <topic>", "resume <topic>", "carry on with <topic>" or "take over <topic>", build the state
 in this order before you take any item. Say "unpark" when you name the trigger to a person: "resume"
 reads as Claude Code's `/resume`. A line that names items (`unpark <topic>: <item id>`) limits the
-work to those items.
+work to those items, and the card's scope line limits it the same way: work outside it waits for the
+person's yes, even when the board topic or its docs list it.
 
-1. `.workspace/board/<topic>/artifacts/handover.md`, where it exists: read it first, then check each
+1. `.workspace/board/artifacts/<topic>/handover.md`, where it exists: read it first, then check each
    state it names before you trust it. A card at the root that still holds a full prompt, written
    before cards were short, counts as the handover: read it, then rewrite it as a short card.
 2. `board.py topic <topic>` for the topic's `docs:` line, then that folder's `README.md`

@@ -21,10 +21,14 @@ while IFS= read -r tag; do
   size=$(du -sh "$t" 2>/dev/null | cut -f1)
   item="-"
   case "$t" in
-    .workspace/board/*/artifacts/*)
-      p=${t%%/artifacts/*}
-      status=$(uv run "$here/../../board/scripts/board.py" --root .workspace/board show "$(basename "$p")" 2>/dev/null | sed -n 's/^status: //p' | head -n 1)
-      item="$p (${status:-no item})" ;;
+    .workspace/board/artifacts/*)
+      item="(no item)"
+      # an item folder is artifacts/<topic>/<block>/<id>, or artifacts/<topic>/<id> for a ticket
+      for f in 6 5; do
+        id=$(printf '%s\n' "$t" | cut -d/ -f"$f")
+        status=$(uv run "$here/../../board/scripts/board.py" --root .workspace/board show "$id" 2>/dev/null | sed -n 's/^status: //p' | head -n 1)
+        if [ -n "$status" ]; then item="$(printf '%s\n' "$t" | cut -d/ -f1-"$f") ($status)"; break; fi
+      done ;;
   esac
   printf '%s\t%s\t%s\n' "$size" "$t" "$item"
 done | sort -h

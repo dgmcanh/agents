@@ -21,7 +21,7 @@ The argument is the board topic the items go on, such as `prok`. Load the `board
 4. **Append the log line by hand.** `add` drops `--note` unless `--status` is given. Write what the user showed and said, the expected behaviour, and any rule the user gave that reaches past the screenshot (`in every tree, at every level`):
 
    `- <yyyy-mm-dd hh:mm> backlog: from user screenshot — <what happens>. Expected: <what should>. Recorded only; not investigated.`
-5. **Copy each pasted image into the item's `artifacts/evidence/`.** The image path follows `source:` in the message, in the session scratchpad, which goes with the session. Name it `report.png`, or `report-actual.png` and `report-expected.png` when the user shows what should happen.
+5. **Copy each pasted image into the item's `evidence/`.** The image path follows `source:` in the message, in the session scratchpad, which goes with the session. Name it `report.png`, or `report-actual.png` and `report-expected.png` when the user shows what should happen.
 6. **Run `board.py view`, then `board.py check`.**
 
 ## What an item holds

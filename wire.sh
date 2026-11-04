@@ -66,8 +66,8 @@ for f in .python-version ruff.toml; do
   fi
 done
 
-for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md tauri-startup-time.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md ui-check-reference.md board-reference.md opus-5-5-effort-medium-vs-high-2026-10-24.md; do
-  link "docs/agents/$f" "../../../agents/docs/$f"
+for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md ui-check-reference.md board-reference.md opus-5-5-effort-medium-vs-high-2026-10-24.md; do
+  link ".claude/docs/$f" "../../../agents/docs/$f"
 done
 
 grep -qx '@../agents/rules.md' CLAUDE.md 2>/dev/null ||
@@ -219,4 +219,4 @@ PY
 echo "done. Real files still owned by this workspace:"
 echo "  CLAUDE.md, .claude/settings*.json,"
 echo "  .claude/skills/{writing,manual-test}/SKILL.md, workspace-only skills,"
-echo "  docs/agents/{doc-rules,pr-workflow}.md, docs/agents/README.md"
+echo "  .claude/docs/{doc-rules,pr-workflow}.md, .claude/docs/README.md"

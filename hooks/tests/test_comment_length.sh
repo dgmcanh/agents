@@ -21,6 +21,7 @@ ok "$(pre "$WS/src/a.py" '# /// script\n# this is prose\n# over three\n# lines h
 ok "$(pre "$WS/src/a.ts" '// /// script\n// a\n// b\n// ///\nconst x = 1\n')" 2 "a script fence in a non-Python file is refused"
 ok "$(pre "$WS/src/a.md" "$LONG")" 0 "a non-code file is not gated"
 ok "$(pre "$WS/node_modules/x/a.ts" "$LONG")" 0 "node_modules is not gated"
+ok "$(pre "$WS/pkg/dist-lambda/index.mjs" "$LONG")" 0 "a dist-* build output folder is not gated"
 ok "$(pre "$T/plugins/a.tsx" "$LONG")" 0 "a file outside the workspace root is not gated"
 ok "$(echo 'not json' | python3.14 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
 S="cl-test-$$"

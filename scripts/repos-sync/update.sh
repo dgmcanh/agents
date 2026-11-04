@@ -91,14 +91,13 @@ while IFS=$'\t' read -r pr num head base slug head_url repo; do
   base_sha=$(git -C "$repo" rev-parse FETCH_HEAD)
   base_note=$(ff_local "$repo" "$base" "$base_sha")
 
-  # detached worktree: the shared checkout's branches are never touched
-  git -C "$repo" worktree add -q --detach "$wt" "$head_sha" || { echo "FAIL $pr: worktree"; continue; }
-
-  if git -C "$wt" merge-base --is-ancestor "$base_sha" "$head_sha"; then
+  if git -C "$repo" merge-base --is-ancestor "$base_sha" "$head_sha"; then
     echo "OK   $pr: already has $base$push_note$(ff_local "$repo" "$head" "$head_sha")$base_note"
-    git -C "$repo" worktree remove --force "$wt"
     continue
   fi
+
+  # detached worktree: the shared checkout's branches are never touched
+  git -C "$repo" worktree add -q --detach "$wt" "$head_sha" || { echo "FAIL $pr: worktree"; continue; }
 
   if git -C "$wt" merge --no-edit "$base_sha" >/dev/null 2>&1; then
     if git -C "$wt" push -q "$head_url" "HEAD:refs/heads/$head"; then

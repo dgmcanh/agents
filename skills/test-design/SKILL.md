@@ -5,7 +5,7 @@ description: "Design the test cases of a change — which behaviours and edge ca
 
 # Test design
 
-This skill is the rule set for choosing the cases that test a change, at every layer — unit, integration, E2E and a run by hand. The `manual-test` skill owns running and recording them; `docs/agents/test-case-reference.md` holds the sources behind each rule.
+This skill is the rule set for choosing the cases that test a change, at every layer — unit, integration, E2E and a run by hand. The `manual-test` skill owns running and recording them; `.claude/docs/test-case-reference.md` holds the sources behind each rule.
 
 ## What a case is
 
@@ -21,7 +21,7 @@ This skill is the rule set for choosing the cases that test a change, at every l
 - **Settle every limit word into a boundary.** `at least`, `up to`, `between`, `from … to`, `before`, `within` each become an exact value, its side stated: included or excluded. A limit nobody can settle is a spec question, not a case.
 - **Write the cases from the rules, not from the diff.** A code branch no rule explains is a rule to add, its outcome taken from the spec. The code never sets what a case expects: a case read off the code inherits its bugs.
 - **Past bugs and incidents on the same behaviour are a source.** Each points at a behaviour that needs a case; the case states that behaviour, never the fix.
-- **For a change a person will look at, the `ui-check` skill's checks are rules too**, beside the spec: a look rule the spec does not carry (even gaps, centred text, concentric corners, a transition on every property that changes) still gets its case, with the measured value as its expected result.
+- **For a change a person will look at, the `ui-check` skill's checks are rules too**, beside the spec: a look rule the spec does not carry (even gaps, centred text, concentric corners, a transition on every property that changes) still gets its case in the `ui-check` pass, with the measured value as its expected result.
 - **Build a verified contract cheat-sheet before any expected value**, from the code, never from memory: the endpoints and methods, the request body shape, the values allowed, the status code each endpoint returns, the events published with their topic and key. It gives the form of an outcome — status code, error code, event — never whether an input passes. Every expected value cites it. It also catches surprises early, such as a 200 that carries a failure decision in its body.
 - **List the neighbours as cases too**: for each feature that shares the code you touched, the case that proves it still works. Find them from the callers and importers, not from memory. A neighbour case covers a partition or a feature no other case covers.
 - **A change across services, tables or events gets a related-data matrix first**: every record and event the change must leave correct, with **before** and **after** columns, plus the **negative checks** — what must NOT happen: a duplicate event, double rows, a half-reverted state, a stale link to the wrong record. A case passes only when the whole matrix is correct; its Expected value is the anchor, not the whole check.
@@ -36,13 +36,14 @@ Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick t
 - **Never take the expected value from the code under test** — not by running it and copying the answer, not by calling the same function in the test. That case passes on the bug.
 - **Expect an error only where the rule says one is raised.** Any other expected exception pins a fault.
 - **An outcome the rule does not decide is a spec question.** Ask whoever owns the spec; never pick what the code does today.
-- **A case that disagrees with the code is a finding about the code or the spec.** Edit the case only when it misreads the rule, naming the rule line; never to match the code. `docs/agents/definition-of-done.md` bans loosening a failing check.
+- **A case that disagrees with the code is a finding about the code or the spec.** Edit the case only when it misreads the rule, naming the rule line; never to match the code. `.claude/docs/definition-of-done.md` bans loosening a failing check.
 - **The one exception is a characterization case.** Before you refactor code that has no spec, pin what it does today, bugs included, and mark the case as one. It proves the refactor changed nothing, never that the behaviour is right.
 
 ## What a case asserts
 
 - **The consequence, where it lands**: the response, the amount booked, the status stored, the event emitted, the document sent, who gets paid — read back through the public path. A 2xx or a success message alone is not the outcome when the point is a change somewhere else.
 - **A call is an outcome only when it is the promised effect**: a message to a system the code does not own — the event on the topic, the payment request to the bank, the email — or a call count the rule sets, such as a cache that must not hit the database twice. Assert the whole message the receiver acts on, per its contract, never only that a new field or argument is present. A call between our own classes or functions is never an outcome.
+- **A UI test covers what the JS/TS code does, never the look.** The behaviour is what the code decides: its event handlers, its state, the values it computes, and the content, accessible names and states it renders. The test acts as a person does — a click, a tap, a key, typed text — or calls the function, and asserts the outcome: what opens or closes, where focus lands, what is picked, what the form submits, what is refused, what a screen reader is told. It never asserts a class, a style, a colour, a border, a size, a gap, an icon's drawing, or the markup's shape and wiring (which element, which id, which data attribute), nor a snapshot of any of them: `on click, the picker's popover shows`, never `the picker has a border`. What the CSS and the classes carry, a state shown by CSS alone included, is the look: the `ui-check` pass proves it, since a restyle turns a look assertion red while a wrong-looking page passes it.
 - **Only what the rule decides.** A case about the refund amount asserts the amount, not every field of the response. A null input is a case when the rule says what null gives; "the null check exists" never is.
 
 ## The cases never written
@@ -63,7 +64,7 @@ Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick t
 ## A bug fix
 
 - **A bug is a case the list missed**: the rule it broke, with the input that broke it. That case joins the behaviour's cases, under the behaviour's name.
-- **Write it before the fix, from the expected behaviour in the report**, and see it fail on the unfixed code by its own assertion (`docs/agents/definition-of-done.md`).
+- **Write it before the fix, from the expected behaviour in the report**, and see it fail on the unfixed code by its own assertion (`.claude/docs/definition-of-done.md`).
 - **The second-fix test.** A case that a different correct fix would fail pins the fix, not the behaviour: rewrite it against the outcome that went wrong.
 - **Look for its siblings.** A bug at one boundary means the rule's other boundaries; in one status, the other statuses; for one role, the other roles.
 - **No behaviour change — a refactor, a renamed internal, a log line — means no new case.** Say so in one line.

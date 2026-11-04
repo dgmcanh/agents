@@ -12,7 +12,7 @@ from _common import added_lines, in_scope, touched  # noqa: E402
 
 TAG = re.compile(r"\((?:[A-Z][a-z]+(?: [A-Z][a-z]+)?|the user|user), \d{4}-\d{2}-\d{2}\)")
 RULE_NAMES = {"CLAUDE.md", "AGENTS.md", "SKILL.md", "rules.md", "doc-rules.md"}
-RULE_DIRS = ("/docs/agents/", "/.claude/skills/", "/agents/skills/", "/agents/docs/")
+RULE_DIRS = ("/.claude/docs/", "/.claude/skills/", "/agents/skills/", "/agents/docs/")
 SKIP_PARTS = ("artifacts", "node_modules", ".git", "draft")
 RULE = (
     "A rule never says who asked for it or when: no `(<person>, <date>)` tag. Delete the tag and keep "

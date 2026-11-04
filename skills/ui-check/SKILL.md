@@ -5,7 +5,7 @@ description: "Prove the look and the motion of a rendered UI before a person see
 
 # UI check
 
-A build whose tests compare computed styles with tokens still reaches the user with the look wrong: the user then rules from the page, several rounds per component, on every model and effort. A model reviewing a screenshot detects a UI issue about a third of the time, and a 1 to 2px miss falls inside one of its image patches, so the pass below measures first and looks second. `docs/agents/ui-check-reference.md` holds the sources and the figures.
+A build whose tests compare computed styles with tokens still reaches the user with the look wrong: the user then rules from the page, several rounds per component, on every model and effort. A model reviewing a screenshot detects a UI issue about a third of the time, and a 1 to 2px miss falls inside one of its image patches, so the pass below measures first and looks second. `.claude/docs/ui-check-reference.md` holds the sources and the figures.
 
 ## The transition rule
 
@@ -45,11 +45,11 @@ A build whose tests compare computed styles with tokens still reaches the user w
 5. **The screenshot read**, after the numbers: one shot per cell of the matrix at device scale 1, under 2,576px on the long edge, and one crop per changed region, and the `contact.png` of every transition; read them in pairs, before against after, light against dark, desktop against phone, with the checklist below, and report only what no number covered (a fill missing, a corner poking out, a hierarchy that reads wrong). Never draw a grid on the shot: it makes the read worse. A tester reads them at `model: "opus"`.
 6. **The phone.** Headless proves nothing about the soft keyboard (iOS Safari leaves the layout viewport alone and covers a fixed sheet), the rubber-band scroll, or Safari's paint. Name these in the reply as the checks the user runs on the phone, never as passes.
 
-The probe output and the frame reads go in the item's `artifacts/evidence/`, and the test-run rows cite them. A tester's brief hands over the matrix, the commands and the pages, never the builder's counts or conclusions.
+The probe output and the frame reads go in the item's `evidence/`, and the test-run rows cite them. A tester's brief hands over the matrix, the commands and the pages, never the builder's counts or conclusions.
 
 ## The kit: WebKit, Gecko and the bite check
 
-Import these from `"$HOME"/workspace/agents/skills/ui-check/scripts/`; never copy them, or another item's probe, into an item folder. Only the cases are the item's own: a probe in its `artifacts/` that imports the kit, and a `mutations.json`.
+Import these from `"$HOME"/workspace/agents/skills/ui-check/scripts/`; never copy them, or another item's probe, into an item folder. Only the cases are the item's own: a probe in its folder that imports the kit, and a `mutations.json`.
 
 - **`engines/engines.mjs`** runs one case list in WebKit (Playwright) and in Gecko (Zen over geckodriver): `const d = await open("webkit" | "zen", { width, height })`, then `d.goto`, `d.js(expr)` or `d.js(fn, ...args)` (the args arrive as one array), `d.click`, `d.focus`, `d.press` (Playwright key names, `Meta+ArrowLeft` included), `d.type`, `d.shot(path)` (the full page), `d.close()`, and `d.version` for the record; `d.insert(text)` and `d.errors()` work in WebKit only. A `d.js` string is one expression, never statements. The viewport is the size asked in both, so Zen's tab sidebar no longer narrows the page. Install once per machine with `sh "$P"/engines/install.sh`, which pins playwright 1.64.1, selenium-webdriver 4.52.0 and geckodriver 0.37.1; run WebKit with `TMPDIR` set to the scratchpad. Chrome stays on `cell.mjs` and agent-browser.
 - **`mutate.py`** proves each new check bites: `uv run "$P"/mutate.py <repo> <mutations.json> <test command...>` runs the tests once unchanged, stops with `BASELINE RED` if they fail, then applies one wrong value per run to a throwaway copy and prints `BITES`, `MISSED` or `SKIPPED` per mutation; it exits 1 while any mutation is not `BITES`. Each entry is `{"file", "old", "new", "expect"}`, where `old` occurs once in the file and `expect` is words of the failing test's name.
@@ -76,7 +76,7 @@ The look rules the spec does not carry are the rounds the user spends from the p
 | Content cut by a box, or hanging past the window | `look`: `clipped`; `offscreen` for the window edge | none, unless the spec clips it on purpose | clipped text broken, else bad |
 | Text contrast | axe `color-contrast` | 4.5:1; 3:1 from 24px, or 18.66px bold | broken |
 | A text control's boundary, its border or its fill | `look`: `boundary-contrast`; a pixel read for a custom control | 3:1 against the surface, or the step the spec accepts | bad |
-| Target size | `look`: `tap-target` | 24×24 CSS px, or spaced so no other target sits inside its 24px circle; 44×44 on a touch screen | broken when crowded; bad when spaced or under 44 on touch |
+| Target size | `look`: `tap-target` | 24×24 CSS px, or spaced so no other target sits inside its 24px circle; 44×44 on a touch screen; a box that takes focus only to scroll by its keys is no target | broken when crowded; bad when spaced or under 44 on touch |
 | A control under an open popover that Tab can still reach | `look`: `covered-tabbable` names the control; Tab through to confirm | Tab never lands on it; a modal makes the page inert | bad; broken once Tab lands on it |
 | Focus visible on every tabbable element | Tab through, shoot focused and unfocused | a visible change, 2px of ring at least | broken |
 | The background scrolls behind a modal sheet | read `scrollTop` before and after a drag on the scrim | unchanged; `overscroll-behavior: contain` on the sheet | broken |
@@ -89,7 +89,7 @@ The look rules the spec does not carry are the rounds the user spends from the p
 | A border stronger in dark than in light | `look.diff(light, dark)`: `border-contrast` | at or under its light contrast | bad |
 | A label in lowercase, or in all caps | `look`: `lowercase-label`, `all-caps` | a capital first; no caps run | bad |
 | A one-line control wrapping | `look`: `wrapped` | one line; the box as wide as its label | bad |
-| A state change with no transition on a property that changed | `look.diff`: `no-transition` | every changed property transitions; `display` and `overlay` with `allow-discrete` | bad |
+| A state change with no transition on a property that changed | `look.diff`: `no-transition` | every changed property transitions; `display` and `overlay` with `allow-discrete`; an inherited `color`, `font-size` or `visibility` equal to its parent's moves with the parent | bad |
 | A sheet or a panel transitioning `height`, `width`, `top` or `left` | computed `transition-property`; the frames | `translate`, `transform`, `opacity` only; never `all` | bad |
 | A tap-driven move that pauses, then jumps | the frames: a still gap over 100ms inside the motion, or `ease-in`/`ease-in-out` | front-loaded, within a frame or two of the tap | bad |
 | A control's motion over 400ms | the frames; computed duration | 150 to 300ms reads as responsive; a sheet up to 500ms | bad above 400ms |

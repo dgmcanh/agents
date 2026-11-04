@@ -25,13 +25,16 @@ ok "$(f 1.1 status)" "in progress" "mv stores the hyphen form with a space"
 ok "$(f 1.1 owner)" "dev" "mv sets the owner"
 ok "$(b show 1.1 | grep -c '^- .* in progress (dev)$')" "1" "mv appends a log line"
 b mv 1.1 "In Progress" > /dev/null; ok "$(b show 1.1 | grep -c '^- .* in progress')" "2" "the space form and any case are the same status"
+b mv 1.1 in-progress --pr https://g/p/1 > /dev/null; b mv 1.1 in-progress --pr https://g/p/2 > /dev/null
+b mv 1.1 in-progress --drop-pr https://g/p/1 > /dev/null; ok "$(f 1.1 pr)" "https://g/p/2" "mv --drop-pr removes that url and keeps the rest"
+b mv 1.1 in-progress --drop-pr https://g/p/9 > /dev/null 2>&1; ok $? 1 "mv --drop-pr of a url the item lacks is refused"
 b land abc123 1.1 > /dev/null; ok $? 0 "land exits 0"
 ok "$(f 1.1 landed)" "abc123" "land records the commit"
 ok "$(f 1.1 status)/$(f 1.1 reason)" "in review/testing" "land sets in review with reason testing"
 b show 1.1 > "$T/before"; b mv 1.1 done > /dev/null 2>&1; ok $? 1 "done with no evidence is refused"
 ok "$(b mv 1.1 done 2>&1 | grep -c '^1.1: done needs its proof')" "1" "the refusal names the item"
 ok "$(b show 1.1 | cmp -s - "$T/before" && echo same)" "same" "a refused done leaves the item alone"
-mkdir -p "$R/t/b/1.1/artifacts/evidence"; b mv 1.1 done > /dev/null 2>&1; ok $? 1 "done with an empty artifacts/evidence/ is refused"
+mkdir -p "$R/artifacts/t/b/1.1/evidence"; b mv 1.1 done > /dev/null 2>&1; ok $? 1 "done with an empty evidence/ is refused"
 ok "$(b mv 1.1 dropped 2>&1 | grep -c 'not a status; one of todo, on hold, in progress, in review, done')" "1" "a retired status is refused naming the statuses"
 ok "$(b mv 1.1 done --reason nonsense 2>&1 | grep -c 'not a reason of done; none or wont do, duplicate, spec, known')" "1" "a reason outside the list is refused naming the list"
 b mv 1.1 on-hold --reason testing > /dev/null 2>&1; ok $? 1 "a reason of another status is refused"
@@ -39,10 +42,10 @@ ok "$(b show 1.1 | cmp -s - "$T/before" && echo same)" "same" "a refused status 
 q "update item set status = 'done', reason = '' where id = '1.1'"
 b check > "$T/check" 2>&1; ok $? 1 "a done item with no evidence fails check"
 ok "$(b ls | tail -1)" "(check fails: 1; board.py check lists them)" "ls ends with the fault count while check fails"
-mkdir -p "$R/t/b/1.1/evidence"; touch "$R/t/b/1.1/evidence/a.png"
-b check > "$T/check" 2>&1; ok $? 1 "proof in a bare evidence/ folder fails check"
-rmdir "$R/t/b/1.1/artifacts/evidence"; mv "$R/t/b/1.1/evidence" "$R/t/b/1.1/artifacts/evidence"
-b check > "$T/check" 2>&1; ok $? 0 "done with artifacts/evidence/ passes check"
+mkdir -p "$R/artifacts/t/b/1.1/artifacts/evidence"; touch "$R/artifacts/t/b/1.1/artifacts/evidence/a.png"
+b check > "$T/check" 2>&1; ok "$?:$(grep -c "^t/b/1.1/artifacts: an artifacts/ folder inside artifacts/" "$T/check")" "1:1" "proof in an artifacts/ folder inside an item fails check"
+rm -r "$R/artifacts/t/b/1.1/artifacts"; touch "$R/artifacts/t/b/1.1/evidence/a.png"
+b check > "$T/check" 2>&1; ok $? 0 "done with evidence/ passes check"
 ok "$(b ls | grep -c '^(check fails')" "0" "ls shows no fault count once check passes"
 q "update item set reason = 'testing' where id = '1.1'"; b check > "$T/check" 2>&1; ok $? 1 "a reason outside its status's list fails check"
 q "update item set reason = '' where id = '1.1'"
@@ -55,7 +58,7 @@ sqlite3 "$R/board.db" "update topic set title = 'Topic T', docs = 'docs/t', jira
 ok "$(b topic t | tr '\n' '|')" "id: t|title: Topic T|docs: docs/t|jira: K-1|block: b (b) b|" "topic prints the topic's fields and its blocks"
 b topic nope > /dev/null 2>&1; ok $? 1 "topic on an unknown topic exits 1"
 b json | uv run python -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if len(d)==4 and d[0]["topic"]=="t" and d[0]["path"]=="t/b/1.1" and d[0]["log"][0].endswith("todo: added") else 1)'; ok $? 0 "json parses with every item, its path and its log"
-echo 'hand-written' > "$R/t/b/1.1/notes.md"; b view; b check > "$T/check" 2>&1; ok $? 0 "a hand-written file in the item folder passes check"
+echo 'hand-written' > "$R/artifacts/t/b/1.1/notes.md"; b view; b check > "$T/check" 2>&1; ok $? 0 "a hand-written file in the item folder passes check"
 ok "$(b ls --status done | awk '{print $4}')" "1.1" "ls filters by status"
 b ls --status bogus > /dev/null 2>&1; ok $? 1 "ls --status with a word that is no status exits 1"
 b add t b 2.1 --title 'started now' --status in-progress --owner me > /dev/null
@@ -75,13 +78,14 @@ b log ABC-9 'review posted' --owner dev > /dev/null; ok $? 0 "log exits 0"
 ok "$(b show ABC-9 | tail -1 | sed 's/^- [0-9-]* [0-9:]* //')" "in progress (dev): review posted" "log appends one line with the current status and the note"
 ok "$(f ABC-9 status); $(f ABC-9 since | cmp -s - "$T/since" && echo same)" "in progress; same" "log keeps the status and its since"
 b log NOPE-1 'x' > /dev/null 2>&1; ok $? 1 "log on an unknown id exits 1"
-mkdir -p "$R/t/ABC-9/artifacts/evidence"; touch "$R/t/ABC-9/artifacts/evidence/run.md"
-b check > "$T/check" 2>&1; ok $? 0 "a ticket on its topic with artifacts passes check"
-mkdir -p "$R/t/stray"; b check > "$T/check" 2>&1; ok "$?:$(grep -c 'no block or item row' "$T/check")" "1:1" "a topic folder with no row fails check"; rmdir "$R/t/stray"
-mkdir -p "$R/t/b/stray"; b check > "$T/check" 2>&1; ok "$?:$(grep -c 'no item row' "$T/check")" "1:1" "a block folder with no item row fails check"; rmdir "$R/t/b/stray"
-mkdir -p "$R/nowhere"; b check > "$T/check" 2>&1; ok "$?:$(grep -c 'no topic row' "$T/check")" "1:1" "a root folder with no topic row fails check"; rmdir "$R/nowhere"
-mkdir -p "$R/t/artifacts/evidence" "$R/t/b/artifacts" "$R/t/ABC-9/artifacts/work"; b check > "$T/check" 2>&1; ok $? 0 "artifacts folders at every level pass check"
-mkdir -p "$R/t/ABC-9/work"; b check > "$T/check" 2>&1; ok "$?:$(grep -c 'run files go under artifacts/' "$T/check")" "1:1" "a bare work/ in an item folder fails check"; rmdir "$R/t/ABC-9/work"
+mkdir -p "$R/artifacts/t/ABC-9/evidence"; touch "$R/artifacts/t/ABC-9/evidence/run.md"
+b check > "$T/check" 2>&1; ok $? 0 "a ticket on its topic with run files passes check"
+mkdir -p "$R/artifacts/t/stray"; b check > "$T/check" 2>&1; ok "$?:$(grep -c '^warn t/stray: a folder under a topic with no block or item row' "$T/check")" "0:1" "a topic folder with no row only warns: a topic's shared artifacts sit there"; rmdir "$R/artifacts/t/stray"
+mkdir -p "$R/artifacts/t/b/stray"; b check > "$T/check" 2>&1; ok "$?:$(grep -c '^warn t/b/stray: a folder under a block with no item row' "$T/check")" "0:1" "a block folder with no item row only warns"; rmdir "$R/artifacts/t/b/stray"
+mkdir -p "$R/nowhere"; b check > "$T/check" 2>&1; ok "$?:$(grep -c '^nowhere: the board root holds only board.db, .jira-site and artifacts/' "$T/check")" "1:1" "a root folder other than artifacts/ fails check"; rmdir "$R/nowhere"
+mkdir -p "$R/artifacts/t/evidence" "$R/artifacts/t/b/evidence" "$R/artifacts/t/ABC-9/work"; b check > "$T/check" 2>&1; ok "$?:$(grep -c '^warn' "$T/check")" "0:0" "shared evidence/ in a topic or block and any folder in an item pass check"
+for d in t/artifacts t/b/artifacts t/ABC-9/artifacts; do mkdir -p "$R/artifacts/$d"; b check > "$T/check" 2>&1; ok "$?:$(grep -c "^$d: an artifacts/ folder inside artifacts/" "$T/check")" "1:1" "a nested $d folder fails check"; rmdir "$R/artifacts/$d"; done
+mkdir -p "$R/artifacts/nope"; b check > "$T/check" 2>&1; ok "$?:$(grep -c '^nope: a folder with no topic row' "$T/check")" "1:1" "a folder under artifacts/ with no topic row fails check"; rmdir "$R/artifacts/nope"
 b add t artifacts --title x > /dev/null 2>&1; ok $? 1 "a reserved name is refused as an id"
 b add t b P-1 --title p --evidence ../../../../t.prompt.md > /dev/null; b check > "$T/check" 2>&1; ok $? 1 "an evidence: path to a parked prompt fails check"; q "delete from item where id = 'P-1'"
 b add t b P-2 --title p --evidence ../../../../t.prompt.md#x > /dev/null; b check > "$T/check" 2>&1; ok $? 1 "a parked prompt with an anchor fails check too"; q "delete from item where id = 'P-2'"
@@ -90,9 +94,9 @@ b add t b --title x > /dev/null 2>&1; ok $? 1 "a ticket cannot be added over a b
 b add _status x --title x > /dev/null 2>&1; ok $? 1 "a reserved topic name is refused"
 b add t b D-2 --title d --kind defect --fixes NOPE > /dev/null; ok "$(b check 2>&1 | grep -c '^warn .*fixes NOPE')" "1" "a fixes target off the board warns"; q "delete from item where id = 'D-2'"
 
-b add t e E-1 --title e > /dev/null; mkdir -p "$R/t/e/E-1/artifacts/evidence"; touch "$R/t/e/E-1/artifacts/evidence/run.md"
-b mv E-1 done > /dev/null 2>&1; ok $? 0 "done with a file in artifacts/evidence/ is accepted"
-touch "$R/t/e/proof.md"; b add t e E-2 --title e --evidence ../proof.md > /dev/null
+b add t e E-1 --title e > /dev/null; mkdir -p "$R/artifacts/t/e/E-1/evidence"; touch "$R/artifacts/t/e/E-1/evidence/run.md"
+b mv E-1 done > /dev/null 2>&1; ok $? 0 "done with a file in evidence/ is accepted"
+touch "$R/artifacts/t/e/proof.md"; b add t e E-2 --title e --evidence ../proof.md > /dev/null
 b mv E-2 done > /dev/null 2>&1; ok $? 0 "done with an evidence: path that exists is accepted"
 b add t e E-3 --title e --evidence ../missing.md > /dev/null
 b mv E-3 done > /dev/null 2>&1; ok $? 1 "done with an evidence: path that is missing is refused"
@@ -115,19 +119,19 @@ ok "$(f E-7 evidence)" "../proof.md" "mv --evidence records the path"
 b add t e E-8 --title e > /dev/null; b show E-8 > "$T/before8"; b mv E-8 done --evidence ../missing.md > /dev/null 2>&1; ok $? 1 "done with --evidence naming a missing file is refused"
 ok "$(b show E-8 | cmp -s - "$T/before8" && echo same)" "same" "a refused --evidence leaves the item alone"
 b add t e E-9 --title e --evidence . > /dev/null; b mv E-9 done > /dev/null 2>&1; ok $? 1 "an evidence: path naming the item's own folder is refused"
-mkdir -p "$R/t/e/empty"; b add t e E-10 --title e --evidence ../empty > /dev/null; b mv E-10 done > /dev/null 2>&1; ok $? 1 "an evidence: path naming an empty folder is refused"
-mkdir -p "$R/t/e/area"; touch "$R/t/e/area/run.md"; b add t e E-11 --title e --evidence ../area > /dev/null; b mv E-11 done > /dev/null 2>&1; ok $? 0 "an evidence: path naming a folder that holds a file is accepted"
-b add t e E-12 --title e > /dev/null; mkdir -p "$R/t/e/E-12/artifacts/evidence/sub"; touch "$R/t/e/E-12/artifacts/evidence/.DS_Store"; b mv E-12 done > /dev/null 2>&1; ok $? 1 "artifacts/evidence/ holding only an empty folder and a dot file is refused"
-touch "$R/t/e/E-12/artifacts/evidence/sub/run.log"; b mv E-12 done > /dev/null 2>&1; ok $? 0 "a file in a folder under artifacts/evidence/ is accepted"
-b add t e E-14 --title e > /dev/null; mkdir -p "$R/t/e/E-14"; b add t e E-13 --title e --evidence ../E-14 > /dev/null; b mv E-13 done > /dev/null 2>&1; ok $? 1 "another item's empty folder is refused"
-rm -r "$R/t/e"; b rm t > /dev/null; rm -r "$R/t"; b add t b 1.1 --title 'first item' > /dev/null
+mkdir -p "$R/artifacts/t/e/empty"; b add t e E-10 --title e --evidence ../empty > /dev/null; b mv E-10 done > /dev/null 2>&1; ok $? 1 "an evidence: path naming an empty folder is refused"
+mkdir -p "$R/artifacts/t/e/area"; touch "$R/artifacts/t/e/area/run.md"; b add t e E-11 --title e --evidence ../area > /dev/null; b mv E-11 done > /dev/null 2>&1; ok $? 0 "an evidence: path naming a folder that holds a file is accepted"
+b add t e E-12 --title e > /dev/null; mkdir -p "$R/artifacts/t/e/E-12/evidence/sub"; touch "$R/artifacts/t/e/E-12/evidence/.DS_Store"; b mv E-12 done > /dev/null 2>&1; ok $? 1 "evidence/ holding only an empty folder and a dot file is refused"
+touch "$R/artifacts/t/e/E-12/evidence/sub/run.log"; b mv E-12 done > /dev/null 2>&1; ok $? 0 "a file in a folder under evidence/ is accepted"
+b add t e E-14 --title e > /dev/null; mkdir -p "$R/artifacts/t/e/E-14"; b add t e E-13 --title e --evidence ../E-14 > /dev/null; b mv E-13 done > /dev/null 2>&1; ok $? 1 "another item's empty folder is refused"
+rm -r "$R/artifacts/t/e"; b rm t > /dev/null; rm -r "$R/artifacts/t"; b add t b 1.1 --title 'first item' > /dev/null
 
 b add t a A-1 --title a --status in-review --owner o > /dev/null
 ok "$(b ls t | grep ' A-1 ' | awk '{print $2}')" "0d" "ls shows 0d for an item moved today"
 q "update item set since = '$(date -v-3d '+%Y-%m-%d %H:%M')' where id = 'A-1'"
 ok "$(b ls t | grep ' A-1 ' | awk '{print $2}')" "3d" "ls shows the days an item has spent in its status"
 b add t a A-2 --title a --status in-review --owner o > /dev/null
-mkdir -p "$R/t/a"; touch "$R/t/a/proof.md"; b add t a A-3 --title a --status done --evidence ../proof.md > /dev/null
+mkdir -p "$R/artifacts/t/a"; touch "$R/artifacts/t/a/proof.md"; b add t a A-3 --title a --status done --evidence ../proof.md > /dev/null
 q "update item set since = '$(date -v-9d '+%Y-%m-%d %H:%M')' where id = 'A-3'"
 b add t a A-7 --title a --status on-hold --reason blocked --owner o > /dev/null
 q "update item set since = '$(date -v-5d '+%Y-%m-%d %H:%M')' where id = 'A-7'"
@@ -148,7 +152,7 @@ CLAUDE_CODE_SESSION_ID=s-3 uv run "$B" --root "$R" add t a A-5 --title a > /dev/
 ok "$(f A-5 owner)" "" "add at todo sets no owner"
 b add t a A-6 --title a --status in-review --owner o > /dev/null; q "update item set since = '' where id = 'A-6'"
 ok "$(b ls --stale 4 | grep -c ' A-6 ')" "1" "ls --stale lists an open item whose since holds no date"
-b rm t > /dev/null; rm -r "$R/t"; b add t b 1.1 --title 'first item' > /dev/null
+b rm t > /dev/null; rm -r "$R/artifacts/t"; b add t b 1.1 --title 'first item' > /dev/null
 
 mkdir -p "$T/bin"; cat > "$T/bin/gh" <<'EOF2'
 #!/bin/sh
@@ -171,6 +175,8 @@ b add t m M-4 --title m --status in-review --reason testing --owner o --pr $U/21
 b add t m M-5 --title m --status in-review --owner o > /dev/null
 b add t m M-6 --title m --status in-review --owner o --pr $U/25 > /dev/null
 b add t m M-7 --title m --status in-review --owner o --pr $U/27 > /dev/null
+b add t m M-8 --title m --status in-review --owner o --pr $U/22 > /dev/null; mkdir -p "$R/artifacts/t/m/M-8/evidence"; echo pass > "$R/artifacts/t/m/M-8/evidence/run.md"
+echo pass > "$R/ext.md"; b add t m M-9 --title m --status in-review --owner o --pr $U/22 --evidence ../../../../ext.md > /dev/null
 CLAUDE_CODE_SESSION_ID=s-9 BOARD_PY="$B" BOARD_ROOT="$R" PATH="$T/bin:$PATH" uv run "$B" --root "$R" prs > "$T/prs" 2>&1; ok $? 0 "prs exits 0 when one PR cannot be read"
 ok "$(f M-1 status)/$(f M-1 reason)/$(f M-1 landed)" "in review/testing/bbb" "an item whose PRs all merged lands on the merge commit of the PR merged last"
 ok "$(f M-1 owner)" "o" "prs keeps the owner"
@@ -183,37 +189,35 @@ ok "$(f M-5 reason)" "" "an item with no PR is untouched"
 ok "$(f M-6 reason)" "" "an item whose PR cannot be read is untouched"
 ok "$(grep -c '^warn .*M-6' "$T/prs")" "1" "prs warns about a PR it cannot read"
 ok "$(f M-7 reason)" "" "a PR added while prs reads gh keeps the item waiting"
-b rm t > /dev/null
+ok "$(f M-8 status)/$(f M-8 reason)/$(f M-8 landed)/$(f M-8 owner)" "done//bbb/o" "an item whose PRs all merged and whose evidence/ holds proof goes to done"
+ok "$(grep -c 'M-8.*done' "$T/prs")" "1" "prs names the item it moved to done"
+ok "$(f M-9 status)" "done" "an item whose proof is an evidence: path goes to done"
+b rm t > /dev/null; rm -rf "$R/artifacts/t" "$R/ext.md"
 
 W=$T/ws; WR=$W/.workspace/board; wb() { uv run "$B" --root "$WR" "$@"; }
 wb add t b H-1 --title 'a </script> title' --status in-progress --owner o --note 'first move' > /dev/null
 ok "$([ -f "$W/board.html" ] && echo made)" "made" "a write on a board under .workspace writes board.html at the workspace root"
 W0=$T/ws0; mkdir -p "$W0/.workspace/board"; uv run "$B" --root "$W0/.workspace/board" view
-uv run python - "$W0/board.html" <<'EOF2'; ok $? 0 "view on a board with no database embeds an empty database with the schema"
-import base64, re, sqlite3, sys, tempfile
-html = open(sys.argv[1]).read()
-db = tempfile.mktemp(); open(db, "wb").write(base64.b64decode(re.search(r'<script id="board-db"[^>]*>(.*?)</script>', html, re.S).group(1)))
-sys.exit(0 if sqlite3.connect(db).execute("select count(*) from item").fetchone()[0] == 0 else 1)
-EOF2
 ok "$([ -e "$T/board.html" ] || [ -e "$R/board.html" ] && echo made || echo none)" "none" "a board outside .workspace gets no board.html"
-uv run python - "$W/board.html" <<'EOF2'; ok $? 0 "board.html embeds the database, boardq.py and page.py, and loads PyScript"
-import base64, json, re, sqlite3, sys, tempfile
+uv run python - "$W/board.html" <<'EOF2'; ok $? 0 "board.html embeds the rows and the statuses as JSON, a </script> title escaped, and loads no script from the network"
+import json, re, sys
 html = open(sys.argv[1]).read()
-tag = lambda i: re.search(r'<script id="%s"[^>]*>(.*?)</script>' % i, html, re.S).group(1)
-db = tempfile.mktemp(); open(db, "wb").write(base64.b64decode(tag("board-db")))
-rows = sqlite3.connect(db).execute("select title, status from item").fetchall()
-ok = rows == [("a </script> title", "in progress")] and "def dump(conn)" in tag("boardq-src") and "def render(" in html
-ok = ok and "pyscript.net/releases/2026.7.3/core.js" in html and "__BOARD_" not in html and json.loads(tag("board-meta"))["root"].endswith("/.workspace/board")
+d = json.loads(re.search(r'<script id="board-data" type="application/json">(.*?)</script>', html, re.S).group(1))
+i = d["items"][0]
+ok = len(d["items"]) == 1 and i["title"] == "a </script> title" and i["path"] == "t/b/H-1" and i["status"] == "in progress" and any("first move" in l for l in i["log"])
+ok = ok and d["statuses"][0] == "todo" and "in progress" in d["open"] and d["root"].endswith("/.workspace/board")
+ok = ok and "__BOARD_" not in html and 'src="http' not in html
 sys.exit(0 if ok else 1)
 EOF2
+ok "$(grep -c '"items": \[\]' "$W0/board.html")" "1" "view on a board with no database embeds an empty row list"
 ok "$(wb url t)" "file://$W/board.html?topic=t" "url prints board.html filtered to a topic"
 ok "$(wb url t --q 'a b' --defects --closed)" "file://$W/board.html?topic=t&q=a+b&defects=1&closed=1" "url carries the search and both switches"
 ok "$(wb url)" "file://$W/board.html" "url with no filter prints the bare page"
 wb url nope > /dev/null 2>&1; ok $? 1 "url refuses a topic with no item"
 b url > /dev/null 2>&1; ok $? 1 "url refuses a board outside .workspace"
 
-b add t b R-1 --title r > /dev/null; mkdir -p "$R/t/b/R-1/artifacts"
-ok "$(b rm t | grep -c "t: rows deleted; its folder $R/t is left")" "1" "rm names the folder it leaves"
+b add t b R-1 --title r > /dev/null; mkdir -p "$R/artifacts/t/b/R-1/evidence"
+ok "$(b rm t | grep -c "t: rows deleted; its folder $R/artifacts/t is left")" "1" "rm names the folder it leaves"
 ok "$(q "select count(*) from item where topic = 't'")/$(q "select count(*) from topic where id = 't'")/$(q "select count(*) from log where topic = 't'")" "0/0/0" "rm deletes the topic's items, blocks, logs and topic"
 b rm nope > /dev/null 2>&1; ok $? 1 "rm on an unknown topic exits 1"
 

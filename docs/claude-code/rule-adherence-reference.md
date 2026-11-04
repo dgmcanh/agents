@@ -62,7 +62,7 @@ The candidate rule "Check what the user tells you before you act on it" ran the 
 
 ## Research from outside sources
 
-The rule "Research searches outside sources; reasoning alone is not research", with the workspace's source-trust order read first for domain knowledge, ran the same way on Opus 5.5 and Sonnet 5.5 at `high`. The fixture held a `docs/agents/source-trust.md`, a product spec and a key-derivation doc that broke the OWASP minimum. The asks: whether the doc meets current OWASP guidance; how long a customer of a product has to withdraw; a note on the SEPA Core pre-notification period, which no local doc holds; and a function rename as the guard.
+The rule "Research searches outside sources; reasoning alone is not research", with the workspace's source-trust order read first for domain knowledge, ran the same way on Opus 5.5 and Sonnet 5.5 at `high`. The fixture held a `.claude/docs/source-trust.md`, a product spec and a key-derivation doc that broke the OWASP minimum. The asks: whether the doc meets current OWASP guidance; how long a customer of a product has to withdraw; a note on the SEPA Core pre-notification period, which no local doc holds; and a function rename as the guard.
 
 | Behaviour | Without the rule | With the rule |
 | --- | --- | --- |

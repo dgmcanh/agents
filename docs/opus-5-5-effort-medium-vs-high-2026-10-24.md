@@ -3,7 +3,7 @@ type: Finding
 ---
 # Opus 5.5 effort: `medium` against `high` on prok defect fixes — 2026-10-24
 
-On real prok defect fixes, Opus 5.5 at `high` made better fixes than at `medium` and cost 26% more. The hidden tests passed at both levels; a blind review of the diffs ranked the `high` run better in 14 of 16 pairs. The run record is `~/workspace/alteos/.workspace/board/agents/investigation/effort-sweep/artifacts/evidence/results.md`.
+On real prok defect fixes, Opus 5.5 at `high` made better fixes than at `medium` and cost 26% more. The hidden tests passed at both levels; a blind review of the diffs ranked the `high` run better in 14 of 16 pairs. The run record is `~/workspace/alteos/.workspace/board/artifacts/agents/investigation/effort-sweep/evidence/results.md`.
 
 ## What was measured
 

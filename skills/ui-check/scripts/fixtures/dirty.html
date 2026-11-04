@@ -19,6 +19,7 @@
   #under { position: absolute; top: 100px; left: 100px }
   #flip { width: 100px; height: 20px; background: #000 } #flip.on { background: #f00; translate: 20px 0 }
   #ok { transition: background 100ms } #ok.on { background: #0f0 }
+  #glow { color: #000; transition: color 100ms } #glow.on { color: #f00 } #glow b { color: #00f } #glow.on b { color: #0f0 }
   #menu { display: none; opacity: 0; transition: opacity 150ms, display 150ms } #menu.on { display: block; opacity: 1 }
   #instep { position: relative; width: 40px; height: 20px; background: #000 } #instep.on { left: 20px }
   #txtrow, #controw { display: flex; justify-content: flex-end; width: 300px } #txtx, #conty, #contz { display: block; width: 40px; height: 20px; background: #000 } #contwrap { display: contents } #txtx.on, #contz.on { margin-left: 20px }
@@ -34,7 +35,10 @@
   #xf { top: 200px } #xf::after { content: ""; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%) }
   #fill { position: absolute; top: 280px; left: 600px; width: 120px; height: 40px; padding: 0; border: 0; display: flex; background: #222; color: #fff }
   #fill > span { display: flex; flex: 1; justify-content: center; align-items: center; padding-left: 20px; padding-bottom: 8px }
+  #scrollbox { width: 300px; height: 20px; overflow-x: auto; white-space: nowrap } #tabdiv { width: 20px; height: 20px; margin-left: 100px; background: #ccc }
+  #hang { position: relative; width: 20px; height: 12px; margin: 40px 0 0 200px; background: #ccc } #hang > i { position: absolute; left: 10px; width: 16px; height: 12px; background: #333 }
   #framed { display: flex; align-items: center; gap: 8px; padding-bottom: 20px; border-top: 1px solid #999; border-bottom: 1px solid #999 }
+#srsw{display:inline-block}#srsw input{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}#srsw label{display:inline-block;width:80px;height:40px;line-height:40px;text-align:center}
 </style>
 <div id="instep"></div>
 <div id="txtrow">Label<span id="txtx"></span></div>
@@ -56,6 +60,7 @@
 <div id="cover" popover="manual">covers the button</div>
 <div id="flip"></div>
 <div id="ok"></div>
+<div id="glow"><span>follows</span><b>own</b></div>
 <div id="menu">menu</div>
 <div id="round"></div>
 <div id="shove"></div>
@@ -66,5 +71,9 @@
 <button id="clipfx" class="gut" aria-label="Clip"></button>
 <button id="xf" class="gut" aria-label="Xf"></button>
 <button id="fill"><span>Save</span></button>
+<div id="scrollbox" tabindex="0" role="group" aria-label="Wide row">A row of text far wider than the three hundred pixel box that holds it, so it scrolls sideways</div>
+<div id="srsw"><label id="srlab"><input type="radio" name="sr">A</label></div>
+<div id="tabdiv" tabindex="0" aria-label="Square"></div>
+<div id="hang" role="switch" aria-checked="false" tabindex="0" aria-label="Hang"><i></i></div>
 <div id="framed"><span>Framed title</span></div>
 <script>document.getElementById('cover').showPopover()</script>

@@ -9,8 +9,8 @@ description: >-
   user says "disk is full", "we generate so much data", "clean up the build
   output", "cargo target is huge", "free disk" or "tauri build takes too much
   space". Not for driving a Tauri app in a test (the `manual-test` skill,
-  `references/tauri-app.md`) and not for Tauri startup time
-  (`docs/agents/tauri-startup-time.md`).
+  `references/tauri-app.md`). Tauri startup time on macOS is this skill's
+  `references/startup-time.md`.
 ---
 
 # Rust and Tauri builds that do not fill the disk
@@ -26,7 +26,7 @@ A cargo `target/` is the biggest thing a Rust or Tauri tree makes, and it grows 
 
 ## Where a build runs
 
-- **In a git worktree under `.workspace/.wt/`**, never in a board item's `artifacts/` folder. A scratch export that has to build takes `--target-dir` outside the board.
+- **In a git worktree under `.workspace/.wt/`**, never in a board item's folder. A scratch export that has to build takes `--target-dir` outside the board.
 - **One `target/` per tree that builds in parallel.** A shared `CARGO_TARGET_DIR` blocks each build on cargo's directory lock and rebuilds whatever the other tree changed, so parallel trees lose more time than they save disk.
 - **A tester or a freeze builds with `CARGO_INCREMENTAL=0`.** Incremental state only speeds up the next edit, and a frozen tree has none.
 - **A tree moved to another folder needs `cargo clean` before its next build.** Build-script output under `target/` keeps the old absolute path, so tauri's build script fails with "failed to read plugin permissions" naming the old folder, and clippy and `cargo test` fail with it.
@@ -34,12 +34,12 @@ A cargo `target/` is the biggest thing a Rust or Tauri tree makes, and it grows 
 
 ## What the board item keeps
 
-Copy the binaries a run needs into the item's `artifacts/bin/` with `cp -c` (an APFS clone, so every copy of one build shares its blocks), and record each one's hash. Copy a binary once per item and point the run at that copy, never one copy per run folder. Never copy a `target/` onto the board. Every binary there can be rebuilt from the item's patch.
+Copy the binaries a run needs into the item's `bin/` with `cp -c` (an APFS clone, so every copy of one build shares its blocks), and record each one's hash. Copy a binary once per item and point the run at that copy, never one copy per run folder. Never copy a `target/` onto the board. Every binary there can be rebuilt from the item's patch.
 
 ## Cleanup
 
 - **When an item's patch is saved**, run `cargo clean` in the tree you built it in, unless that tree is frozen for a tester.
-- **When a frozen build's tester is done**, clean its tree. The binaries in `artifacts/bin/` stay.
+- **When a frozen build's tester is done**, clean its tree. The binaries in the item's `bin/` stay.
 - **At a park**, the handover names each tree that still holds a `target/` and why.
 - **To find what is left**, run the read-only audit from the workspace root:
 
@@ -47,4 +47,4 @@ Copy the binaries a run needs into the item's `artifacts/bin/` with `cp -c` (an 
   sh "$HOME"/workspace/agents/skills/tauri-builds/scripts/stale-targets.sh
   ```
 
-  It lists each `target/` under `.workspace/.wt/` and `.workspace/board/*/` with its size and the board item above it, with that item's status. Cargo writes `CACHEDIR.TAG` into every `target/` it owns, and the audit finds them by it. Delete only a folder that holds it, and only when its tree's item is saved or done. The source tree, its patches and `node_modules` stay unless the item is finished.
+  It lists each `target/` under `.workspace/.wt/` and `.workspace/board/artifacts/` with its size and the board item above it, with that item's status. Cargo writes `CACHEDIR.TAG` into every `target/` it owns, and the audit finds them by it. Delete only a folder that holds it, and only when its tree's item is saved or done. The source tree, its patches and `node_modules` stay unless the item is finished.

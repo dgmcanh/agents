@@ -24,7 +24,7 @@ The run has to answer these questions, every time:
 | A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) — a Tauri app's native shell too: menus, traffic lights, window placement, full screen | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
 | The suite and build commands for a repo | that repo's own `CLAUDE.md` / `AGENTS.md` |
 | Where the run record, the evidence and the learnings get written | [references/workflow.md](references/workflow.md), Phase 3 |
-| What the pull request says about the run, and when the run happens around it | `docs/agents/pr-workflow.md` |
+| What the pull request says about the run, and when the run happens around it | `.claude/docs/pr-workflow.md` |
 
 Load the `test-design` skill before you write the first case, and read the runbook before you run it. The runbook owns the phases, what counts as evidence, what blocks a hand-off and the checklist.
 

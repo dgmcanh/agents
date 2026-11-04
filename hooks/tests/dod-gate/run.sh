@@ -30,6 +30,17 @@ stopcase() { # stopcase <label> <bash command> <block|pass>
 t=$(mktemp); printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo x > src/a.ts"}}]}}' > "$t"
 o=$(python3.14 -c 'import json,sys; print(json.dumps({"session_id":"t-lag","hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[1],"last_assistant_message":"Done."}))' "$t" | python3.14 "$HOOK")
 case "$o" in *'"decision": "block"'*) echo "ok   stop reads the final reply from the payload";; *) echo "FAIL stop misses a final reply the transcript lacks"; fail=1;; esac; rm -f "$t"
+replycase() { # replycase <label> <reply text> <block|pass>: the reply after a code edit with no check
+  n=$((n+1)); t=$(mktemp)
+  printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo x > src/a.ts"}}]}}' > "$t"
+  o=$(python3.14 -c 'import json,sys; print(json.dumps({"session_id":"t-r%s"%sys.argv[2],"hook_event_name":"Stop","stop_hook_active":False,"transcript_path":sys.argv[1],"last_assistant_message":sys.argv[3]}))' "$t" "$n" "$2" | python3.14 "$HOOK")
+  case "$o" in *'"decision": "block"'*) got=block;; *) got=pass;; esac
+  [ "$got" = "$3" ] && echo "ok   stop on $1: $got" || { echo "FAIL stop on $1: $got, expected $3"; fail=1; }
+  rm -f "$t"
+}
+replycase "a done claim in the answer line under the size line" "$(printf '**Size S** · item x\n\nThe parser is fixed.\n\n**Why:** a\n\n**Tested:** b\n\n1. Keep c?')" block
+replycase "a done word only in the closing ask" "$(printf '**Size S** · item x\n\nThe parser still drops the header.\n\n**Why:** a\n\n**Tested:** b\n\n1. Is the old ticket done?')" pass
+replycase "a risk line in the head that names a done word" "$(printf '**Size S** · item x\n\nThe parser still drops the header.\n\n**Risk:** the migration is not verified.')" pass
 stopcase "a hook test script" "echo x > src/a.ts; sh hooks/tests/test_confidence_gate.sh" pass
 stopcase "a hook test runner" "echo x > src/a.ts; sh hooks/tests/dod-gate/run.sh" pass
 stopcase "a hook test script run by path" "echo x > src/a.ts; ./hooks/tests/test_confidence_gate.sh" pass
@@ -91,8 +102,8 @@ stopcase "sed -i on a doc with a balanced \$( ) in its script, then a read of a 
 stopcase "sed -i inside zsh -c" "zsh -c 'sed -i \"\" \"s/a/b/\" src/a.ts'" block
 stopcase "a commit message naming sed -i and a code file" "git commit -m \"fix sed -i on src/a.ts\"" pass
 stopcase "a local commit alone" "git commit -m 'fix: x'" pass
-stopcase "a board run script written by heredoc" "$(printf "cat > /w/.workspace/board/t/i/artifacts/cost.py <<'EOF'\nx=1\nEOF")" pass
-stopcase "a board run script edited by sed" "A=/w/.workspace/board/t/i/artifacts && sed -i '' 's/a/b/' \$A/compact.py" pass
+stopcase "a board run script written by heredoc" "$(printf "cat > /w/.workspace/board/artifacts/t/i/cost.py <<'EOF'\nx=1\nEOF")" pass
+stopcase "a board run script edited by sed" "A=/w/.workspace/board/artifacts/t/i && sed -i '' 's/a/b/' \$A/compact.py" pass
 stopcase "a worktree code file edited by sed" "W=/w/.workspace/.wt/sm-1; sed -i '' 's/a/b/' \$W/src/a.ts" block
 stopcase "sed -i on a doc through a variable, a code script named on the line" "f=docs/x/item.md; sed -i '' 's/a/b/' \$f; uv run ../agents/skills/board/scripts/board.py mv x done" pass
 stopcase "sed -i on a doc through a braced variable" "f=docs/x.md && sed -i '' 's/a/b/' \"\${f}\" && cat src/a.ts" pass
