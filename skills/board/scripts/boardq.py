@@ -1,0 +1,102 @@
+"""The board store shared by board.py and the board page: the schema, the statuses with their reasons, and the queries."""
+
+import sqlite3
+
+STATUSES = {
+    "todo": ("", "specified"),
+    "on hold": ("blocked", "parked", "waiting"),
+    "in progress": ("",),
+    "in review": ("", "testing"),
+    "done": ("", "wont do", "duplicate", "spec", "known"),
+}
+OPEN = ("on hold", "in progress", "in review")
+KINDS = ("item", "defect")
+ITEM_KEYS = (
+    "id",
+    "kind",
+    "title",
+    "status",
+    "reason",
+    "owner",
+    "since",
+    "size",
+    "rows",
+    "fixes",
+    "landed",
+    "evidence",
+    "jira",
+    "pr",
+)
+RESERVED = ("artifacts", "runs", "evidence", "work", "_status")
+DDL = """
+create table if not exists topic (id text primary key, title text default '', docs text default '', jira text default '');
+create table if not exists block (topic text, id text, title text default '', docs text default '', jira text default '',
+  folder text default '', primary key (topic, id));
+create table if not exists item (topic text, block text default '', id text, kind text check (kind in ('item', 'defect')),
+  title text default '', status text, reason text default '', owner text default '', since text default '',
+  size text default '', rows text default '', fixes text default '', landed text default '', evidence text default '',
+  jira text default '', pr text default '', primary key (topic, block, id));
+create table if not exists log (topic text, block text, item text, at text, status text, reason text default '',
+  owner text default '', note text default '');
+create unique index if not exists item_id on item (id);
+create index if not exists log_item on log (topic, block, item);
+"""
+
+
+def status(name):
+    """The stored form of a status typed with a space, a hyphen or an underscore; None when it is not a status."""
+    s = " ".join(name.replace("-", " ").replace("_", " ").split()).lower()
+    return s if s in STATUSES else None
+
+
+def connect(path, create=False):
+    conn = sqlite3.connect(path, timeout=5)
+    conn.row_factory = sqlite3.Row
+    if create:
+        conn.executescript(DDL)
+    return conn
+
+
+def items(conn, topic=None, status_=None, kind=None):
+    """Every item as a dict with its block folder and its folder path from the root, sorted by topic, block and id."""
+    q = "select i.*, coalesce(b.folder, '') as block_folder from item i left join block b on b.topic = i.topic and b.id = i.block"
+    where, args = [], []
+    for col, val in (("i.topic", topic), ("i.status", status_), ("i.kind", kind)):
+        if val:
+            where.append(f"{col} = ?")
+            args.append(val)
+    q += (" where " + " and ".join(where) if where else "") + " order by i.topic, i.block, i.id"
+    out = []
+    for r in conn.execute(q, args):
+        it = dict(r)
+        it["path"] = "/".join(x for x in (it["topic"], it["block_folder"] or it["block"], it["id"]) if x)
+        out.append(it)
+    return out
+
+
+def log(conn, it):
+    return [
+        dict(r)
+        for r in conn.execute(
+            "select * from log where topic = ? and block = ? and item = ? order by rowid",
+            (it["topic"], it["block"], it["id"]),
+        )
+    ]
+
+
+def log_line(row):
+    """`<at> <status>[/<reason>] (<owner>): <note>`, the shape `show` prints and the page shows."""
+    s = row["status"] + (f"/{row['reason']}" if row["reason"] else "")
+    return (
+        f"{row['at']} {s}"
+        + (f" ({row['owner']})" if row["owner"] else "")
+        + (f": {row['note']}" if row["note"] else "")
+    )
+
+
+def dump(conn):
+    """Every item with its log lines, for `json` and the page."""
+    out = items(conn)
+    for it in out:
+        it["log"] = [log_line(r) for r in log(conn, it)]
+    return out
