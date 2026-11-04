@@ -86,6 +86,8 @@ def log(conn, it):
 
 def log_line(row):
     """`<at> <status>[/<reason>] (<owner>): <note>`, the shape `show` prints and the page shows."""
+    if not row["status"]:  # a line migrated from a markdown board whose word was no status: kept whole in the note
+        return " ".join(x for x in (row["at"], row["note"]) if x)
     s = row["status"] + (f"/{row['reason']}" if row["reason"] else "")
     return (
         f"{row['at']} {s}"

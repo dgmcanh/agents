@@ -3,6 +3,7 @@
 # Read-only: it never deletes. Usage: stale-targets.sh [workspace-root]
 set -eu
 
+here=$(cd "$(dirname "$0")" && pwd)
 root=${1:-${CLAUDE_PROJECT_DIR:-}}
 if [ -z "$root" ]; then
   root=$PWD
@@ -19,14 +20,11 @@ while IFS= read -r tag; do
   t=$(dirname "$tag")
   size=$(du -sh "$t" 2>/dev/null | cut -f1)
   item="-"
-  p=$(dirname "$t")
-  while [ "$p" != "." ] && [ "$p" != ".workspace" ]; do
-    if [ -f "$p/item.md" ]; then
-      status=$(sed -n 's/^status: *//p' "$p/item.md" | head -n 1)
-      item="$p (${status:-no status})"
-      break
-    fi
-    p=$(dirname "$p")
-  done
+  case "$t" in
+    .workspace/board/*/artifacts/*)
+      p=${t%%/artifacts/*}
+      status=$(uv run "$here/../../board/scripts/board.py" --root .workspace/board show "$(basename "$p")" 2>/dev/null | sed -n 's/^status: //p' | head -n 1)
+      item="$p (${status:-no item})" ;;
+  esac
   printf '%s\t%s\t%s\n' "$size" "$t" "$item"
 done | sort -h

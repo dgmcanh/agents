@@ -1,11 +1,11 @@
 #!/usr/bin/env -S uv run --script
 """Board gate: an Edit or Write inside a git tree whose branch carries a ticket id is refused while no board item
-holds that id (as `id` or `jira`) at building, built or testing. The item is how work is registered; see skills/board/SKILL.md."""
+holds that id (as `id` or `jira`) at in progress or in review. The item is how work is registered; see skills/board/SKILL.md."""
 
-import glob, json, os, re, subprocess, sys
+import json, os, re, sqlite3, subprocess, sys
 
 TICKET = re.compile(r"\b([A-Z][A-Z0-9]+-\d+)\b")
-OPEN = ("building", "built", "testing")
+OPEN = ("in progress", "in review")
 
 
 def tree_of(path):
@@ -27,18 +27,14 @@ def board_of(path):
     return None
 
 
-def meta(path):
-    out = {}
-    with open(path, encoding="utf-8") as f:
-        if f.readline().strip() != "---":
-            return out
-        for line in f:
-            if line.strip() == "---":
-                break
-            k, sep, v = line.partition(":")
-            if sep:
-                out[k.strip()] = v.strip()
-    return out
+def registered(board, key):
+    """True when board.db holds an item with the key as its id or jira at an open status; a board with no database gates nothing."""
+    db = os.path.join(board, "board.db")
+    if not os.path.exists(db):
+        return True
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+    q = f"select 1 from item where (id = ? or jira = ?) and status in ({', '.join('?' * len(OPEN))}) limit 1"
+    return conn.execute(q, (key, key, *OPEN)).fetchone() is not None
 
 
 def main():
@@ -57,15 +53,11 @@ def main():
     if not m or m.group(1).endswith("-0"):
         return 0
     key = m.group(1)
-    for item in glob.glob(os.path.join(board, "*", "*", "item.md")) + glob.glob(
-        os.path.join(board, "*", "*", "*", "item.md")
-    ):
-        mt = meta(item)
-        if key in (mt.get("id"), mt.get("jira")) and mt.get("status") in OPEN:
-            return 0
+    if registered(board, key):
+        return 0
     reason = (
-        f"No board item holds {key} at building, built or testing, and this tree's branch is `{branch}`. Register the work first: "
-        f"`uv run ../agents/skills/board/scripts/board.py add <topic> {key} --title … --jira {key} --status building` "
+        f"No board item holds {key} at in progress or in review, and this tree's branch is `{branch}`. Register the work first: "
+        f"`uv run ../agents/skills/board/scripts/board.py add <topic> {key} --title … --jira {key} --status in-progress` "
         f"(the `board` skill; for an epic key the block is `epic`, never the key), then repeat this edit."
     )
     print(
