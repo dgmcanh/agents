@@ -75,6 +75,13 @@ put "$P/$(cd "$R/alpha" && pwd -P | sed 's#[/.]#-#g')/memory/note-plain.md" "Gen
 OUT=$(uv run "$S" --root "$R" --projects "$P")
 has '^alpha	memory	note-plain	.*	-	rules\.md or a skill$' "a memory note naming nothing is proposed for rules.md or a skill"
 hasnt '	MEMORY' "the memory index is not a note"
+put "$T/projects2/$(cd "$R/alpha" && pwd -P | sed 's#[/.]#-#g')/memory/note-other.md" "Generic learning of another account."
+OUT=$(uv run "$S" --root "$R" --projects "$P" --projects "$T/projects2")
+has '^alpha	memory	note-other	' "a memory note of a second account's projects folder is listed"
+has '^alpha	memory	note-plain	' "the first account's notes stay listed beside it"
+put "$T/cfg/projects/$(cd "$R/alpha" && pwd -P | sed 's#[/.]#-#g')/memory/note-cfg.md" "Generic learning of a config dir outside the home."
+OUT=$(HOME=$T/nohome CLAUDE_CONFIG_DIR=$T/cfg uv run "$S" --root "$R")
+has '^alpha	memory	note-cfg	' "with no --projects, the projects folder of CLAUDE_CONFIG_DIR is read"
 hasnt '	notes' "a file under rules that is not markdown is not a rule"
 has '^alpha	setting	budget	.*	-	wire\.sh$' "a settings key only one workspace sets is listed"
 hasnt '	setting	hooks	' "a settings key both set is not listed"

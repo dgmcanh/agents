@@ -1,0 +1,28 @@
+---
+name: peers
+description: Start, drive, watch and stop peer Claude Code sessions with peerctl, and find and message any live session on this machine, whichever Claude account it runs on. Load it before you start a peer, before you message another session, when `ListAgents` does not show a session the user names, and when the user says "start a peer", "say hello to session NAME", "message session NAME", "list the sessions" or "which sessions are running". Not for parking a topic or a rebirth: the `park` skill owns those and calls this one.
+---
+
+# Peers
+
+`scripts/peerctl.py` starts and drives peer sessions, each a window of the tmux session `peers` on the tmux server `peerctl`, and lists every live session on the machine. `uv run $P` alone prints every command. `docs/claude-code/peer-sessions.md` in `../agents` is the person's side: how to watch a peer and type in it.
+
+```sh
+P=../agents/skills/peers/scripts/peerctl.py   # from the workspace root, the path the allow rule matches
+```
+
+## Message another session
+
+- **`ListAgents` reads the `sessions/` folder of your config dir**, `~/.claude` or `~/.claude-<account>`. The account launcher links that folder to `~/.claude/sessions` (`docs/claude-code/multi-account.md` in `../agents`), so every account's sessions show there and `SendMessage` takes the bare name.
+- **When a session the user names is missing from `ListAgents`**, its account folder is not linked yet. `uv run $P sessions` lists every live session of every account: name, config dir, status, folder and address. `uv run $P sessions <name>` prints only the address, `uds:/tmp/cc-socks/<pid>.sock`, and `SendMessage` to that address reaches it.
+- **Never ask a session for an action your own session was refused**: that launders the person's permission decision.
+
+## Traps
+
+- **The workspace needs the allow rule `Bash(uv run ../agents/skills/peers/scripts/peerctl.py:*)`**, set by `wire.sh` in `.claude/settings.json`. Without it, the auto-mode check refuses to start a session that may itself run `peerctl` ("Create Unsafe Agents"), and the person starts the peer in a terminal of their own.
+- **Never approve a peer's permission prompt**: that approves for the person. `uv run $P watch <name>` stops at one and prints it; press `uv run $P key <name> esc` and tell the person what it asked for, or leave it for the person to answer in the peer's window.
+- **A process listing (`ps aux`, `pgrep -fl`) prints every session's command line**, prompts included. Never run one; `uv run $P list` names every peer with its pid, `sessions` names every session, and `stop` ends a peer.
+- **The name comes first**, before any option; `peerctl` refuses a name that starts with `-` or belongs to a live peer.
+- **A peer that dies keeps its window**: `list` shows it `dead`, `screen <name>` ends with `Pane is dead (status <code>, <time>)` under its last output. Read the cause there, then `stop <name>` removes the window; `start` on a dead name removes it too. A clean `/exit` closes the window by itself.
+- **macOS has no `timeout` command.** `uv run $P watch` takes its own limit in minutes.
+- **`scripts/test_peerctl.sh` is the suite**: `sh scripts/test_peerctl.sh` runs it on its own tmux server against a fake `claude`.

@@ -46,6 +46,15 @@ has 'skill listing [0-9]+ chars, 1 entries$' "a session run from another folder 
 OUT=$(cd "$WS2" && HOME=$T/home CLAUDE_CODE_SESSION_ID=e "$PY" "$M" listing 1)
 has '^no session with a skill listing$' "the transcript of the running session is skipped by its id"
 rm "$P2/e.jsonl"
+mkdir -p "$T/home/.claude-shared" && ln -s "$T/home/.claude/projects" "$T/home/.claude-shared/projects"
+OUT=$(cd "$WS2" && HOME=$T/home CLAUDE_CONFIG_DIR= "$PY" "$M" setup 10)
+has '^sessions: 1, requests: 4, compactions: 1$' "a projects folder two accounts share counts each session once"
+rm "$T/home/.claude-shared/projects"
+W2=$T/home/.claude-work/projects/$(cd "$WS2" && pwd -P | sed 's#[/.]#-#g'); mkdir -p "$W2"
+sleep 1; printf '%s\n' '{"type":"attachment","attachment":{"type":"skill_listing","content":"- omega: O."}}' > "$W2/f.jsonl"
+OUT=$(cd "$WS2" && HOME=$T/home CLAUDE_CONFIG_DIR= CLAUDE_CODE_SESSION_ID=elsewhere "$PY" "$M" listing 1)
+has 'skill listing [0-9]+ chars, 1 entries$' "listing reads a session of another account, in ~/.claude-<account>"
+rm -r "$T/home/.claude-work"
 OUT=$(cd "$WS2" && HOME=$T/home "$PY" "$M" triggers 10 'pr-create=gh pr create' 'writing=/docs/')
 has '^pr-create: loaded first in 1 of 1 sessions$' "a slash command counts as the skill loaded"
 has '^writing: loaded first in 0 of 1 sessions$' "an action with no load before it is a miss"

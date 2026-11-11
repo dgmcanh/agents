@@ -1,3 +1,4 @@
+const cp = require("child_process");
 const fs = require("fs");
 const net = require("net");
 const vscode = require("vscode");
@@ -5,6 +6,7 @@ const vscode = require("vscode");
 const TMUX = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"].find(fs.existsSync);
 const NAME = /^[A-Za-z0-9._-]+$/;
 const tabs = new Map();
+const revived = new Map();
 
 function openTab(name, socket) {
   // the tab opens in the background: a shown tab takes the view from the terminal the person is typing in
@@ -16,6 +18,35 @@ function openTab(name, socket) {
   args.push(";", "kill-window", "-t", `${view}:0`, ";", "set-option", "destroy-unattached", "on");
   const tab = vscode.window.createTerminal({ name, shellPath: TMUX, shellArgs: args, iconPath: new vscode.ThemeIcon("clawd-crab") });
   tabs.set(name, tab);
+}
+
+// the peer a tab shows: from its launch options, or for a tab VS Code revived after a reload, from its process
+function peerOf(t) {
+  const o = t.creationOptions || {}, a = Array.isArray(o.shellArgs) ? o.shellArgs : [];
+  const view = a[a.indexOf("-s") + 1] || "";
+  if (o.shellPath !== TMUX || a[0] !== "-L" || !NAME.test(a[1] || "") || !view.startsWith("view-") || !NAME.test(view.slice(5))) return revived.get(t);
+  return { name: view.slice(5), socket: a[1] };
+}
+
+async function adopt(t) {
+  const known = peerOf(t), pid = known ? undefined : await t.processId;
+  const take = (peer) => { if (peer && t.exitStatus === undefined) tabs.set(peer.name, t); };
+  if (known || !pid) return take(known);
+  cp.execFile("ps", ["-o", "args=", "-p", String(pid)], (err, out) => {
+    const m = / -L ([A-Za-z0-9._-]+) new-session -s view-([A-Za-z0-9._-]+)/.exec(err ? "" : String(out));
+    if (!m) return;
+    revived.set(t, { name: m[2], socket: m[1] });
+    take(revived.get(t));
+  });
+}
+
+// a tab the person closes ends its peer; a tmux client-detached hook fired for every tab's session once one peer exited
+function onClosed(t) {
+  const peer = peerOf(t);
+  if (!peer) return;
+  if (tabs.get(peer.name) === t) tabs.delete(peer.name);
+  revived.delete(t);
+  if (t.exitStatus?.reason === vscode.TerminalExitReason.User) cp.execFile(TMUX, ["-L", peer.socket, "kill-window", "-t", `peers:=${peer.name}`], () => {});
 }
 
 // the tab takes the view only when the caller's own terminal holds it: a rebirth lands where the person is, nothing else moves them
@@ -63,8 +94,9 @@ function listen(context) {
 }
 
 function activate(context) {
+  vscode.window.terminals.forEach(adopt);
   listen(context);
-  context.subscriptions.push(vscode.window.registerUriHandler({ handleUri: handle }));
+  context.subscriptions.push(vscode.window.registerUriHandler({ handleUri: handle }), vscode.window.onDidCloseTerminal(onClosed));
 }
 
 module.exports = { activate, deactivate() {} };

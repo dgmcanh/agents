@@ -7,7 +7,7 @@ import { open } from "./engines.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "engines-"));
 const page = join(dir, "page.html");
-writeFileSync(page, `<!doctype html><title>kit</title><div style="height:2000px"></div><label><input type=checkbox id=a> A</label><input id=t><button onclick="setTimeout(() => { throw new Error('boom') })">x</button>`);
+writeFileSync(page, `<!doctype html><title>kit</title><div style="height:2000px"></div><label><input type=checkbox id=a> A</label><input id=t><button onclick="setTimeout(() => { throw new Error('boom') })">x</button><script>window.keys = []; addEventListener("keydown", (e) => ["Shift", "Meta", "Control", "Alt"].includes(e.key) || keys.push((e.shiftKey ? "Shift+" : "") + e.key))</script>`);
 for (const engine of process.argv.slice(2).length ? process.argv.slice(2) : ["webkit", "zen"]) {
   const d = await open(engine, { width: 800, height: 600, settle: 100 });
   try {
@@ -29,6 +29,9 @@ for (const engine of process.argv.slice(2).length ? process.argv.slice(2) : ["we
     assert.deepEqual(await d.js("[document.querySelector('#t').value, document.querySelector('#t').selectionStart]"), ["abc", 0]);
     await d.press("Shift+End");
     assert.equal(await d.js("document.querySelector('#t').selectionEnd - document.querySelector('#t').selectionStart"), 3);
+    await d.js("window.keys.length = 0");
+    for (const key of ["F6", "Shift+F6", "Insert"]) await d.press(key);
+    assert.deepEqual(await d.js("window.keys"), ["F6", "Shift+F6", "Insert"]);
     await assert.rejects(() => d.press("NoSuchKey"));
     if (engine === "webkit") {
       await d.click("button");

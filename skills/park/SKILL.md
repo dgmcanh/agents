@@ -10,15 +10,16 @@ The user is ending a session with work still open. Every park writes the **card*
 
 | File | Where | For | Written | Deleted |
 | --- | --- | --- | --- | --- |
-| The card | `<workspace root>/<topic>.prompt.md` | The person: the topic is still open, and the line to paste | At every park | When the topic's work is done, by the session that closes its last open item |
+| The card | `<workspace root>/<topic>.prompt.md`; for one ticket's work, `<KEY>-<slug>.prompt.md` (`ABC-123-refund-key.prompt.md`) | The person: the topic is still open, and the line to paste | At every park | When its ticket's or topic's work is done, by the session that closes its last open item |
 | The handover | `.workspace/board/artifacts/<topic>/handover.md` | The next session: the state the board cannot hold | When there is such state: a worktree, a tree that does not build, a claim on a shared env, an open PR chain | Once its state is back on the board |
 
 `<topic>` is the topic's own name, the one its `docs/` folder carries — `rig`, `dunning`,
-`flow-filter`. One card and one handover per topic, each overwritten at every park, never a second
-one beside it. **The workspace root is the only place a card goes** — every open topic sits
-together, so a person opening the workspace sees what is open without knowing which `docs/` folders
-to look in. A topic whose whole state is on the board, in its docs and in git gets the card alone,
-and the Definition of Done's handover list holds the rest.
+`flow-filter`. One card per ticket, or per topic for work with no ticket, and one handover per
+topic, each overwritten at every park, never a second one beside it. **The workspace root is the
+only place a card goes** — every open topic sits together, so a person opening the workspace sees
+what is open without knowing which `docs/` folders to look in. A topic whose whole state is on the
+board, in its docs and in git gets the card alone, and the Definition of Done's handover list holds
+the rest.
 
 ## The card
 
@@ -26,7 +27,8 @@ A reminder for the person, not a state report. It holds these and nothing else; 
 [assets/card-template.md](assets/card-template.md).
 
 1. **The line to paste**, in a code block: `unpark <topic>`, or `unpark <topic>: <item id>` when
-   only some items of a wide topic are open.
+   only some items of a wide topic are open. A ticket's card still names its topic, since the
+   handover lives under it.
 2. **What the topic is about**, short enough for a person who forgot it to read at a glance, with
    the park date in the heading.
 3. **The scope**, one line under it: the repo paths or services the work may touch, and what it
@@ -131,7 +133,7 @@ person's yes, even when the board topic or its docs list it.
    agent file names, read to its exit codes.
 6. Report "Where things stand" in the handover's shape — repo, sha, the checks with their results,
    the open items — then take the next item by the item's own runbook. Delete the handover once its
-   state is back on the board. The card stays until the topic's work is done.
+   state is back on the board. The card stays until its ticket's or topic's work is done.
 
 A lesson, a trap or a fixed port the unparked session needs and finds in no doc goes into the
 project's agent file or runbook in the same pass, since no handover will carry it.

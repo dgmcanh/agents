@@ -1,0 +1,38 @@
+# Several Claude accounts on one machine
+
+Each Claude account runs on its own config dir: `~/.claude` for the default account, `~/.claude-<account>` for each other one, picked by `CLAUDE_CONFIG_DIR`. The launcher `scripts/claude-account/claude-account` picks the account per session (`peer-sessions.md`, "Which Claude account a peer runs on"). Before it starts `claude`, it links the shared entries of the other account's dir to `~/.claude`.
+
+## Set it up on a machine
+
+```sh
+ln -s ~/workspace/agents/scripts/claude-account/claude-account ~/.local/bin/claude-account
+# in ~/.zshrc: cc, peerctl and every rebirth start claude through it
+export CLAUDE_LAUNCHER=~/.local/bin/claude-account
+cc() { $CLAUDE_LAUNCHER "$@"; }
+```
+
+Sign in once per account: `cc` starts the next account in turn, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. `zsh scripts/claude-account/test_claude_account.sh` checks the linking on scratch home folders.
+
+## How sessions on different accounts find each other
+
+- **Every session writes a record to `<config dir>/sessions/<pid>.json`**, with its name, status and `messagingSocketPath`, a socket under `/tmp/cc-socks/`. That folder is one for the whole machine, whichever account runs the session.
+- **`ListAgents` reads only the `sessions/` folder of its own config dir.** With `sessions/` linked to `~/.claude/sessions`, it lists the sessions of every account, and `SendMessage` reaches each one by its bare name.
+- **`SendMessage` to `uds:/tmp/cc-socks/<pid>.sock` reaches a session on any account**, linked or not, and the reply comes back the same way. `peerctl sessions` prints that address for every session it finds in any `~/.claude*/sessions`.
+
+## What each account shares
+
+The table below shows which entries every account shares with `~/.claude` and which stay per account.
+
+| Entry | Shared | Why |
+| --- | --- | --- |
+| `projects/` (transcripts and memory), `settings.json`, `CLAUDE.md`, `skills/`, `commands/`, `plugins/`, `teams/`, `history.jsonl`, `ide/`, `statusline-command.sh`, `dev-mods/`, `ponytail-modes/`, `.ponytail-active`, `.ponytail-band` | yes | One setup, one memory and one history for every session, whichever account runs it |
+| `sessions/` | yes | `ListAgents` lists the sessions of this folder, so a session messages a session on another account by its name |
+| `file-history/`, `tasks/`, `paste-cache/`, `session-env/` | yes | Keyed by session id or content hash; a session resumed on another account keeps its rewind points, its task list and its pasted text |
+| `.claude.json` | no | Holds the sign-in; its MCP servers and per-project settings are kept the same by hand |
+| `state/`, `policy-limits.json`, `remote-settings.json`, `cache/`, `mcp-needs-auth-cache.json`, `backups/` | no | Per account: rate limits, org policy, caches |
+| `daemon/`, `jobs/` | no | Background sessions run on the account that started them |
+| MCP sign-ins | no | Each account signs in to an OAuth MCP server (`/mcp`) on its own |
+
+**Linking an entry that is already a real file or folder.** The launcher moves it to `<config dir>/shared-backups/<entry>.<epoch>` and puts the link in its place. When `~/.claude` lacks the entry, the moved copy goes there. When both are folders, the content merges into `~/.claude`, where the existing file wins a clash. Nothing is deleted. The folder is not `backups/`, which Claude Code uses for its own files.
+
+**The launcher links only when no session of that account runs**, since a running session keeps writing into the real folders. While one runs, it starts `claude` with the folders as they are and links on a later start. A lock folder, `<config dir>/.link-lock`, keeps two starts from linking at once.

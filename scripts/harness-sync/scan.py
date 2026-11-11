@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 """List what one wired workspace's agent setup holds that another lacks, and the workspace names each item carries.
 
-  scan.py [--for WS] [--root DIR] [--projects DIR] [--repos-in DIR[,DIR]] [--name WS=NAME[,NAME]]...
+  scan.py [--for WS] [--root DIR] [--projects DIR]... [--repos-in DIR[,DIR]] [--name WS=NAME[,NAME]]...
 
 A wired workspace is a folder under --root (default ~/workspace) whose CLAUDE.md holds the line @../agents/rules.md.
 Its names are its folder name, the folders under each --repos-in folder of it (default source), and each --name given for it.
@@ -9,7 +9,7 @@ With --for, only the items WS lacks and its own not-wired and stale-link rows.
 One tab-separated line per item: workspace, kind, item, path, names found (- for none), proposed home.
 """
 
-import argparse, json, os, re, sys
+import argparse, glob, json, os, re, sys
 
 KINDS = (  # kind, folder in the workspace, home when the item names no workspace
     ("skill", ".claude/skills", "../agents/skills"),
@@ -80,11 +80,12 @@ def items(root, projects, w):
                 out[(kind, name)] = None if os.path.exists(p) else ("stale", p)
             else:
                 out[(kind, name)] = (p, text(p))
-    memory = os.path.join(projects, re.sub(r"[/.]", "-", os.path.realpath(base)), "memory")
-    for e in entries(memory):
-        if e.endswith(".md") and e != "MEMORY.md":
-            p = os.path.join(memory, e)
-            out[("memory", e[:-3])] = (p, text(p))
+    for d in projects:
+        memory = os.path.join(d, re.sub(r"[/.]", "-", os.path.realpath(base)), "memory")
+        for e in entries(memory):
+            if e.endswith(".md") and e != "MEMORY.md":
+                p = os.path.join(memory, e)
+                out.setdefault(("memory", e[:-3]), (p, text(p)))
     try:
         with open(os.path.join(base, ".claude/settings.json"), encoding="utf-8") as fh:
             settings = json.load(fh)
@@ -99,7 +100,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--for", dest="to", help="the workspace that gains")
     ap.add_argument("--root", default=os.path.expanduser("~/workspace"))
-    ap.add_argument("--projects", default=os.path.expanduser("~/.claude/projects"))
+    ap.add_argument("--projects", action="append", help="DIR, repeatable; default every account's ~/.claude*/projects")
     ap.add_argument(
         "--repos-in",
         default="source",
@@ -124,7 +125,17 @@ def main():
     pattern = {n: re.compile(r"(?<![\w-])%s(?!\w|-[^\W\d])" % re.escape(n), re.I) for n in names}
     if a.to and a.to not in ws:
         sys.exit(f"not a wired workspace: {a.to}")
-    held = {w: items(root, a.projects, w) for w in ws}
+    projects = a.projects or sorted(
+        {
+            os.path.realpath(p)
+            for p in [
+                *glob.glob(os.path.expanduser("~/.claude*/projects")),
+                os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "-", "projects"),
+            ]
+            if os.path.isdir(p)
+        }
+    )
+    held = {w: items(root, projects, w) for w in ws}
     homes = {k: h for k, _, h in KINDS} | {"memory": "rules.md or a skill", "setting": "wire.sh"}
     print("workspace\tkind\titem\tpath\tnames\thome")
     for w in ws:

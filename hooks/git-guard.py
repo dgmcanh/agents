@@ -17,6 +17,8 @@ HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", re.S)
 MERGE = re.compile(AT + r"gh\s+pr\s+merge\b", re.M)
 NO_VERIFY = re.compile(AT + r"git\s[^\n;&|]*\s--no-verify\b", re.M)
 FORCE = re.compile(AT + r"git\s+(?:-C\s+\S+\s+)?push\b[^\n;&|]*(\s--force(?:-with-lease)?\b|\s-f\b|\s\+\S)", re.M)
+KEYWORDS = {"then", "do", "else", "elif", "{", "!", "time"}
+ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
 COMMIT = re.compile(AT + r"git\s+(?:-C\s+\S+\s+)?commit\b", re.M)
 
 
@@ -74,11 +76,20 @@ def words(text):
     return out
 
 
-def commit(text):
-    """The arguments of the first `git [-C x] commit` at a command position, with its start and end offsets."""
+def at_command(ws, k):
+    """True when word k starts a command: after a separator, a compound keyword or `NAME=value` prefixes."""
+    while k and ws[k - 1][2] is not None and ASSIGN.match(ws[k - 1][1]):
+        k -= 1
+    if not k or ws[k - 1][2] is None:
+        return True
+    return ws[k - 1][1] in KEYWORDS and not ws[k - 1][2] and at_command(ws, k - 1)
+
+
+def commits(text):
+    """The arguments of each `git [-C x] commit` at a command position, with its start and end offsets."""
     ws = words(text)
     for k, (pos, w, e) in enumerate(ws):
-        if w != "git" or e is None or (k and ws[k - 1][2] is not None):
+        if w != "git" or e is None or not at_command(ws, k):
             continue
         j = k + 1
         while j + 1 < len(ws) and ws[j][1] in ("-C", "-c"):
@@ -86,16 +97,20 @@ def commit(text):
         if j < len(ws) and ws[j][1] == "commit":
             rest = ws[j + 1 :]
             stop = next((i for i, x in enumerate(rest) if x[2] is None), len(rest))
-            return rest[:stop], pos, rest[stop][0] if stop < len(rest) else len(text)
-    return None
+            yield rest[:stop], pos, rest[stop][0] if stop < len(rest) else len(text)
 
 
-def message(command):
-    """The commit message the command passes, or None when it passes none we can read."""
+def messages(command):
+    """The message of each commit in the command that we can read."""
     text, docs = blank(command)
-    found = commit(text)
-    if not found:
-        return None
+    for found in commits(text):
+        msg = message(found, docs)
+        if msg is not None:
+            yield msg
+
+
+def message(found, docs):
+    """The message one commit passes, or None when it passes none we can read."""
     args, start, end = found
     doc = next((body for at, body in docs if start < at < end), None)
     parts, i = [], 0
@@ -120,7 +135,7 @@ def message(command):
                 return doc
             try:
                 return open(path, encoding="utf-8").read().strip("\n")
-            except OSError:
+            except OSError, UnicodeDecodeError:
                 return None
         i += 1
     return "\n\n".join(parts) if parts else None
@@ -171,16 +186,14 @@ def main():
         return ask(
             "Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the stacked-PR flow that the workspace's .claude/docs/pr-workflow.md owns, and it needs the user's yes."
         )
-    msg = message(command)
-    if msg is None:
-        return 0
-    found = problems(msg)
-    if found:
-        return deny(
-            "Refused commit message: "
-            + "; ".join(found)
-            + ". Compliant: `fix(<scope>): <one-line summary>`, plus any id the workspace requires, then a blank line and the Co-Authored-By trailer. Details go in the PR description."
-        )
+    for msg in messages(command):
+        found = problems(msg)
+        if found:
+            return deny(
+                "Refused commit message: "
+                + "; ".join(found)
+                + ". Compliant: `fix(<scope>): <one-line summary>`, plus any id the workspace requires, then a blank line and the Co-Authored-By trailer. Details go in the PR description."
+            )
     return 0
 
 

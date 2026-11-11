@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 """The work board: <root>/board.db holds every topic, block, item and log line; the folders hold only run files.
-Usage: board.py [--root DIR] ls|find|show|topic|add|mv|log|land|prs|view|url|json|check|rm|migrate ... (board.py -h for the arguments)"""
+Usage: board.py [--root DIR] ls|find|show|topic|add|mv|log|land|prs|view|url|json|check|compact|rm|migrate ... (board.py -h for the arguments)"""
 
 import argparse
 import datetime
@@ -422,6 +422,47 @@ def dirs(path):
     return sorted(f for f in os.listdir(path) if not f.startswith(".") and os.path.isdir(os.path.join(path, f)))
 
 
+MB = 1 << 20
+CACHES = (".terraform", "Code Cache", "Cache_Data", "GPUCache")
+BIG_FILE, BIG_FOLDER = 20 * MB, 200 * MB
+PACKED = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".mp4",
+    ".webm",
+    ".pdf",
+    ".zip",
+    ".gz",
+    ".tgz",
+    ".xz",
+    ".bz2",
+    ".7z",
+    ".zst",
+    ".woff",
+    ".woff2",
+}
+
+
+def scopes(root, its):
+    """Each item, block and topic folder with the items whose state decides it: the item, the block's items, the topic's items."""
+    art, out = os.path.join(root, "artifacts"), {}
+    for it in its:
+        out.setdefault(folder(root, it), []).append(it)
+        out.setdefault(os.path.join(art, it["topic"]), []).append(it)
+        if it["block"]:
+            out.setdefault(os.path.join(art, it["topic"], it["block_folder"] or it["block"]), []).append(it)
+    return out
+
+
+def scope_of(path, scoped, art):
+    while path not in scoped and len(path) > len(art):
+        path = os.path.dirname(path)
+    return path if path in scoped else None
+
+
 def faults(root, conn):
     """(faults, warnings) of the whole board: what `check` prints. The rows first, then the folders under the root."""
     bad, warns = [], []
@@ -480,7 +521,97 @@ def faults(root, conn):
                 inside(rel, os.path.join(art, topic, name))
             elif name not in shared:
                 warns.append(f"warn {rel}: a folder under a topic with no block or item row")
+
+    scoped, sizes = scopes(root, its), {}
+    for d, subs, files in os.walk(art):
+        for sub in [x for x in subs if x in CACHES]:
+            bad.append(
+                f"{os.path.relpath(os.path.join(d, sub), art)}: a cache folder, re-creatable and never evidence; delete it"
+            )
+            subs.remove(sub)
+        owner = scope_of(d, scoped, art)
+        for f in files:
+            n = os.lstat(os.path.join(d, f)).st_size
+            if n > BIG_FILE:
+                warns.append(
+                    f"warn {os.path.relpath(os.path.join(d, f), art)}: {n // MB} MB, over the 20 MB a file may hold; keep a summary or a sample"
+                )
+            if owner:
+                sizes[owner] = sizes.get(owner, 0) + n
+    for d, n in sorted(sizes.items()):
+        if n > BIG_FOLDER:
+            warns.append(f"warn {os.path.relpath(d, art)}: {n // MB} MB, over the 200 MB a folder may hold")
     return bad, warns
+
+
+def cmd_compact(root, conn, args):
+    """Compresses each file over 1 MB whose item, block or topic is all done --days ago, unless a doc or an evidence: path names it."""
+    from compression import zstd
+
+    art = os.path.join(root, "artifacts")
+    its = boardq.items(conn)
+    docs = os.path.join(os.path.dirname(os.path.dirname(root)), "docs")
+    linked = urllib.parse.unquote(
+        "\n".join(
+            pathlib.Path(p).read_text(encoding="utf-8", errors="ignore")
+            for p in glob.glob(os.path.join(docs, "**", "*.md"), recursive=True)
+        )
+    )
+    pinned = {
+        os.path.normpath(os.path.join(folder(root, it), it["evidence"].partition("#")[0])).lower()
+        for it in its
+        if it["evidence"]
+    }
+
+    def old(it):
+        days = age(it)
+        return it["status"] == "done" and days is not None and days >= args.days
+
+    scoped, saved, count = scopes(root, its), 0, 0
+    for d, _, files in os.walk(art):
+        owner = scope_of(d, scoped, art)
+        if not owner or not all(old(it) for it in scoped[owner]):
+            continue
+        for f in files:
+            p, tmp = os.path.join(d, f), os.path.join(d, f) + ".zst.tmp"
+            rel, st = os.path.relpath(p, art), os.lstat(p)
+            if (
+                st.st_size <= MB
+                or os.path.islink(p)
+                or os.path.splitext(f)[1].lower() in PACKED
+                or f.endswith(".zst.tmp")
+                or os.path.lexists(p + ".zst")
+                or os.path.lexists(tmp)
+                or any(p.lower() == x or p.lower().startswith(x + os.sep) for x in pinned)
+                or rel in linked
+            ):
+                continue
+            if args.dry_run:
+                print(f"would try {rel} ({st.st_size // MB} MB)")
+                continue
+            with open(tmp, "xb") as raw:
+                try:
+                    with open(p, "rb") as src, zstd.ZstdFile(raw, "wb", level=10) as dst:
+                        while chunk := src.read(MB):
+                            dst.write(chunk)
+                    raw.flush()
+                    os.fsync(raw.fileno())
+                except BaseException:
+                    os.remove(tmp)
+                    raise
+            if os.path.getsize(tmp) > st.st_size * 0.9:
+                os.remove(tmp)
+                continue
+            os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
+            os.replace(tmp, p + ".zst")
+            fd = os.open(d, os.O_RDONLY)
+            os.fsync(fd)
+            os.close(fd)
+            os.remove(p)
+            saved, count = saved + st.st_size - os.path.getsize(p + ".zst"), count + 1
+            print(f"{rel}.zst: {st.st_size // MB} MB -> {os.path.getsize(p + '.zst') // MB} MB")
+    if not args.dry_run:
+        print(f"compacted {count} files, {saved // MB} MB saved")
 
 
 def cmd_check(root, conn, args):
@@ -751,6 +882,11 @@ def main():
     s.add_argument("--closed", action="store_true", help="show done")
     sub.add_parser("json", help="dump every item")
     sub.add_parser("check", help="lint the board; exit 1 on a fault")
+    s = sub.add_parser(
+        "compact", help="zstd-compress files over 1 MB of work done --days ago; read one back with zstd -dc"
+    )
+    s.add_argument("--days", type=int, default=60)
+    s.add_argument("--dry-run", action="store_true")
     sub.add_parser("migrate", help="read a markdown board under the root into board.db, once")
     s = sub.add_parser("rm", help="delete a topic's rows; its folder is left for you")
     s.add_argument("topic")

@@ -5,6 +5,7 @@
 """Drives frames.py over synthetic frame folders: a plain move, a jump cut, a pause inside the motion, an overshoot and a bounce, and the contact sheet."""
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -83,6 +84,44 @@ check(
     "small dip under a mover is still reported",
     read(folder("dip", 10, [30, 50, 49, 49, 49], [16, 32, 48, 64, 80])),
     ["moves back toward where it started at +48ms"],
+)
+
+
+def shapes(name: str, steps: list[tuple[float, float, float, float]], times: list[int]) -> Path:
+    """Each step is (leaving opacity, leaving scale, arriving opacity, arriving scale), centred on one spot."""
+    d = Path(tempfile.mkdtemp(prefix=f"frames-{name}-"))
+    frames = []
+    for i, ((ao, as_, bo, bs), t) in enumerate(zip(steps, [-300] + times)):
+        im = Image.new("L", (200, 200), 255)
+        draw = ImageDraw.Draw(im)
+        if ao:
+            r = 40 * as_
+            draw.rectangle((100 - r, 100 - r, 100 + r, 100 + r), outline=round(255 - 200 * ao), width=6)
+        if bo:
+            r = 40 * bs
+            draw.ellipse((100 - r, 100 - r, 100 + r, 100 + r), fill=round(255 - 200 * bo))
+        im.save(d / f"{i:03d}.png")
+        frames.append({"file": f"{i:03d}.png", "ms": t})
+    (d / "frames.json").write_text(json.dumps({"url": name, "trigger": "synthetic", "settle": 500, "frames": frames}))
+    return d
+
+
+check(
+    "a toggle's two icons cross-fading on one centre are no bounce",
+    read(Path(shutil.copytree(HERE / "fixtures" / "crossfade", Path(tempfile.mkdtemp()) / "crossfade"))),
+    ["a cross-fade, not a bounce"],
+    ["moves back"],
+)
+check(
+    "a shape that grows past its end size and shrinks back is an overshoot",
+    read(
+        shapes(
+            "grow",
+            [(0, 1, 1, 0.5), (0, 1, 1, 0.8), (0, 1, 1, 1.15), (0, 1, 1, 1.05), (0, 1, 1, 1), (0, 1, 1, 1)],
+            [16, 32, 48, 64, 80],
+        )
+    ),
+    ["moves back toward where it started"],
 )
 check("nothing moved", read(folder("still", 10, [10, 10], [16, 32])), ["nothing moved"])
 sheet = folder("sheet", 10, [18, 26, 34, 42, 50, 50, 50, 50], t8)

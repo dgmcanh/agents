@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Every run does both jobs: it learns from the last sessions and audits the setup — the rule files, hooks, skills, role cards, memory, plugins, output style, model and effort — against what trusted sources measured. The transcripts and the measurements say what went wrong; the skills and hooks are where the fix lands. Register the run on the board first, and save every output below in the item's `evidence/`.
 
-`scripts/harness-learn/mine.py` reads the last sessions of the current workspace (`~/.claude/projects/<cwd slug>/`), skipping this one:
+`scripts/harness-learn/mine.py` reads the last sessions of the current workspace from every Claude account (`~/.claude*/projects/<cwd slug>/`), skipping this one:
 
 ```bash
 M="$HOME"/workspace/agents/scripts/harness-learn/mine.py

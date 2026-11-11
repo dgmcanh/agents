@@ -1,0 +1,42 @@
+#!/bin/zsh
+# Execs claude on the next Claude account in turn, alteos on ~/.claude or versicorp on ~/.claude-versicorp, skipping a full one.
+# shortcut: margins from 2026-11-11 (p90 600k-context session = 22% of 5h, 1.1% of weekly); weekly kept at 5% so concurrent sessions fit, re-measure if a plan changes
+
+lim() { local d=~/.claude; [[ $1 == versicorp ]] && d=~/.claude-versicorp; jq "${@:2}" --argjson now $(date +%s) $d/state/rate-limits.json 2>/dev/null; }
+full() { lim $1 -e '(.five_hour >= 78 and .five_resets_at > $now) or (.seven_day >= 95 and (.seven_resets_at // 0) > $now)' >/dev/null; }
+# sessions left in the tighter window, or minus the seconds until a blocked one frees; 99 with no state file
+score() { print ${$(lim $1 'def left(p; at; cost): if at > $now then (100 - p) / cost else 100 / cost end;
+  def freed(p; at): if p >= 100 and at > $now then at else $now end;
+  ([left(.five_hour; .five_resets_at; 22), left(.seven_day; .seven_resets_at // 0; 1.1)] | min) as $left
+  | if $left > 0 then $left else $now - ([freed(.five_hour; .five_resets_at), freed(.seven_day; .seven_resets_at // 0)] | max) end'):-99}; }
+
+state=~/.claude-last-account next=versicorp other=alteos
+[[ -r $state && $(<$state) == versicorp ]] && { next=alteos; other=versicorp; }
+# a full one skips to the other when that one is free or, both full, has the better score
+full $next && { ! full $other || (( $(score $other) > $(score $next) )) } && next=$other
+print $next >| $state
+print -u2 "claude-account: $next"
+# what every account shares with ~/.claude; the sign-in, limits, caches and background jobs stay per account
+shared=(CLAUDE.md commands dev-mods history.jsonl ide plugins ponytail-modes projects settings.json skills statusline-command.sh teams .ponytail-active .ponytail-band sessions file-history tasks paste-cache session-env)
+link_shared() { # link_shared <config dir>: a real entry there moves to <config dir>/shared-backups, its content merged into ~/.claude, which wins a clash
+  local d=$1 e b f
+  # a live session of this account writes into its real folders: link on a later start, once none runs
+  if [[ ! -L $d/sessions ]]; then
+    for f in $d/sessions/*.json(N); do kill -0 ${f:t:r} 2>/dev/null && return; done
+  fi
+  local stale=($d/.link-lock(N/mm+1)); (( $#stale )) && rmdir $d/.link-lock  # a lock a crashed start left
+  mkdir $d/.link-lock 2>/dev/null || return
+  for e in $shared; do
+    [[ -L $d/$e ]] && continue
+    [[ -e $d/$e || -e ~/.claude/$e ]] || continue
+    b=
+    if [[ -e $d/$e ]]; then mkdir -p $d/shared-backups && b=$d/shared-backups/$e.$(date +%s) && mv $d/$e $b || continue; fi
+    if [[ -n $b && ! -e ~/.claude/$e ]]; then cp -Rp $b ~/.claude/$e
+    elif [[ -d $b && -d ~/.claude/$e ]]; then cp -Rn $b/. ~/.claude/$e/ 2>/dev/null; fi
+    ln -sh ~/.claude/$e $d/$e
+  done
+  rmdir $d/.link-lock
+}
+if [[ $next == alteos ]]; then unset CLAUDE_CONFIG_DIR
+else export CLAUDE_CONFIG_DIR=~/.claude-versicorp; link_shared $CLAUDE_CONFIG_DIR; fi
+exec claude "$@"

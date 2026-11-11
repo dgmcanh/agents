@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in artifact-write park planning-work claim-verify board tauri-builds remove-project test-design repos-sync harness-learn harness-sync intake ui-check; do
+for s in artifact-write park peers planning-work claim-verify board tauri-builds remove-project test-design repos-sync harness-learn harness-sync intake ui-check bug-hunt; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -208,12 +208,16 @@ if "Agent(fork)" not in deny:
     deny.append("Agent(fork)")
 # peerctl starts, drives and closes peer sessions; without the rule auto mode refuses a session that may run it
 allow = d["permissions"].setdefault("allow", [])
-if "Bash(uv run ../agents/skills/park/scripts/peerctl.py:*)" not in allow:
-    allow.append("Bash(uv run ../agents/skills/park/scripts/peerctl.py:*)")
+# peerctl moved from the park skill to its own
+allow[:] = [r for r in allow if r != "Bash(uv run ../agents/skills/park/scripts/peerctl.py:*)"]
+if "Bash(uv run ../agents/skills/peers/scripts/peerctl.py:*)" not in allow:
+    allow.append("Bash(uv run ../agents/skills/peers/scripts/peerctl.py:*)")
 d.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "1"
+# the summary requests re-send each running subagent's whole context every 30 seconds
+d["env"]["CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES"] = "1"
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope and Definition of Done hooks, Agent(fork) denied, no nested spawns, peerctl allowed, ../agents in additionalDirectories")
+print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope and Definition of Done hooks, Agent(fork) denied, no nested spawns, subagent progress summaries off, peerctl allowed, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

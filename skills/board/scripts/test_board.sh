@@ -221,6 +221,62 @@ ok "$(b rm t | grep -c "t: rows deleted; its folder $R/artifacts/t is left")" "1
 ok "$(q "select count(*) from item where topic = 't'")/$(q "select count(*) from topic where id = 't'")/$(q "select count(*) from log where topic = 't'")" "0/0/0" "rm deletes the topic's items, blocks, logs and topic"
 b rm nope > /dev/null 2>&1; ok $? 1 "rm on an unknown topic exits 1"
 
+S=$T/ws2/.workspace/board; A=$S/artifacts; s() { uv run "$B" --root "$S" "$@"; }; sq() { sqlite3 "$S/board.db" "$1"; }
+s add z b I-1 --title i > /dev/null; mkdir -p "$A/z/b/I-1/evidence"; touch "$A/z/b/I-1/evidence/a.png"
+mkdir -p "$A/z/b/I-1/gsi/.terraform/providers"; touch "$A/z/b/I-1/gsi/.terraform/providers/p"
+s check > "$T/check" 2>&1; ok "$?:$(grep -c '^z/b/I-1/gsi/.terraform: a cache folder' "$T/check")" "1:1" "a .terraform folder in an item fails check, naming it"
+rm -r "$A/z/b/I-1/gsi"; mkdir -p "$A/z/b/I-1/evidence/prof/Default/Code Cache"; touch "$A/z/b/I-1/evidence/prof/Default/Code Cache/x"
+s check > "$T/check" 2>&1; ok "$?:$(grep -c 'Code Cache: a cache folder' "$T/check")" "1:1" "a browser profile cache in evidence/ fails check"
+rm -r "$A/z/b/I-1/evidence/prof"; s check > /dev/null 2>&1; ok $? 0 "the board passes check once the cache folder is gone"
+truncate -s 20M "$A/z/b/I-1/evidence/at.bin"; s check > "$T/check" 2>&1
+ok "$?:$(grep -c 'at.bin' "$T/check")" "0:0" "a file of exactly 20 MB passes check with no warning"
+truncate -s 20971521 "$A/z/b/I-1/evidence/over.bin"; s check > "$T/check" 2>&1
+ok "$?:$(grep -c '^warn z/b/I-1/evidence/over.bin: 20 MB, over the 20 MB' "$T/check")" "0:1" "a file over 20 MB warns, naming it, and check still passes"
+rm "$A/z/b/I-1/evidence/"*.bin; for n in 1 2 3 4 5 6 7 8 9 10; do truncate -s 20M "$A/z/b/I-1/evidence/p$n.bin"; done
+s check > "$T/check" 2>&1; ok "$(grep -c 'z/b/I-1: ' "$T/check")" "0" "an item folder of exactly 200 MB has no size warning"
+truncate -s 1M "$A/z/b/I-1/evidence/p11.bin"; s check > "$T/check" 2>&1
+ok "$(grep -c '^warn z/b/I-1: 201 MB, over the 200 MB' "$T/check")" "1" "an item folder over 200 MB warns, naming it"
+rm "$A/z/b/I-1/evidence/"p*.bin; mkdir -p "$A/z/b/evidence"; for n in 1 2 3 4 5 6 7 8 9 10 11; do truncate -s 19M "$A/z/b/evidence/s$n.bin"; done
+s check > "$T/check" 2>&1; ok "$(grep -c '^warn z/b: 209 MB, over the 200 MB' "$T/check")" "1" "a block's shared folder over 200 MB warns"
+rm -r "$A/z/b/evidence"
+
+old=$(date -v-60d '+%Y-%m-%d %H:%M' 2>/dev/null || date -d '60 days ago' '+%Y-%m-%d %H:%M')
+young=$(date -v-59d '+%Y-%m-%d %H:%M' 2>/dev/null || date -d '59 days ago' '+%Y-%m-%d %H:%M')
+text() { mkdir -p "$(dirname "$1")"; yes "a line of a captured log $2" | head -c "$3" > "$1"; }
+for i in K-old K-young K-open K-c; do s add z c "$i" --title "$i" > /dev/null; done
+for i in K-old K-young K-open; do mkdir -p "$A/z/c/$i/evidence"; done
+text "$A/z/c/K-old/evidence/run.log" 1 2097152; touch -t 202601020304 "$A/z/c/K-old/evidence/run.log"; cp "$A/z/c/K-old/evidence/run.log" "$T/orig.log"
+text "$A/z/c/K-old/evidence/small.log" 2 1048576; text "$A/z/c/K-old/evidence/linked.json" 3 2097152; text "$A/z/c/K-old/evidence/pinned/p.txt" 4 2097152
+head -c 2097152 /dev/urandom > "$A/z/c/K-old/evidence/random.bin"; text "$A/z/c/K-old/evidence/shot.png" 5 2097152
+text "$A/z/c/K-young/evidence/run.log" 6 2097152; text "$A/z/c/K-open/evidence/run.log" 7 2097152
+mkdir -p "$T/ws2/docs/z"; echo "[log](../../.workspace/board/artifacts/z/c/K-old/evidence/linked.json)" > "$T/ws2/docs/z/n.md"
+sq "update item set status = 'done', since = '$old', evidence = '' where id in ('K-old', 'K-c'); update item set reason = 'wont do' where id = 'K-c'; update item set status = 'done', since = '$young' where id = 'K-young'"
+sq "update item set status = 'in progress', since = '2026-01-01 00:00' where id = 'K-open'; update item set evidence = 'evidence/pinned' where id = 'K-old'"
+text "$A/z/c/evidence/shared.log" 8 2097152
+s compact --dry-run > "$T/dry"; ok "$(grep -c "would try" "$T/dry"):$(find "$A" -name '*.zst' | wc -l | tr -d ' ')" "2:0" "compact --dry-run lists each file it would try and changes nothing"
+s compact > /dev/null; ok $? 0 "compact exits 0"
+ok "$([ -f "$A/z/c/K-old/evidence/run.log.zst" ] && [ ! -e "$A/z/c/K-old/evidence/run.log" ] && echo zst)" "zst" "a text file over 1 MB in an item done 60 days ago is replaced by its .zst"
+uv run python -c 'import sys; from compression import zstd; sys.exit(0 if zstd.decompress(open(sys.argv[1],"rb").read()) == open(sys.argv[2],"rb").read() else 1)' "$A/z/c/K-old/evidence/run.log.zst" "$T/orig.log"
+ok $? 0 "the .zst decompresses to the original bytes"
+ok "$(stat -f %Sm -t %Y%m%d%H%M "$A/z/c/K-old/evidence/run.log.zst" 2>/dev/null || date -r "$A/z/c/K-old/evidence/run.log.zst" +%Y%m%d%H%M)" "202601020304" "the .zst keeps the original's modified time"
+for f in K-old/evidence/small.log K-old/evidence/linked.json K-old/evidence/pinned/p.txt K-old/evidence/random.bin K-old/evidence/shot.png K-young/evidence/run.log K-open/evidence/run.log evidence/shared.log; do
+  ok "$([ -f "$A/z/c/$f" ] && echo kept)" "kept" "compact leaves $f"
+done
+s mv K-open done > /dev/null; sq "update item set since = '$old' where id = 'K-open'"; sq "update item set since = '$old' where id = 'K-young'"
+s compact > /dev/null; ok "$([ -f "$A/z/c/evidence/shared.log.zst" ] && echo zst)" "zst" "a block's shared file is compressed once every item of the block is done 60 days ago"
+s check > /dev/null 2>&1; ok $? 0 "a compacted board passes check"
+for i in G-1 G-2; do s add z g "$i" --title "$i" > /dev/null; mkdir -p "$A/z/g/$i/evidence"; done
+text "$A/z/g/G-1/evidence/pre.log" 9 2097152; echo old > "$A/z/g/G-1/evidence/pre.log.zst"
+text "$A/z/g/G-1/evidence/left.log" 10 2097152; echo partial > "$A/z/g/G-1/evidence/left.log.zst.tmp"
+text "$A/z/g/G-1/evidence/my log.txt" 11 2097152; echo "[l](../../.workspace/board/artifacts/z/g/G-1/evidence/my%20log.txt)" > "$T/ws2/docs/z/m.md"
+text "$A/z/g/G-2/evidence/run.log" 12 2097152
+sq "update item set status = 'done', since = '$old' where id = 'G-1'; update item set status = 'done', since = 'unknown' where id = 'G-2'"
+s compact --days 0 > "$T/cg" 2>&1; ok $? 0 "compact runs to the end past a .zst.tmp a crashed run left"
+ok "$(cat "$A/z/g/G-1/evidence/pre.log.zst"):$([ -f "$A/z/g/G-1/evidence/pre.log" ] && echo kept)" "old:kept" "compact never overwrites an existing <name>.zst"
+ok "$([ -f "$A/z/g/G-1/evidence/left.log" ] && echo kept)" "kept" "compact leaves a file whose .zst.tmp a crashed run left"
+ok "$([ -f "$A/z/g/G-1/evidence/my log.txt" ] && echo kept)" "kept" "compact leaves a file a doc links with a percent-encoded path"
+ok "$([ -f "$A/z/g/G-2/evidence/run.log" ] && echo kept)" "kept" "compact leaves an item whose done date cannot be read, even at --days 0"
+
 P=$T/big; for n in 1 2 3; do uv run "$B" --root "$P" add t b "$n" --title "item $n" > /dev/null; done
 for n in 1 2 3; do (for i in $(seq 1 100); do uv run "$B" --root "$P" mv "$n" in-progress --owner w --note "w$n-$i" > /dev/null 2>> "$T/par.err"; done) & done; wait
 ok "$(wc -c < "$T/par.err" | tr -d ' ')" "0" "moves from parallel processes raise no error"

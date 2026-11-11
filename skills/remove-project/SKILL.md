@@ -19,7 +19,7 @@ Find every place first. These are the ones earlier removals missed:
 - **Lines that name it** in the workspace `CLAUDE.md` (its project table and any note), `docs/`, `.claude/` and the park cards. Grep the project's name over the workspace, skipping `node_modules`, `.git`, `target` and `.build`.
 - **The board topic** `.workspace/board/artifacts/<project>/` and worktrees under `.workspace/.wt/` whose repo is the project.
 - **`<project>.prompt.md`**, the park card, at the workspace root.
-- **Memory notes** in `~/.claude/projects/<workspace slug>/memory/` and their `MEMORY.md` lines.
+- **Memory notes** in `~/.claude*/projects/<workspace slug>/memory/`, one folder per Claude account, and their `MEMORY.md` lines.
 - **What it installed on the machine**: `/Applications/<name>.app`, `~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`, `/Library/Audio/Plug-Ins/HAL`, login items, and a running process.
 - **Symlinks pointing into it**, such as `source/<x>` linking to `.workspace/<x>`.
 - **A successor project**: when another project replaced it, grep the successor for paths into it (`../<project>`). Docs the successor still needs move into the successor; they are not deleted.

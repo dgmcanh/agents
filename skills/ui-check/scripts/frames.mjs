@@ -45,11 +45,12 @@ await new Promise((r) => setTimeout(r, Number(settle)))
 await call('Page.stopScreencast')
 let crop = null
 if (cropSelector) {
-  const r = await call('Runtime.evaluate', { expression: `(() => { const e = document.querySelector(${JSON.stringify(cropSelector)}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] })()`, returnByValue: true })
+  // the first match that has a box: a selector such as `dialog` also matches the closed ones, whose box is empty
+  const r = await call('Runtime.evaluate', { expression: `(() => { const e = [...document.querySelectorAll(${JSON.stringify(cropSelector)})].find((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 }); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height] })()`, returnByValue: true })
   const box = r.result?.value
   // the screencast paints at its own size, not at devicePixelRatio: its frame's pixels per CSS px of its deviceWidth
   crop = box ? box.map((v) => Math.round(v * (frameScale || 1))) : null
-  if (!crop) console.error(`--crop ${cropSelector}: no such element in the end state; reading the whole picture`)
+  if (!crop) console.error(`--crop ${cropSelector}: no element with a box in the end state; reading the whole picture`)
 }
 await new Promise((r) => setTimeout(r, 200))
 ws.close()

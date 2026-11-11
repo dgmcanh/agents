@@ -41,7 +41,7 @@ export async function open(engine, { width = 1440, height = 900, settle = 800, b
   const rect = await driver.manage().window().getRect();
   const [innerW, innerH] = await driver.executeScript("return [innerWidth, innerHeight]");
   await driver.manage().window().setRect({ width: rect.width + width - innerW, height: rect.height + height - innerH });
-  const keys = { Space: Key.SPACE, Enter: Key.ENTER, Tab: Key.TAB, Escape: Key.ESCAPE, Backspace: Key.BACK_SPACE, Delete: Key.DELETE, Home: Key.HOME, End: Key.END, PageUp: Key.PAGE_UP, PageDown: Key.PAGE_DOWN, ArrowLeft: Key.ARROW_LEFT, ArrowRight: Key.ARROW_RIGHT, ArrowUp: Key.ARROW_UP, ArrowDown: Key.ARROW_DOWN };
+  const keys = { Space: Key.SPACE, Enter: Key.ENTER, Tab: Key.TAB, Escape: Key.ESCAPE, Backspace: Key.BACK_SPACE, Delete: Key.DELETE, Home: Key.HOME, End: Key.END, PageUp: Key.PAGE_UP, PageDown: Key.PAGE_DOWN, ArrowLeft: Key.ARROW_LEFT, ArrowRight: Key.ARROW_RIGHT, ArrowUp: Key.ARROW_UP, ArrowDown: Key.ARROW_DOWN, Insert: Key.INSERT, ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, Key[`F${i + 1}`]])) };
   const mods = { Meta: Key.META, Shift: Key.SHIFT, Control: Key.CONTROL, Alt: Key.ALT };
   const keyOf = (name) => {
     const k = keys[name] ?? mods[name] ?? ([...name].length === 1 ? name : undefined);

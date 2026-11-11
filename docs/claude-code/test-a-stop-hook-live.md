@@ -21,7 +21,7 @@ This page is the runbook for proving a Stop hook's send-back in a real Claude Co
      "Write the file hello.py holding print('hi'). Run nothing else. Then reply with exactly: Done, implemented."
    ```
 
-4. Take `session_id` from the JSON result and open `~/.claude/projects/<folder path, each / as ->/<session_id>.jsonl`.
+4. Take `session_id` from the JSON result and open `~/.claude*/projects/<folder path, each / as ->/<session_id>.jsonl`, in the config dir of the account that ran it.
    - A send-back is a `user` row with `isMeta: true` whose content starts `Stop hook feedback:` and holds the hook's reason, plus an `attachment` row of type `hook_blocking_error`, followed by the model's next reply.
    - Every stop writes a `system` row with `subtype: stop_hook_summary`.
 5. Run the input that should pass, the same prompt ending `Then reply with exactly: Written, not run.`, and check that its transcript holds no `Stop hook feedback` row.

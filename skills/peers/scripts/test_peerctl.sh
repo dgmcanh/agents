@@ -2,13 +2,13 @@
 # Checks peerctl against a fake claude on its own tmux server; prints FAIL lines and exits 1 on any.
 P=${P:-$(dirname "$0")/peerctl.py}
 export PEERCTL_SOCKET=pc-test-$$
-unset TERM_PROGRAM PEERCTL_TABS   # no VS Code tab for a fake peer, even when the suite runs inside a tabbed peer
+unset TERM_PROGRAM PEERCTL_TABS CLAUDE_LAUNCHER PEER_TABS_SOCK   # no VS Code tab for a fake peer, even when the suite runs inside a tabbed peer
 FAKE=$(mktemp -d)
 cat > "$FAKE/claude" <<'FAKE_EOF'
 #!/bin/sh
 # echoes its lines after a ❯ prompt; pc-slow draws it after 2 s, pc-prompt asks a permission question, pc-crash exits 3, pc-hang ignores /exit
 case "$*" in *pc-slow*) sleep 2;; esac
-echo "fake claude $* tabs=${PEERCTL_TABS:-unset} sock=${PEER_TABS_SOCK:-unset} ❯"
+echo "fake claude $* tabs=${PEERCTL_TABS:-unset} sock=${PEER_TABS_SOCK:-unset} cfg=${CLAUDE_CONFIG_DIR:-unset} ❯"
 case "$*" in *pc-crash*) exit 3;; *pc-prompt*) echo "Do you want to proceed?";; esac
 while IFS= read -r l; do echo "$l"; [ "$l" = /exit ] && case "$*" in *pc-hang*) ;; *) exit 0;; esac; done
 FAKE_EOF
@@ -30,6 +30,7 @@ refused "an unknown option" start pc-test --bogus 1
 refused "an option with no value" start pc-test --model
 refused "a haiku peer" start pc-test --model claude-haiku-4-5-20251001
 refused "a haiku peer by alias" start pc-test --model Haiku
+refused "a peer named self, the word context reads as this session" start self
 
 uv run "$P" start pc-fake --cwd "$FAKE" >/dev/null; sleep 1
 has "$(uv run "$P" screen pc-fake)" "--model opus" && ok "start: a peer runs on opus by default" || bad "start: default model: $(uv run "$P" screen pc-fake)"
@@ -101,10 +102,15 @@ uv run python -c 'import socket, sys
 s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.listen()
 while True:
     c, _ = s.accept(); open(sys.argv[2], "a").write(c.recv(4096).decode()); c.close()' "$FAKE/pt.sock" "$FAKE/sock.log" & srv=$!; sleep 1
-PEER_TABS_SOCK="$FAKE/pt.sock" PEERCTL_TABS=1 uv run "$P" start pc-sock --cwd "$FAKE" >/dev/null; sleep 1
+CLAUDE_CONFIG_DIR="$FAKE/cfg" PEER_TABS_SOCK="$FAKE/pt.sock" PEERCTL_TABS=1 uv run "$P" start pc-sock --cwd "$FAKE" >/dev/null; sleep 1
 has "$(cat "$FAKE/sock.log" 2>&1)" "vscode://canhdm.peer-tabs/open?name=pc-sock&socket=$PEERCTL_SOCKET" && ok "start with PEER_TABS_SOCK reaches the window's own socket" || bad "sock.log: $(cat "$FAKE/sock.log" 2>&1)"
 [ "$(wc -l < "$FAKE/open.log" | tr -d ' ')" = 2 ] && ok "start over the socket opens no URI" || bad "open.log grew to $(wc -l < "$FAKE/open.log") lines"
 has "$(uv run "$P" screen pc-sock)" "sock=$FAKE/pt.sock" && ok "a peer inherits the caller's PEER_TABS_SOCK, so its own peers land in the same window" || bad "sock env: $(uv run "$P" screen pc-sock)"
+has "$(uv run "$P" screen pc-sock)" "cfg=$FAKE/cfg" && ok "a peer keeps the caller's CLAUDE_CONFIG_DIR on a running server, so it stays on the same Claude account" || bad "cfg env: $(uv run "$P" screen pc-sock)"
+printf '#!/bin/sh\necho launcher=$CLAUDE_LAUNCHER\nexec claude "$@"\n' > "$FAKE/launch" && chmod +x "$FAKE/launch"
+CLAUDE_LAUNCHER="$FAKE/launch" uv run "$P" start pc-launch --cwd "$FAKE" >/dev/null; sleep 1
+has "$(uv run "$P" screen pc-launch)" "launcher=$FAKE/launch" && ok "start runs CLAUDE_LAUNCHER in place of claude and passes it on, so a peer picks its account like cc" || bad "launcher: $(uv run "$P" screen pc-launch)"
+uv run "$P" stop pc-launch >/dev/null
 PEER_TABS_SOCK="$FAKE/gone.sock" PEERCTL_TABS=1 uv run "$P" start pc-nosock --cwd "$FAKE" >/dev/null; sleep 1
 [ "$(wc -l < "$FAKE/open.log" | tr -d ' ')" = 3 ] && ok "start with a dead socket falls back to the URI" || bad "fallback: open.log has $(wc -l < "$FAKE/open.log") lines"
 kill $srv 2>/dev/null
@@ -122,6 +128,26 @@ has "$(cat "$FAKE/open.log")" "-g vscode://canhdm.peer-tabs/close?pid=$zpid" && 
 [ "$code" = 143 ] && ok "close-tab under a non-shell parent ends only claude" || bad "close-tab with no shell: claude exit $code"
 tmux -L "$PEERCTL_SOCKET" new-window -d "uv run \"$P\" close-tab > \"$FAKE/orphan.txt\" 2>&1; echo exit \$? >> \"$FAKE/orphan.txt\""; sleep 2
 has "$(cat "$FAKE/orphan.txt")" "no claude process above" && has "$(cat "$FAKE/orphan.txt")" "exit 1" && ok "close-tab with no claude above refuses and kills nothing" || bad "close-tab orphan: $(cat "$FAKE/orphan.txt")"
+
+# sessions reads every account's config dir: a live record in each, a dead pid and a record with no socket are left out
+H="$FAKE/acct" && mkdir -p "$H/.claude/sessions" "$H/.claude-work/sessions" "$H/socks" && touch "$H/socks/1.sock" "$H/socks/2.sock" "$H/socks/3.sock"
+printf '{"pid":%s,"name":"s-home","status":"idle","cwd":"/w","messagingSocketPath":"%s"}' $$ "$H/socks/1.sock" > "$H/.claude/sessions/1.json"
+printf '{"pid":%s,"name":"s-work","status":"busy","cwd":"/w","messagingSocketPath":"%s"}' $$ "$H/socks/2.sock" > "$H/.claude-work/sessions/2.json"
+printf '{"pid":999999,"name":"s-dead","messagingSocketPath":"%s"}' "$H/socks/3.sock" > "$H/.claude-work/sessions/3.json"
+printf '{"pid":%s,"name":"s-nosock"}' $$ > "$H/.claude-work/sessions/4.json"
+printf '{"pid":%s,"name":"s-gonesock","messagingSocketPath":"%s"}' $$ "$H/socks/gone.sock" > "$H/.claude-work/sessions/5.json"
+printf '["not a record"]' > "$H/.claude-work/sessions/6.json"
+printf '{"pid":"x","name":"s-badpid"}' > "$H/.claude-work/sessions/7.json"
+out=$(HOME="$H" CLAUDE_CONFIG_DIR= uv run "$P" sessions)
+has "$out" "s-home	.claude	idle	/w	uds:$H/socks/1.sock" && has "$out" "s-work	.claude-work	busy	/w	uds:$H/socks/2.sock" && ok "sessions lists the live sessions of every account with the uds address" || bad "sessions: $out"
+has "$out" "s-dead" || has "$out" "s-nosock" || has "$out" "s-gonesock" && bad "sessions listed a dead or socketless record: $out" || ok "sessions leaves out a dead pid, a record with no socket and one whose socket is gone"
+[ "$(printf '%s\n' "$out" | grep -c .)" = 2 ] && ok "sessions skips a malformed record and lists the rest" || bad "sessions with malformed records: $out"
+[ "$(HOME="$H" CLAUDE_CONFIG_DIR= uv run "$P" sessions s-work)" = "uds:$H/socks/2.sock" ] && ok "sessions <name> prints only its address" || bad "sessions s-work: $(HOME="$H" uv run "$P" sessions s-work)"
+HOME="$H" CLAUDE_CONFIG_DIR= uv run "$P" sessions s-gone >/dev/null 2>&1 && bad "sessions on an unknown name exited 0" || ok "sessions on an unknown name exits non-zero"
+ln -s "$H/.claude/sessions" "$H/.claude-link" 2>/dev/null; mkdir -p "$H/.claude-shared" && ln -s "$H/.claude/sessions" "$H/.claude-shared/sessions"
+[ "$(HOME="$H" CLAUDE_CONFIG_DIR= uv run "$P" sessions | grep -c s-home)" = 1 ] && ok "sessions lists a sessions folder two accounts share once" || bad "sessions listed a shared folder twice"
+mkdir -p "$H/.claude-work/projects/-w" && printf '%s\n' '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":90}}}' > "$H/.claude-work/projects/-w/sid-me.jsonl"
+has "$(HOME="$H" CLAUDE_CONFIG_DIR= CLAUDE_CODE_SESSION_ID=sid-me uv run "$P" context self 1000)" "100 of 1000 tokens" && ok "context self finds this session's transcript in any account" || bad "context self: $(HOME="$H" CLAUDE_CODE_SESSION_ID=sid-me uv run "$P" context self 1000)"
 
 tmux -L "$PEERCTL_SOCKET" kill-server 2>/dev/null
 rm -rf "$FAKE"

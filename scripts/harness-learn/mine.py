@@ -11,7 +11,7 @@ mine.py triggers [N] skill=re  per skill, the sessions where it loaded before th
 mine.py gates [N]              hook refusals per hook, per 100 requests by context, and how often the refused call came back unchanged
 """
 
-import collections, json, os, re, sys
+import collections, glob, json, os, re, sys
 
 HITS = {
     "hook refusal": r"hook (?:error|blocking error)",
@@ -35,10 +35,15 @@ LISTED = re.compile(r"^- ((?:[\w./-]+:)?[\w./-]+)(:?)", re.M)
 
 
 def sessions(n):
-    d = os.path.expanduser("~/.claude/projects/" + re.sub(r"[/.]", "-", os.getcwd()))
-    files = sorted(
-        (os.path.join(d, f) for f in os.listdir(d) if f.endswith(".jsonl")), key=os.path.getmtime, reverse=True
-    )
+    """The workspace's transcripts from every Claude account (~/.claude, ~/.claude-<account>), newest first."""
+    slug = re.sub(r"[/.]", "-", os.getcwd())
+    homes = [
+        os.path.expanduser("~/.claude"),
+        *glob.glob(os.path.expanduser("~/.claude-*")),
+        os.environ.get("CLAUDE_CONFIG_DIR", ""),
+    ]
+    found = {os.path.realpath(p) for h in homes if h for p in glob.glob(os.path.join(h, "projects", slug, "*.jsonl"))}
+    files = sorted(found, key=os.path.getmtime, reverse=True)
     me = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if me:
         return [f for f in files if os.path.basename(f) != me + ".jsonl"][:n]

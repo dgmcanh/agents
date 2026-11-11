@@ -3,7 +3,8 @@
 # dependencies = ["pillow"]
 # ///
 """Reads the frames frames.mjs captured and prints the motion curve: when the picture starts and stops changing,
-whether it moves back after settling (an overshoot), and any still gap inside the motion (a pause, then a jump).
+whether it moves back after settling (an overshoot: a mover's centre reversing, or a shape's ink growing past both ends),
+a cross-fade's dip toward the start named as no bounce, and any still gap inside the motion (a pause, then a jump).
 Writes contact.png beside the frames: every cropped frame in a grid under its +ms, for the screenshot read."""
 
 import json
@@ -68,12 +69,30 @@ def main() -> None:
             start = None
     for a, b in sorted(set(pauses)):
         print(f"  still for {b - a}ms between +{a} and +{b}ms: a pause inside the motion reads as a jump")
+    ink = [centre(im, background(images[0])) for im in images]
+    travel = (ink[-1][0] - ink[0][0], ink[-1][1] - ink[0][1])
+    length = (travel[0] ** 2 + travel[1] ** 2) ** 0.5
+    lo, hi = min(ink[0][2], ink[-1][2]), max(ink[0][2], ink[-1][2])
     for i in range(moving[0] + 2, len(away)):
-        if away[i] < away[i - 1] - still:
+        if away[i] >= away[i - 1] - still:
+            continue
+        step = (ink[i][0] - ink[i - 1][0], ink[i][1] - ink[i - 1][1])
+        # a mover reverses along its travel; a shape with no travel overshoots in size, its ink above both ends
+        if length > 0.5:
+            back = -(step[0] * travel[0] + step[1] * travel[1]) / length > 0.5
+        else:
+            back = max(m for _, _, m in ink[:i]) > hi * 1.05
+        if back:
             print(
                 f"  moves back toward where it started at +{frames[i]['ms']}ms (distance from rest {away[i - 1]:.1f} to {away[i]:.1f}): an overshoot or a bounce"
             )
-            break
+        elif min(m for _, _, m in ink[: i + 1]) < lo * 0.95:
+            print(
+                f"  dips toward the start at +{frames[i]['ms']}ms with its centre held and its ink under both ends: a cross-fade, not a bounce"
+            )
+        else:
+            continue
+        break
     rows = ", ".join(f"+{f['ms']}:{s:.1f}" for f, s in zip(frames[1:], steps) if s > still)
     print(f"  change per frame (ms:mean diff): {rows}")
 
@@ -94,6 +113,23 @@ def sheet(d: Path, frames: list[dict], crop: tuple[int, int, int, int]) -> None:
         draw.text((cx + 2, cy + 1), "rest" if f["ms"] < 0 else f"+{f['ms']}ms", fill="black")
     out.save(d / "contact.png")
     print(f"contact sheet: {d / 'contact.png'}")
+
+
+def background(im: Image.Image) -> int:
+    h = im.histogram()
+    return max(range(256), key=h.__getitem__)
+
+
+def centre(im: Image.Image, bg: int) -> tuple[float, float, float]:
+    """The centre of the ink, every pixel weighted by how far it is from the background, and the ink's total."""
+    w = im.width
+    total = sx = sy = 0.0
+    for n, v in enumerate(im.tobytes()):
+        k = abs(v - bg)
+        total += k
+        sx += k * (n % w)
+        sy += k * (n // w)
+    return (sx / total, sy / total, total) if total else (0.0, 0.0, 0.0)
 
 
 def mean(im: Image.Image) -> float:

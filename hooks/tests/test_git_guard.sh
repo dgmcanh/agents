@@ -65,6 +65,22 @@ fix(x): y
 
 $T
 EOF")" 0 "the -F heredoc is the commit's own, not an earlier one with the same delimiter"
+SHORT="fix(workflow): disconnect the clients [DPT-1]"
+ok "$(code "git commit -q -m \"$SHORT\" && git switch -q -c b && git commit -q -m \"$LONG\"")" 2 "a header over 100 characters in the second chained commit is refused"
+ok "$(code "git commit -q -m \"$SHORT\" && git commit -q -m \"feat(x): y\"")" 0 "chained commits with good messages pass"
+ok "$(code "git commit -q -m \"docs: \$(date '+%H:%M')\"; git commit -q -m \"Remove the topic\"")" 2 "a commit the guard cannot read does not hide a bad one after it"
+ok "$(code "git commit -q -m \"$SHORT\" && git commit -F - <<'EOF'
+feat(x): y
+
+A body paragraph.
+EOF")" 2 "the second commit's own -F heredoc is judged"
+printf '\377\376bad' > /tmp/git-guard-binary-msg.txt
+ok "$(code "git commit -F /tmp/git-guard-binary-msg.txt; git commit -m \"Bad\"")" 2 "a -F file that is not UTF-8 does not hide a bad commit after it"
+ok "$(code "if true; then git commit -m \"Bad\"; fi")" 2 "a commit after then is judged"
+ok "$(code "for i in 1; do git commit -m \"Bad\"; done")" 2 "a commit after do is judged"
+ok "$(code "{ git commit -m \"Bad\"; }")" 2 "a commit in a brace group is judged"
+ok "$(code "GIT_AUTHOR_NAME=x git commit -m \"Bad\"")" 2 "a commit after a NAME=value prefix is judged"
+ok "$(code "echo then git commit -m \"Bad\"")" 0 "git as an argument after a keyword-looking word is not a commit"
 ok "$(code "gh pr merge 12 --squash")" 2 "merging a pull request is refused"
 ok "$(code "git commit --no-verify -m \"fix(x): y\"")" 2 "--no-verify is refused"
 ok "$(call 'git push --force origin b' | python3.14 "$H/hooks/git-guard.py" 2>/dev/null | grep -c '"permissionDecision": "ask"')" 1 "a force push turns into a question"

@@ -1,5 +1,5 @@
 #!/usr/bin/env -S uv run --script
-"""Start, drive, measure and stop interactive Claude Code peer sessions, each a tmux window; usage in the park skill, references/rebirth.md."""
+"""Start, drive, measure and stop interactive Claude Code peer sessions, each a tmux window; usage in the peers skill, SKILL.md."""
 
 import glob, json, os, re, shlex, shutil, signal, socket, subprocess, sys, time, urllib.parse, uuid
 
@@ -11,13 +11,14 @@ USAGE = f"""usage: peerctl.py <command> ...
   type <name> <text>         wait for the peer's input prompt, type text, then Enter, and wait until the transcript holds the prompt
   key <name> esc|enter|up|down
   screen <name> [chars]      the tail of the peer's window, plain text
-  context <name|transcript> [window]    context in use, from the peer's transcript or the transcript file given (window default 200000)
+  context <name|self|transcript> [window]    context in use, from the peer's transcript, this session's, or the file given (window default 200000)
   watch <name> [file] [minutes]   wait until the peer ends its turn, stops at a permission prompt, exits, or writes file (default 90 min)
   focus <name>               make the peer the current window of whoever is attached; its VS Code tab takes the view only when this session's own tab holds it
   stop <name>                /exit, then kill the window after 15 s
   exit <name> [seconds]      /exit typed into the peer after seconds (default 3) by a detached process: a session closes itself with it
   close-tab                  a session a person started in a terminal closes that terminal tab, with no VS Code exit-code notice
   list                       every peer: name, alive or dead, pid
+  sessions [name]            every live Claude session of every account (~/.claude*): name, config dir, status, cwd, and the uds: address SendMessage takes across accounts; with a name, only its address
 a person sits with the peers in a terminal: tmux -L {SOCKET} attach -t {SESSION}
 under VS Code with the peer-tabs extension, a peer gets its own terminal tab, and so do the peers it starts"""
 OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent")
@@ -86,9 +87,12 @@ def start(name, o):
     cwd = os.path.abspath(o["--cwd"])
     tabs = tabs_on()
     cmd = ["env", "-u", "CLAUDE_CODE_CHILD_SESSION"] + (["PEERCTL_TABS=1"] if tabs else [])
-    if sock := os.environ.get("PEER_TABS_SOCK"):
-        cmd.append(f"PEER_TABS_SOCK={sock}")
-    cmd += ["claude", "-n", name, "--session-id", str(uuid.uuid4()), "--model", o["--model"]]
+    for var in ("PEER_TABS_SOCK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER"):
+        if val := os.environ.get(var):
+            cmd.append(f"{var}={val}")
+    # a launcher such as one that picks the Claude account must exec claude, so close-tab still finds it
+    launcher = os.environ.get("CLAUDE_LAUNCHER", "claude")
+    cmd += [launcher, "-n", name, "--session-id", str(uuid.uuid4()), "--model", o["--model"]]
     for flag in ("--effort", "--agent", "--add-dir"):
         if o[flag]:
             cmd += [flag, o[flag]]
@@ -135,12 +139,26 @@ def screen(name, n):
     return "\n".join(line.rstrip() for line in r.stdout.splitlines() if line.strip())[-n:]
 
 
+def config_dirs():
+    """Every Claude account's config dir: ~/.claude, ~/.claude-<account>, and $CLAUDE_CONFIG_DIR."""
+    dirs = [
+        os.path.expanduser("~/.claude"),
+        *glob.glob(os.path.expanduser("~/.claude-*")),
+        os.environ.get("CLAUDE_CONFIG_DIR", ""),
+    ]
+    return [d for d in dict.fromkeys(dirs) if os.path.isdir(d)]
+
+
+def find_transcript(sid):
+    """The session's transcript, in whichever account's projects folder holds it."""
+    hits = (p for d in config_dirs() for p in glob.glob(os.path.join(d, "projects", "*", f"{sid}.jsonl")))
+    return next(hits, None)
+
+
 def transcript(name):
-    r = tmux("display", "-p", "-t", win(name), "#{pane_start_path}\t#{pane_start_command}")
-    cwd, cmd = r.stdout.rstrip("\n").split("\t", 1)
+    cmd = tmux("display", "-p", "-t", win(name), "#{pane_start_command}").stdout
     sid = re.search(r"--session-id (\S+)", cmd)
-    p = os.path.expanduser("~/.claude/projects/" + re.sub(r"[^A-Za-z0-9]", "-", cwd) + f"/{sid and sid.group(1)}.jsonl")
-    return p if sid and os.path.isfile(p) else None
+    return sid and find_transcript(sid.group(1))
 
 
 def turns(name):
@@ -163,7 +181,10 @@ def turn_ended(name):
 
 
 def context(name, window):
-    p = name if os.path.isfile(name) else transcript(name)
+    if name == "self":
+        p = find_transcript(os.environ.get("CLAUDE_CODE_SESSION_ID") or "-")
+    else:
+        p = name if os.path.isfile(name) else transcript(name)
     if not p:
         return print(f"{name}: no transcript yet")
     last = None
@@ -275,6 +296,23 @@ def watch(name, path, minutes):
     print(f"{name}: still working after {minutes} min")
 
 
+def sessions():
+    """Live sessions from every account's config dir: ListAgents reads only its own, the uds: address reaches any."""
+    out = []
+    for path in sorted(
+        {os.path.realpath(p) for d in config_dirs() for p in glob.glob(os.path.join(d, "sessions", "*.json"))}
+    ):
+        try:
+            rec = json.load(open(path))
+            os.kill(rec["pid"], 0)
+        except ValueError, KeyError, OSError, TypeError, AttributeError:
+            continue
+        if (sock := rec.get("messagingSocketPath")) and os.path.exists(sock):
+            account = os.path.basename(os.path.dirname(os.path.dirname(path)))
+            out.append((rec.get("name") or "-", account, rec.get("status", "-"), rec.get("cwd", "-"), f"uds:{sock}"))
+    return out
+
+
 def main(a):
     if not a or a[0] in ("-h", "--help"):
         sys.exit(USAGE)
@@ -289,7 +327,7 @@ def main(a):
             "--add-dir": "",
             "--parent": os.environ.get("PEERCTL_PARENT", ""),
         }
-        if not rest or rest[0].startswith("-") or state(rest[0]) == "alive":
+        if not rest or rest[0].startswith("-") or rest[0] == "self" or state(rest[0]) == "alive":
             sys.exit("start needs a new peer name first, before any option\n" + USAGE)
         name = rest.pop(0)
         while rest:
@@ -341,6 +379,12 @@ def main(a):
         for n, (_, dead, pid, cmd) in windows().items():
             if cmd:
                 print(n, "dead" if dead else "alive", pid)
+    elif op == "sessions":
+        rows = [r for r in sessions() if not rest or r[0] == rest[0]]
+        if rest and not rows:
+            sys.exit(f"no live session named {rest[0]}")
+        for r in rows:
+            print(r[4] if rest else "\t".join(r))
     else:
         sys.exit(USAGE)
 

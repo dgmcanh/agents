@@ -20,7 +20,7 @@ The wiring, with magit as the first instance:
 3. **Arrange state through the app's own surfaces** — its CLI, its files — not through the UI, unless the UI is the thing under test.
 4. **Run the specs**: `bunx playwright test`. Evidence: the spec output, the state files the spec asserted, and window captures.
 5. **Captures**: `screencapture -x -o -l <window id>` reads any window without touching focus or pointer, human present or not. The plugin's own `screenshot()` needs the app granted Screen Recording — the grant prompt interrupts, so take it only in a free-machine session.
-6. **Tear down what you started, scoped**: stop the dev task you spawned and check its ports are free. Never a broad `pkill`.
+6. **Tear down what you started, scoped**: stop the dev task you spawned and check its ports are free. Never a broad `pkill`. Killing the `bun run tauri dev` PID alone leaves its Vite server and the debug app running; stop the whole process group, as the harness's background-task stop does, then check that no `target/debug/<app>` process remains.
 
 ## A look check without the app
 
