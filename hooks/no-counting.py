@@ -101,7 +101,8 @@ RULE = (
     "`the items`, not `the 6 items`; name the kinds and let the reader count them. A number stays "
     "only when it is the fact itself, a measured or specified figure, and then it is written in "
     "digits with its unit or its source: `3 attempts`, `30 seconds`, `100 rows`, `0.5 RCU`. Same "
-    "for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line."
+    "for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line. A code "
+    "before a noun, such as a status code, goes in backticks so it is not read as a count: the `404` route."
 )
 REMINDER = (
     "Counting rule in this workspace, enforced on markdown, code comments and every text sent to Jira, Confluence, Slack or a PR, Bash writes included. "

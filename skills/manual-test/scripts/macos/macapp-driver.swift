@@ -10,6 +10,9 @@
 //   macapp-driver <app> rightclick <x> <y>    a right click there, for a context menu
 //   macapp-driver <app> dblclick <x> <y>      a double click there
 //   macapp-driver <app> place <x> <y>         the first window's top-left corner, through the accessibility API
+//   macapp-driver <app> drag <x1> <y1> <x2> <y2>  a left press at the first point, moved in steps to the second, released
+//   macapp-driver <app> key <code> [shift] [cmd]  a key press by virtual key code (Tab 48, Escape 53), to the focused app
+//   macapp-driver <app> scroll <x> <y> <lines>    a wheel scroll at a point, positive lines down
 //
 // Every pointer event comes from a HID-state event source with real deltas. macOS delivers them
 // to the app only when this binary holds the Accessibility grant; without it the cursor moves and
@@ -21,7 +24,7 @@ import Foundation
 
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else {
-    print("usage: macapp-driver <app> check|windows|fullscreen on|off|hover|move x y|click x y|rightclick x y|dblclick x y|place x y"); exit(2)
+    print("usage: macapp-driver <app> check|windows|fullscreen on|off|hover|move x y|click x y|rightclick x y|dblclick x y|place x y|drag x1 y1 x2 y2|key code [shift] [cmd]|scroll x y lines"); exit(2)
 }
 let app = args[0], command = args[1]
 
@@ -110,6 +113,40 @@ case "rightclick":
     CGEvent(mouseEventSource: source, mouseType: .rightMouseDown, mouseCursorPosition: p, mouseButton: .right)?.post(tap: .cghidEventTap); usleep(80_000)
     CGEvent(mouseEventSource: source, mouseType: .rightMouseUp, mouseCursorPosition: p, mouseButton: .right)?.post(tap: .cghidEventTap)
     print("right clicked \(p)")
+case "drag":
+    let from = point(2), to = point(4)
+    last = from; CGWarpMouseCursorPosition(from); usleep(100_000); move(from); usleep(100_000)
+    CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: from, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(150_000)
+    for step in 1...20 {
+        let t = CGFloat(step) / 20
+        let p = CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
+        let e = CGEvent(mouseEventSource: source, mouseType: .leftMouseDragged, mouseCursorPosition: p, mouseButton: .left)
+        e?.setIntegerValueField(.mouseEventDeltaX, value: Int64(p.x - last.x))
+        e?.setIntegerValueField(.mouseEventDeltaY, value: Int64(p.y - last.y))
+        e?.post(tap: .cghidEventTap); last = p; usleep(16_000)
+    }
+    usleep(100_000)
+    CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: to, mouseButton: .left)?.post(tap: .cghidEventTap)
+    print("dragged \(from) to \(to)")
+case "scroll":
+    let p = point(2), lines = Int32(args[4])!
+    last = p; CGWarpMouseCursorPosition(p); usleep(100_000); move(p); usleep(100_000)
+    for _ in 0..<abs(lines) {
+        CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: lines > 0 ? -1 : 1, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+        usleep(16_000)
+    }
+    print("scrolled \(lines) at \(p)")
+case "key":
+    let code = CGKeyCode(args[2])!
+    var flags: CGEventFlags = []
+    if args.contains("shift") { flags.insert(.maskShift) }
+    if args.contains("cmd") { flags.insert(.maskCommand) }
+    for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+        e?.flags = flags
+        e?.post(tap: .cghidEventTap); usleep(60_000)
+    }
+    print("key \(code) \(flags.rawValue)")
 default:
     print("unknown command \(command)"); exit(2)
 }

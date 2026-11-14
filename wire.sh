@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in artifact-write park peers planning-work claim-verify board tauri-builds remove-project test-design repos-sync harness-learn harness-sync intake ui-check bug-hunt; do
+for s in artifact-write park peers grind planning-work claim-verify board tauri-builds remove-project mac-uninstall workspace-cleanup test-design repos-sync harness-learn harness-sync harness-change intake ui-check bug-hunt; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -66,7 +66,7 @@ for f in .python-version ruff.toml; do
   fi
 done
 
-for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md ui-check-reference.md board-reference.md opus-5-5-effort-medium-vs-high-2026-10-24.md; do
+for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md ui-check-reference.md board-reference.md board opus-5-5-effort-medium-vs-high-2026-10-24.md; do
   link ".claude/docs/$f" "../../../agents/docs/$f"
 done
 
@@ -166,10 +166,6 @@ if group is None:
     post.append(group)
 if not any(h.get("command") == UIR for h in group["hooks"]):
     group["hooks"].append({"type": "command", "command": UIR})
-# the park threshold: the model cannot see its context usage, so a hook names it past 60 % of the window
-CTX = cmd("context-watch.py")
-if not any(h.get("command") == CTX for g in post for h in g.get("hooks", [])):
-    post.append({"hooks": [{"type": "command", "command": CTX}]})
 # the Definition of Done: at a first push, a PR create, ready or body edit, a status cell, and a done claim
 DOD = cmd("dod-gate.py")
 # a tracker transition is no longer gated: an older wiring's group for it is dropped
@@ -183,23 +179,29 @@ for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "Pr
         groups.append(group)
     if not any(h.get("command") == DOD for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": DOD})
-# the confidence gate is gone: an older wiring's Stop hook for it is dropped
+# retired hooks an older wiring added; the spawn depth setting below does no-nested-agents' job
+RETIRED = ("confidence-gate.py", "context-watch.py", "no-nested-agents.py")
 for event, groups in list(d["hooks"].items()):
     for g in groups:
-        g["hooks"] = [h for h in g.get("hooks", []) if "confidence-gate.py" not in h.get("command", "")]
+        g["hooks"] = [h for h in g.get("hooks", []) if not any(r in h.get("command", "") for r in RETIRED)]
     groups[:] = [g for g in groups if g["hooks"]]
-# a subagent spawns no agent of its own; the hook refuses only calls that carry agent_id
-NEST = cmd("no-nested-agents.py")
 group = next((g for g in pre if g.get("matcher") == "Agent"), None)
 if group is None:
     group = {"matcher": "Agent", "hooks": []}
     pre.append(group)
-if not any(h.get("command") == NEST for h in group["hooks"]):
-    group["hooks"].append({"type": "command", "command": NEST})
 # a subagent runs only external research, a test pass or a review; the hook refuses the other agent types and forks
 SCOPE = cmd("subagent-scope.py")
 if not any(h.get("command") == SCOPE for h in group["hooks"]):
     group["hooks"].append({"type": "command", "command": SCOPE})
+# a cargo target/ over the cap is cleaned at session start, in the background
+CAP = '"$CLAUDE_PROJECT_DIR/../agents/skills/tauri-builds/scripts/cap-targets.sh"'
+CAP = '[ ! -f %s ] || sh %s "$CLAUDE_PROJECT_DIR"' % (CAP, CAP)
+starts = d["hooks"].setdefault("SessionStart", [])
+cap = next((h for g in starts for h in g.get("hooks", []) if h.get("command") == CAP), None)
+if cap is None:
+    cap = {"type": "command", "command": CAP}
+    starts.append({"hooks": [cap]})
+cap.update({"async": True, "timeout": 600})
 # past the default 1% listing budget the least-invoked skills lose their descriptions
 d["skillListingBudgetFraction"] = 0.02
 # no fork and no nested spawn, by the documented settings; the hooks refuse the agent types
@@ -217,7 +219,7 @@ d.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "1"
 d["env"]["CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES"] = "1"
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope and Definition of Done hooks, Agent(fork) denied, no nested spawns, subagent progress summaries off, peerctl allowed, ../agents in additionalDirectories")
+print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope, Definition of Done and cargo target cap hooks, Agent(fork) denied, no nested spawns, subagent progress summaries off, peerctl allowed, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

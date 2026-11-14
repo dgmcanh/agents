@@ -1,6 +1,6 @@
 ---
 name: harness-sync
-description: "Keep the wired workspaces' agent setups in step, run from the workspace that should gain — list each skill, `.claude/rules` file, `.claude/docs/` file, memory note and settings key the other wired workspaces hold and this one lacks, with the workspace names each one carries, pick the generic ones, bring the user the list, and move the picks into `../agents` so every wired workspace gets them. Load it when the user says \"harness-sync\", \"sync the setup\", \"what does this workspace have that the others lack\", \"share this skill with the other workspace\" or \"bring the workspaces in step\". Not for learning from transcripts (`/harness-learn`) and not for wiring a new workspace (`wire.sh`)."
+description: "Keep the wired workspaces' agent setups in step, run from the workspace that should gain — list each skill, `.claude/rules` file, `.claude/docs/` file, memory note and settings key the other wired workspaces hold and this one lacks, with the workspace names each one carries, pick the generic ones, bring the user the list, and move the picks into `../agents` so every wired workspace gets them. Load it when the user says \"harness-sync\", \"sync the setup\", \"what does this workspace have that the others lack\", \"share this skill with the other workspace\" or \"bring the workspaces in step\". Not for learning from transcripts (`/harness-learn`), not for one change the user names (`/harness-change`) and not for wiring a new workspace (`wire.sh`)."
 argument-hint: "[workspace]"
 disable-model-invocation: true
 ---

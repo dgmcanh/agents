@@ -8,11 +8,21 @@ DOC_PATH = ".claude/docs/definition-of-done.md"
 DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "definition-of-done.md")
 WINDOW_S = 20 * 60
 STOP_COOLDOWN_S = 30 * 60
+DAY_S = 24 * 3600
 LEAVES = "Anything that leaves the machine"
 AT = r"(?:^|[;&|(`]\s*|\$\(\s*)"
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", re.S)
 PUSH = re.compile(AT + r"(?:\w+=\S+\s+)*git\s+(?:-C\s+\S+\s+)?push\b", re.M)
 PR = re.compile(AT + r"(?:\w+=\S+\s+)*gh\s+pr\s+(?:create|ready)\b", re.M)
+COMMIT = re.compile(AT + r"(?:\w+=\S+\s+)*git\s+(?:(?:-C\s+(\S+)|-c\s+\S+)\s+)*commit\b", re.M)
+CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\S+)")
+CODE_REPO = re.compile(r"/(?:source|\.workspace/\.wt)/")
+MANUAL_TEST = re.compile(r'"skill":\s*"manual-test"|<command-name>/?manual-test<')
+UNTESTED = (
+    "Definition of Done, before a commit in a source repo: a manual run of the change comes before its commit, "
+    "and this session has not loaded the `manual-test` skill. Load it, run the change by it, then repeat the same call "
+    "unchanged. A commit that holds no code change: repeat the same call unchanged."
+)
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf|kt|swift)$")
 STATUS = re.compile(r"^(pass|verified|built|fixed|done)\b", re.I)
 PATHLIKE = re.compile(r"[\w./-]+\.\w+")
@@ -76,7 +86,7 @@ def once(session, key, window=WINDOW_S):
     except OSError, ValueError:
         seen = {}
     now = time.time()
-    seen = {k: t for k, t in seen.items() if now - t < max(window, WINDOW_S, STOP_COOLDOWN_S)}
+    seen = {k: t for k, t in seen.items() if now - t < max(window, DAY_S)}
     first = key not in seen or now - seen[key] >= window
     if first:
         seen[key] = now
@@ -91,6 +101,25 @@ def items(title):
     except OSError, IndexError:
         return []
     return [line for line in section.splitlines() if line.startswith("- ")]
+
+
+def commit_untested(data, live):
+    """A commit in a source repo or a worktree from a session whose transcript never loaded manual-test."""
+    live = expand_vars(live)
+    at = data.get("cwd") or ""
+    hit, last = False, 0
+    for m in COMMIT.finditer(live):
+        for cd in CD.findall(live[last : m.start()]):
+            at = os.path.join(at, os.path.expanduser(cd.strip("'\"")))
+        last = m.start()
+        where = os.path.join(at, os.path.expanduser((m.group(1) or "").strip("'\"")))
+        hit = hit or bool(CODE_REPO.search(os.path.abspath(where) + "/"))
+    if not hit:
+        return False
+    try:
+        return not MANUAL_TEST.search(open(data.get("transcript_path") or "", errors="replace").read())
+    except OSError:
+        return False
 
 
 def refuse_once(data, keys, title, what):
@@ -140,6 +169,9 @@ def pre(data):
     if tool == "Bash":
         command = ti.get("command", "") or ""
         live = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
+        if commit_untested(data, live) and once(data.get("session_id"), "commit:manual-test", DAY_S):
+            print(UNTESTED, file=sys.stderr)
+            return 2
         found = gated(live)
         if found is None:
             found = [("pr", command)] if PR.search(live) else [("push", command)] if PUSH.search(live) else []
@@ -455,6 +487,16 @@ def py_targets(src):
         elif isinstance(n, ast.For) and isinstance(n.target, ast.Name):
             items = n.iter.elts if isinstance(n.iter, (ast.List, ast.Tuple)) else [ast.Constant(None)]
             names.setdefault(n.target.id, []).extend(items)
+    funcs = {n.name: n.args for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in funcs):
+            continue
+        # a starred call hides which value reaches which parameter, so its parameters stay unknown
+        if any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
+            continue
+        params = [a.arg for a in funcs[n.func.id].posonlyargs + funcs[n.func.id].args]
+        for name, value in [*zip(params, n.args), *((k.arg, k.value) for k in n.keywords)]:
+            names.setdefault(name, []).append(value)
     out = set()
     for n in ast.walk(tree):
         if not isinstance(n, ast.Call):

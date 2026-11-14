@@ -16,6 +16,8 @@
   #ghost { border: 0 solid #000; color: #000 } #ghost.on { color: #f00; transition: color 100ms }
   #panel { display: none; opacity: 0; width: 100px; transition: display 100ms allow-discrete, opacity 100ms } #panel.on { display: block; opacity: 1; width: 200px } #panel > span { display: block; width: 50% }
   #ring { outline: 0 solid #00f } #ring.on { outline-width: 2px }
+  #udeco { color: #333; text-decoration: underline; transition: color 100ms } #udeco.on { color: #000 } #nodeco { color: #333; text-decoration-color: #888; text-decoration-line: none } #nodeco.on { text-decoration-color: #000 }
+  #pdeco { color: #333; transition: color 100ms } #pdeco.on { color: #000 } #pdeco a { color: inherit; text-decoration: underline }
   #clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; width: 200px }
   #icon { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px }
   #pill { width: 56px; height: 32px; padding: 4px; border-radius: 9999px; background: #ccc; box-sizing: border-box } #pill > span { display: block; width: 24px; height: 24px; border-radius: 50%; background: #fff }
@@ -47,6 +49,8 @@
 <span id="ghost">ghost</span>
 <div id="panel">panel<span>inner</span></div>
 <button id="ring">Ring</button>
+<p>Read <a id="udeco" href="#udeco">the guide</a> and <a id="nodeco" href="#nodeco">the notes</a> first.</p>
+<p id="pdeco">Open <a href="#pdeco">the log</a> to see it.</p>
 <p>Read <a href="#">the guide</a> and <a href="#">the faq</a> before you start.</p>
 <p id="clamp">This paragraph is clamped to two lines by line-clamp, so the rest of its long text is cut on purpose and the probe leaves it alone.</p>
 <button id="count">Delete <!-- -->3<!-- --> files</button>

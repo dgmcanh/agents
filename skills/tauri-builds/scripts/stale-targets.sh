@@ -1,5 +1,5 @@
 #!/bin/sh
-# List each cargo target/ under .workspace/.wt and .workspace/board: size, path, and the board item above it.
+# List each cargo target/ under source/, .workspace/.wt and .workspace/board: size, path, and the board item above it.
 # Read-only: it never deletes. Usage: stale-targets.sh [workspace-root]
 set -eu
 
@@ -11,16 +11,17 @@ if [ -z "$root" ]; then
 fi
 cd "$root"
 dirs=""
-for d in .workspace/.wt .workspace/board; do [ -d "$d" ] && dirs="$dirs $d"; done
-[ -n "$dirs" ] || { echo "no .workspace/.wt or .workspace/board under $root" >&2; exit 0; }
+for d in source .workspace/.wt .workspace/board; do [ -d "$d" ] && dirs="$dirs $d"; done
+[ -n "$dirs" ] || { echo "no source, .workspace/.wt or .workspace/board under $root" >&2; exit 0; }
 
 # shellcheck disable=SC2086
-find $dirs -name node_modules -prune -o -name CACHEDIR.TAG -path '*/target/*' -print 2>/dev/null |
-while IFS= read -r tag; do
-  t=$(dirname "$tag")
+find $dirs \( -name node_modules -o -name .git \) -prune -o -type d -name target -prune -print 2>/dev/null |
+while IFS= read -r t; do
+  [ -f "$t/CACHEDIR.TAG" ] || continue
   size=$(du -sh "$t" 2>/dev/null | cut -f1)
   item="-"
   case "$t" in
+    source/*) item="(checkout)" ;;
     .workspace/board/artifacts/*)
       item="(no item)"
       # an item folder is artifacts/<topic>/<block>/<id>, or artifacts/<topic>/<id> for a ticket

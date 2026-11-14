@@ -1,0 +1,20 @@
+---
+type: Development Plan
+---
+# SQLite board decision log
+
+This page is the dated log of the SQLite board design decisions.
+
+- **2026-11-04**: The board's topics, blocks, items and log live in one `board.db`; the run files stay files under `artifacts/`. No `item.md`, `block.md`, `topic.md` or `_status/`.
+- **2026-11-04**: The statuses are `todo`, `on hold`, `in progress`, `in review` and `done`, each with an optional reason from a fixed list; `done` with a reason needs no evidence.
+- **2026-11-04**: `board.html` renders through PyScript on Pyodide from its CDN, with the database bytes, `boardq.py` and `page.py` inlined by `view`; no web server.
+- **2026-11-04**: `alteos` tracks `board.db` in git with a `sqlite3 .dump` textconv for `git diff`; `self` has no git repo.
+- **2026-11-04**: The queries live in one module, `boardq.py`, shared by the script and the page.
+- **2026-11-04**: `view` keeps writing today's JavaScript page from the database rows until the PyScript page replaces the template.
+- **2026-11-04**: The journal mode is the default rollback journal, so the tracked database is one file.
+- **2026-11-04**: An item id is unique across the board. `migrate` renames each id held by more than one item to `<topic>.<id>` with its folder; a new plan row is added as `<topic>.<row>`.
+- **2026-11-04**: `ls` prints `status/reason` as one word; `topic <topic>` prints a topic's fields and blocks; a board folder with no `board.db` gates nothing.
+- **2026-11-04**: The page driver waits for the rendered columns through agent-browser instead of a Chrome virtual-time budget.
+- **2026-11-04**: `board.html` renders in its own JavaScript from the rows `view` embeds as JSON; the PyScript page is withdrawn, since a `file://` page cannot run the workspace's `.py` files and Pyodide's boot was 0.85 s warm.
+- **2026-11-04**: Every run file moves under `.workspace/board/artifacts/<topic>/`, and an item's folder holds its run files directly, its proof in `evidence/`. The board root holds only `board.db`, `.jira-site` and `artifacts/`. A folder under a topic or block with no row only warns, since a topic's or block's shared run files sit beside its item folders.
+- **2026-11-20**: The item detail shows the item's evidence, other artifacts and docs inline, from one script per item and per doc under `.workspace/board-detail/`, which `boarddetail.py` rewrites on each board write only where a file's size or mtime changed. Embedding them in `board.html` was ruled out, since the alteos artifacts held 3.3 GB and 137 MB of small text files; a local server was ruled out, since the page stays a `file://` link with nothing to run. A `file://` page cannot `fetch` a file, but it can load a `<script>`, an `<img>` and an `<iframe>`. The first build on alteos took 5 s and wrote 190 MB; a later write takes 0.5 s.

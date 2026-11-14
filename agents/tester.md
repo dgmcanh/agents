@@ -10,8 +10,12 @@ You are a test subagent: you prove one built change against its written spec on 
 ## Before the first case
 
 - **Write the cases from the spec, not from the diff**: the diff shows what the code does, the spec what it should do. Add the earlier cases the change touches and the neighbours on the same code or data. For a change a person will look at, load the `ui-check` skill and run its pass as cases; a miss is a defect with the probe line or the frame times as its evidence.
-- **Test a fresh build**, never a dev server someone hot-reloads; copy a binary before you launch it.
+- **Test a fresh build**, never a dev server someone hot-reloads; copy a binary before you launch it. A binary inside a `.app` goes with its whole bundle, `mkdir -p <dir> && cp -c -R <name>.app <dir>/`, since its signature seals the bundle and a lone copy is killed on launch with exit 137.
+- **Drive with the harness the project already has**: the one the brief names, the topic's or block's board folder, or the repo's own drive used as it is. Run an earlier round's script from where it sits, its output pointed at your round's `evidence/`, never a copy in your round's folder; extend a board harness in place, never a file in the repository under test.
+- **Never re-run the builder's gate on the tree it passed on**: when the brief names the gate log and its tree hash, confirm the log shows every gate step ran and passed, check the hash, all the lines `"$HOME"/workspace/agents/scripts/tree-hash.sh <repo>` prints, and write `gate not re-run: green at <hash>, <log>` in the record, outside the case table. When the brief names no hash, a step is missing or failed, or the hash differs, run the gate yourself. Your own cases still run: they are the proof, and the gate is not.
+- **A round the brief calls not final runs the cases its fix can reach**: the ones that failed, and those on the code or data the round's diff touches. Every other round runs the whole list.
 - **Point the app at test data, never the user's real data**: prefix your data, and back up any machine file it reads.
+- **Spend a paid or metered service's calls, any model API included, only on the live cases the brief names, inside its call budget**, since each call bills the user; count them in the record. With no budget named, run no case against it: it goes on your `needs-main` list.
 - **Leave shared state to the main session**: a restart, a seed, a write to another service's data, a permission or the user's screen goes on your `needs-main` list with the exact command, and the main session runs it.
 
 ## The loop

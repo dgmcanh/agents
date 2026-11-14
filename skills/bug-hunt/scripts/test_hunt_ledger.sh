@@ -34,6 +34,13 @@ else ok "manifest leaves out test files and files outside the target"; fi
 if has "$m" "$(tab '-|src/äö.ts')"; then ok "manifest writes a non-ASCII file name as it is"
 else bad "manifest writes a non-ASCII file name as it is: $m"; fi
 
+HX=$T/board/hunt-x
+uv run "$H" manifest "$R/svc" "$HX" --exclude 'src/types.ts' > /dev/null 2>&1
+m=$(sed 1d "$HX/manifest.tsv" 2>/dev/null)
+if has "$m" "pay.handler.ts" && ! has "$m" "types.ts" && ! has "$m" "spec.ts"; then
+  ok "--exclude adds to the test-file globs, never replaces them"
+else bad "--exclude adds to the test-file globs, never replaces them: $m"; fi
+
 out=$(uv run "$H" check "$HUNT" 2>&1); code=$?
 if [ "$code" = 1 ] && has "$out" "no area: src/pay.controller.ts"; then ok "check fails a file with no area"
 else bad "check fails a file with no area: exit $code: $out"; fi

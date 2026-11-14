@@ -48,6 +48,9 @@ await server.listen()
 - **The installed release and the dev build under test can run at once.** The pointer driver and window listings match by name, so pick windows by title or by the labels the plugin reports, and never kill by a name pattern.
 - **A failed spec is the harness's bite proof**: the first run failed on the textarea fill before anything passed, which is the expected-fail evidence the testing runbook asks for.
 
+- **A window launched from a background terminal opens behind the front app, and WebKit paints nothing while it is covered.** The page never renders, so a hide-until-painted app shows its blank backstop. `NSRunningApplication.activate` from another process is ignored since macOS 14; move the window where nothing covers it with `macapp-driver <app> place x y`, and it paints at once. A click into it then activates the app.
+- **A wheel event from `macapp-driver scroll` may not reach a WKWebView**; reach a far item by keyboard instead (Tab into a radio group, then the arrows).
+
 ## What still needs the pointer
 
 The webview cannot reach the native shell. Menu-bar items, traffic lights, window dragging between displays, full screen, and native file dialogs stay on [macos-app.md](macos-app.md)'s driver — batch those checks and run them in a free-machine session. A UI whose only trigger is a native menu is a pointer case, not a reason to bend the webview drive.

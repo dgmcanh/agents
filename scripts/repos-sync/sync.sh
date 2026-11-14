@@ -24,7 +24,7 @@ sync_repo() {
     tgt=$(git -C "$repo" rev-parse -q --verify "$up") || continue
     case $(ff_branch "$repo" "$br" "$tgt") in
       ok|ok-worktree) ff="$ff $br" ;;
-      uptodate)       ;;
+      uptodate|ahead) ;;
       dirty)          skip="$skip $br(dirty)" ;;
       diverged)       skip="$skip $br(diverged)" ;;
       *)              skip="$skip $br(failed)" ;;

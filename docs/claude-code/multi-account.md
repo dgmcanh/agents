@@ -6,10 +6,14 @@ Each Claude account runs on its own config dir: `~/.claude` for the default acco
 
 ```sh
 ln -s ~/workspace/agents/scripts/claude-account/claude-account ~/.local/bin/claude-account
-# in ~/.zshrc: cc, peerctl and every rebirth start claude through it
+# in ~/.zshrc: cc and peerctl start claude through it
 export CLAUDE_LAUNCHER=~/.local/bin/claude-account
 cc() { $CLAUDE_LAUNCHER "$@"; }
 ```
+
+`cc versicorp` or `cc alteos` starts on that account, full or not; with no name, the launcher takes the next account in turn. The rest of the line goes to `claude`.
+
+**Disable an account for a while** with `claude-account disable <account> 'YYYY-MM-DD HH:MM'`, local time. The turn then skips it until that time, even when the other account is full; a pin by name still starts it. `claude-account enable <account>` ends it early. The time lives in `<config dir>/disabled-until` as an epoch. A request in words, such as "disable versicorp until tomorrow 8pm", becomes that command with the date worked out.
 
 Sign in once per account: `cc` starts the next account in turn, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. `zsh scripts/claude-account/test_claude_account.sh` checks the linking on scratch home folders.
 

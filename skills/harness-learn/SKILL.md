@@ -1,6 +1,6 @@
 ---
 name: harness-learn
-description: "Learn from this workspace's recent Claude Code sessions and audit the setup against trusted sources in one run, then turn both into better skills, rules and hooks — mine the transcripts for what the user keeps asking, correcting and hitting, measure the setup's cost and gate hits, research trusted sources, then create or fix skills, sharpen their trigger phrases, cut rules the model follows by default, merge duplicated rules into one owner, and gate a hard ban that keeps being broken with a hook. Load it when the user says \"harness-learn\", \"self-improve\", \"self-learn\", \"learn from the last N sessions\", \"improve the skills\", \"enhance the workspace\", \"agents keep ignoring this rule\", \"why do agents keep hitting this ban\", \"simplify the skills\", \"audit the setup\", \"check our setup against best practices\" or \"what do the docs and studies say about our setup\". Not for one skill's own content fix the user names directly — edit that skill."
+description: "Learn from this workspace's recent Claude Code sessions and audit the setup against trusted sources in one run, then turn both into better skills, rules and hooks — mine the transcripts for what the user keeps asking, correcting and hitting, measure the setup's cost and gate hits, research trusted sources, then create or fix skills, sharpen their trigger phrases, cut rules the model follows by default, merge duplicated rules into one owner, and gate a hard ban that keeps being broken with a hook. Load it when the user says \"harness-learn\", \"self-improve\", \"self-learn\", \"learn from the last N sessions\", \"improve the skills\", \"enhance the workspace\", \"agents keep ignoring this rule\", \"why do agents keep hitting this ban\", \"simplify the skills\", \"audit the setup\", \"check our setup against best practices\" or \"what do the docs and studies say about our setup\". Not for one change the user names directly (`/harness-change`)."
 argument-hint: "[last N sessions]"
 disable-model-invocation: true
 ---
@@ -21,6 +21,7 @@ uv run "$M" setup [N]              # first-request and peak context, effort and 
 uv run "$M" listing [N]            # newest other session: skill listing size, names that lost their description, instruction files
 uv run "$M" triggers [N] skill=re  # sessions where the skill loaded before the first tool call matching re
 uv run "$M" gates [N]              # hook refusals by hook and by context, and refused calls that came back unchanged
+uv run "$M" rules [floor]          # pairs of rule lines across every rule file that share most wording (floor 0.5)
 uv run "$(dirname "$M")"/hook-bench.py WORKSPACE  # each hook's time and exit code, and the hooks that block when their script is missing
 ```
 
@@ -28,7 +29,7 @@ uv run "$(dirname "$M")"/hook-bench.py WORKSPACE  # each hook's time and exit co
 
 ## 1. Start the outside reading
 
-Send it first, so it runs while you mine. One `researcher` subagent per source family, with disjoint scopes: Claude Code's own docs (the raw `.md` of each `code.claude.com/docs/en/*` page, and the changelog), vendor engineering posts with measurements, and studies. Each brief names the `.claude/docs/*-reference.md` pages that already hold sources, so they are not researched again, gives the date of the last audit item on the board so only newer sources come back, and asks for every practice as a rule with its URL, date, a verbatim quote, and measurement or opinion.
+Send it first, so it runs while you mine. One `researcher` subagent per source family, with disjoint scopes: Claude Code's own docs (the raw `.md` of each `code.claude.com/docs/en/*` page, and the changelog), vendor engineering posts with measurements, studies, and the agent setups of popular GitHub repositories: the `CLAUDE.md`, `AGENTS.md` and `.claude/` skills, hooks, agents and settings of well-starred projects and of curated setup collections, read through `gh`, only the files changed since the last audit. A repo's practice is an opinion unless the repo shows what it measured, and it ranks only when unrelated repos share it. Each brief names the `.claude/docs/*-reference.md` pages that already hold sources, so they are not researched again, gives the date of the last audit item on the board so only newer sources come back, and asks for every practice as a rule with its URL, date, a verbatim quote, and measurement or opinion.
 
 ## 2. Mine and measure
 
@@ -46,7 +47,9 @@ For each candidate, run `context` to see what the agent actually did. A consiste
 
 Grep the skills, `CLAUDE.md`, `../agents/rules.md`, `.claude/docs/` and memory for each candidate before proposing anything. A rule that exists and still failed needs a better trigger or a gate, not a second copy.
 
-**Hunt for duplicates too, not only gaps.** The same rule stated in more than one skill, in a skill and `CLAUDE.md`, or in a workspace file and `../agents/`. Grep a distinctive phrase of each rule you touch, and cut every copy but the owner's per the `writing` skill's `references/rules-for-agents.md` — fixing any copy that has drifted into a contradiction.
+**Hunt for duplicates too, not only gaps, across every rule file, not only the ones you touch.** `uv run "$M" rules` lists the pairs of rule lines that share most of their wording, over `CLAUDE.md` and its imports, `.claude/docs`, the skills, the role cards and memory. Judge each pair. The same rule stated twice for the same reader is a copy: cut every copy but the owner's per the `writing` skill's `references/rules-for-agents.md`, fixing any copy that has drifted into a contradiction. These stay: an index row beside its page, a skill's summary of its own reference, a role card repeating a rule for a subagent that never loads the source, and a doc for a person beside the skill for the agent. Each copy is a row in step 4.
+
+**Name the dead rules too**: a rule that repeats what Claude Code or the model already does, and a rule a later rule or a hook replaced. Read each line of `../agents/rules.md` and the workspace `CLAUDE.md` against the system prompt and tool descriptions this session holds, which are the running version's own, and against the defaults the Claude Code docs state. A rule that restates one is a candidate; a rule that contradicts one is a finding for the user, who rules which holds. Each is a row, and a candidate is cut only after step 6 proves the behaviour holds without it.
 
 **Read every outside practice you rank high at its source yourself.** A research subagent's figure is a lead, not a fact; WebFetch reads 100,000 characters per call, so pass `offset` for the rest of a long page. Where our measurement disagrees with vendor advice, ours wins for our setup and the row says so; where a source disagrees with a rule here, the user rules.
 
@@ -77,7 +80,7 @@ Then `AskUserQuestion`, multi-select, one option per `pick` row named by its num
 
 ## 6. Prove it
 
-Run `claude -p "Reply with OK." --max-turns 1` in the workspace, then `listing 1` reads that session: the instruction files and the skill listing it loaded. Then the self-tests, a fresh `reviewer` subagent on the whole diff, the fixes, the commit. `.claude/docs/claude-code/instruction-loading.md` holds the loading facts that bite: the import dialog that defaults to No, hook text summarized at compaction, the skill listing budget.
+Run `claude -p "Reply with OK." --max-turns 1` in the workspace, then `listing 1` reads that session: the instruction files and the skill listing it loaded. Then the live before-and-after runs of every rule added, changed or cut, per `references/rules-for-agents.md` of the `writing` skill, then the self-tests, a fresh `reviewer` subagent on the whole diff, the fixes, the commit. `.claude/docs/claude-code/instruction-loading.md` holds the loading facts that bite: the import dialog that defaults to No, hook text summarized at compaction, the skill listing budget.
 
 ## 7. Report
 

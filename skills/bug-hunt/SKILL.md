@@ -121,7 +121,7 @@ Ask in order. The first "no" sets the verdict.
 ## Between areas
 
 - **More sessions may each take one area of a mapped hunt at the same time.** A session writes only inside its own area folder; the hunt folder's files change only in the map and record phases.
-- **A session takes the map and one area, then parks**, or parks earlier at the `park` skill's context threshold.
+- **A session takes the map and one area, then parks.**
 - **The board and the ledger hold the state**, so a new session resumes with `/bug-hunt <target> <area>`.
 - **Park under the hunt id**, as the `park` skill says but with the card `<hunt id>.prompt.md` and the handover in the hunt folder, so a park never overwrites another park on the topic. The handover names the services the open cases need.
 - **At resume, check those services are up before a tester gets a case.** When bringing one up would restart another session's swap, ask the user first.

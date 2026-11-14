@@ -56,7 +56,7 @@ def manifest(target, hunt, exclude, head):
     out = os.path.join(hunt, "manifest.tsv")
     old, old_rows = rows(out)
     commit = old["commit"] if old and not head else git(root, "rev-parse", "HEAD").strip()
-    exclude = exclude or (old["exclude"].split(",") if old else EXCLUDE)
+    exclude = old["exclude"].split(",") if old and not exclude else list(dict.fromkeys(EXCLUDE + (exclude or [])))
     areas = {r["path"]: r["area"] for r in old_rows or []}
     files = tracked(root, rel, commit, exclude)
     os.makedirs(hunt, exist_ok=True)

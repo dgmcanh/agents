@@ -9,12 +9,15 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import boardq  # noqa: E402
+import boarddetail  # noqa: E402
 from boardq import ITEM_KEYS, KINDS, OPEN, RESERVED, STATUSES  # noqa: E402
 
 
@@ -40,14 +43,39 @@ def holds_proof(path):
 
 def has_evidence(d, it):
     """True when the item folder's evidence/ holds proof, or `evidence:` names proof outside the folder and no parked prompt."""
+    return holds_proof(os.path.join(d, "evidence")) or links_proof(d, it)
+
+
+def links_proof(d, it):
+    """True when `evidence:` names proof outside the item folder that is not a parked prompt."""
     linked = it.get("evidence", "").partition("#")[0]
     target = os.path.normpath(os.path.join(d, linked)) if linked else ""
-    return holds_proof(os.path.join(d, "evidence")) or bool(
+    return bool(
         target
         and not linked.endswith(".prompt.md")
         and not (d + os.sep).startswith(target + os.sep)
         and holds_proof(target)
     )
+
+
+def item_relative(root, d, evidence):
+    """The `evidence:` path relative to the item folder d; a path inside the workspace that resolves only from the cwd is rewritten."""
+    path, hash_, anchor = evidence.partition("#")
+    norm = os.path.normpath(path) if path else "."
+    from_item = norm == "." or os.path.isabs(path) or os.path.exists(os.path.normpath(os.path.join(d, path)))
+    real = os.path.realpath(path)
+    homes = [
+        h
+        for h in (os.path.dirname(os.path.dirname(os.path.abspath(root))), os.path.abspath(root))
+        if real.startswith(os.path.realpath(h) + os.sep)
+    ]
+    if from_item or not os.path.exists(path) or not homes:
+        return evidence
+    # the target from the logical home it sits in keeps the row free of this machine's folders
+    tries = [os.path.relpath(os.path.join(h, os.path.relpath(real, os.path.realpath(h))), d) for h in homes]
+    tries += [os.path.relpath(real, os.path.realpath(d)), os.path.relpath(os.path.abspath(path), d)]
+    found = [rel for rel in tries if os.path.realpath(os.path.normpath(os.path.join(d, rel))) == real]
+    return min(found, key=len) + hash_ + anchor if found else evidence
 
 
 def root(args):
@@ -80,12 +108,17 @@ def folder(root, it):
 
 def find(conn, ref):
     """Resolves <id>, or the older <block>/<id>, <topic>/<id> and <topic>/<block>/<id> forms; an id is unique across the board."""
-    *scope, iid = ref.split("/")
-    hits = [
-        it
-        for it in boardq.items(conn)
-        if it["id"] == iid and all(x in (it["topic"], it["block"], it["block_folder"]) for x in scope if x)
-    ]
+    items = boardq.items(conn)
+    # An id may hold a slash, such as a branch name, so the whole ref is tried as an id first.
+    iid = ref
+    hits = [it for it in items if it["id"] == ref]
+    if not hits:
+        *scope, iid = ref.split("/")
+        hits = [
+            it
+            for it in items
+            if it["id"] == iid and all(x in (it["topic"], it["block"], it["block_folder"]) for x in scope if x)
+        ]
     if len(hits) != 1:
         sys.exit(
             f"{ref}: {'not on the board' if not hits else 'in more than one block: ' + ', '.join(f'{it["topic"]}/{it["block"]}/{iid}' for it in hits)}"
@@ -124,7 +157,7 @@ def set_status(root, conn, it, status, reason=None, owner=None, note="", pr=None
     if missing := [u for u in drop_pr if u not in it.get("pr", "").split()]:
         sys.exit(f"{it['id']}: no such pull request on the item: {' '.join(missing)}")
     if evidence:
-        it["evidence"] = evidence
+        it["evidence"] = item_relative(root, folder(root, it), evidence)
     if status == "done" and not reason and not has_evidence(folder(root, it), it):
         sys.exit(
             f"{it['id']}: done needs its proof first, a file under {os.path.join(folder(root, it), 'evidence')}/ "
@@ -142,6 +175,23 @@ def set_status(root, conn, it, status, reason=None, owner=None, note="", pr=None
         (status, reason, it["since"], it["owner"], it["pr"], it["evidence"], it["topic"], it["block"], it["id"]),
     )
     add_log(conn, it, status, reason, it["owner"], note, it["since"])
+    if status == "done":
+        unblocked(conn, it["id"])
+
+
+def unblocked(conn, done_id):
+    """Print each item on hold whose current hold names the id that just went done."""
+    named = re.compile(rf"(?<![\w.-]){re.escape(done_id)}(?![\w-]|\.\w)")
+    rows = conn.execute(
+        "select i.topic, i.block, i.id, l.note from item i join log l on l.topic = i.topic and l.block = i.block "
+        "and l.item = i.id where i.status = 'on hold' and i.id != ? and l.rowid > (select coalesce(max(o.rowid), 0) "
+        "from log o where o.topic = i.topic and o.block = i.block and o.item = i.id and o.status != 'on hold')",
+        (done_id,),
+    )
+    for topic, block, iid in dict.fromkeys((t, b, i) for t, b, i, n in rows if named.search(n)):
+        print(
+            f"unblocked: {iid} ({topic}/{block or '-'}) is on hold naming {done_id}; move it on or log why it still waits"
+        )
 
 
 def shown(s):
@@ -188,8 +238,17 @@ def cmd_find(root, conn, args):
 
 def cmd_show(root, conn, args):
     it = find(conn, args.id)
+    d = folder(root, it)
+    files = sorted(
+        os.path.relpath(os.path.join(p, n), d) + ("/" if os.path.isdir(os.path.join(p, n)) else "")
+        for p in (d, os.path.join(d, "evidence"))
+        if os.path.isdir(p)
+        for n in os.listdir(p)
+    )
     print(f"topic: {it['topic']}\nblock: {it['block']}")
-    print("".join(f"{k}: {it[k]}\n" for k in ITEM_KEYS))
+    print("".join(f"{k}: {it[k]}\n" for k in ITEM_KEYS), end="")
+    print(f"folder: {os.path.relpath(os.path.realpath(d), os.path.realpath(os.getcwd()))}")
+    print(f"files: {' '.join(files) or 'none, the folder is made when the first file lands'}\n")
     print("".join(f"- {boardq.log_line(r)}\n" for r in boardq.log(conn, it)), end="")
 
 
@@ -249,6 +308,7 @@ def cmd_add(root, conn, args):
         owner=args.owner or "",
     )
     it["path"] = "/".join(x for x in (args.topic, folder_, args.id) if x)
+    it["evidence"] = item_relative(root, folder(root, it), it["evidence"])
     if status == "done" and not reason and not has_evidence(folder(root, it), it):
         sys.exit(f"{args.id}: an item added as done needs --evidence <path> to proof that exists, or a --reason")
     with conn:
@@ -294,6 +354,40 @@ def cmd_log(root, conn, args):
     it = find(conn, args.id)
     with conn:
         add_log(conn, it, it["status"], it["reason"], args.owner or session() or it["owner"], args.note)
+
+
+def cmd_rename(root, conn, args):
+    if args.new in RESERVED:
+        sys.exit(f"{args.new}: a reserved folder name")
+    conn.execute("begin immediate")
+    it = find(conn, args.id)
+    if taken := conn.execute("select topic, block from item where id = ?", (args.new,)).fetchone():
+        sys.exit(f"{args.new} exists on {'/'.join(x for x in taken if x)}; an id is unique across the board")
+    old_dir = folder(root, it)
+    new_dir = os.path.join(
+        root, "artifacts", *(x for x in (it["topic"], it["block_folder"]) if x), *args.new.split("/")
+    )
+    if os.path.exists(new_dir):
+        sys.exit(f"{new_dir}: a folder is already there")
+    key = (it["topic"], it["block"], it["id"])
+    jira = args.jira if args.jira is not None else it["jira"]
+    with conn:
+        conn.execute(
+            "update item set id = ?, jira = ? where topic = ? and block = ? and id = ?", (args.new, jira, *key)
+        )
+        conn.execute("update log set item = ? where topic = ? and block = ? and item = ?", (args.new, *key))
+        conn.execute("update item set fixes = ? where fixes = ?", (args.new, it["id"]))
+        it["id"] = args.new
+        add_log(conn, it, it["status"], it["reason"], args.owner or session() or it["owner"], f"renamed from {key[2]}")
+        if os.path.isdir(old_dir):  # inside the transaction, so a failed move rolls the rows back
+            os.makedirs(os.path.dirname(new_dir), exist_ok=True)
+            os.rename(old_dir, new_dir)
+            for _ in range(key[2].count("/")):
+                old_dir = os.path.dirname(old_dir)
+                if not os.listdir(old_dir):
+                    os.rmdir(old_dir)
+    print("/".join(x for x in (it["topic"], it["block_folder"], args.new) if x))
+    page(root, conn)
 
 
 def land(root, conn, it, sha):
@@ -381,6 +475,7 @@ def page(root, conn):
         open=OPEN,
         items=boardq.dump(conn),
     )
+    boarddetail.build(root, conn, data["items"], folder)
     template = open(os.path.join(here, "..", "assets", "board.html"), encoding="utf-8").read()
     html = template.replace("__BOARD_DATA__", json.dumps(data).replace("</", "<\\/"))
     out = os.path.join(os.path.dirname(os.path.dirname(root)), "board.html")
@@ -468,6 +563,8 @@ def faults(root, conn):
     bad, warns = [], []
     its = boardq.items(conn)
     refs = {(it["topic"], it["block"], it["id"]) for it in its}
+    # an id holding a slash, such as a branch name, nests its folder under its first part
+    lead = {(t, b, i.split("/")[0]) for t, b, i in refs if "/" in i}
     for it in its:
         ref = it["path"]
         if it["status"] not in STATUSES:
@@ -513,7 +610,7 @@ def faults(root, conn):
                 for sub in dirs(os.path.join(art, topic, name)):
                     if sub == "artifacts":
                         bad.append(f"{rel}/{sub}: {nested}")
-                    elif (topic, bid, sub) in refs:
+                    elif (topic, bid, sub) in refs or (topic, bid, sub) in lead:
                         inside(f"{rel}/{sub}", os.path.join(art, topic, name, sub))
                     elif sub not in shared:
                         warns.append(f"warn {rel}/{sub}: a folder under a block with no item row")
@@ -555,6 +652,7 @@ def cmd_compact(root, conn, args):
         "\n".join(
             pathlib.Path(p).read_text(encoding="utf-8", errors="ignore")
             for p in glob.glob(os.path.join(docs, "**", "*.md"), recursive=True)
+            if os.path.isfile(p)
         )
     )
     pinned = {
@@ -619,6 +717,111 @@ def cmd_check(root, conn, args):
     for line_ in warns + bad:
         print(line_)
     sys.exit(1 if bad else 0)
+
+
+BINARY_MAGIC = (b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\x7fELF")
+SHOTS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+
+
+def holds_scope(path, scoped):
+    """True when path is an item or block folder, or holds one, such as an id with a slash."""
+    return any(k == path or k.startswith(path + os.sep) for k in scoped)
+
+
+def cmd_prune(root, conn, args):
+    """Moves to the Trash the screenshots, large binaries and scratch folders of work done --days ago, unless named or the only proof."""
+    art, its = os.path.join(root, "artifacts"), boardq.items(conn)
+    ws = os.path.dirname(os.path.dirname(os.path.abspath(root)))
+    sources = glob.glob(os.path.join(ws, "docs", "**", "*.md"), recursive=True)
+    sources += glob.glob(os.path.join(ws, ".claude", "**", "*.md"), recursive=True) + glob.glob(
+        os.path.join(ws, "*.md")
+    )
+    text = urllib.parse.unquote(
+        "\n".join(pathlib.Path(p).read_text(encoding="utf-8", errors="ignore") for p in sources if os.path.isfile(p))
+    )
+    linked = {m.rstrip("/") for m in re.findall(r"artifacts/([^\s)\]\"'`>#]+)", text)}
+    names = set(re.findall(r"[\w.-]+\.(?:png|jpe?g|gif|webp)", text, re.I))
+    pinned = [
+        os.path.normpath(os.path.join(folder(root, it), it["evidence"].partition("#")[0]))
+        for it in its
+        if it["evidence"]
+    ]
+    pinned += [os.path.join(art, x) for x in linked]
+
+    def kept(p):
+        return any(p == x or p.startswith(x + os.sep) or x.startswith(p + os.sep) for x in pinned)
+
+    def old(it):
+        days = age(it)
+        return it["status"] == "done" and days is not None and days >= args.days
+
+    scoped, take = scopes(root, its), []
+    for d, dirs, files in os.walk(art):
+        owner = scope_of(d, scoped, art)
+        if not owner or not all(old(it) for it in scoped[owner]):
+            continue
+        for sub in [x for x in dirs if x.startswith("scratch-") and not holds_scope(os.path.join(d, x), scoped)]:
+            dirs.remove(sub)
+            if not kept(os.path.join(d, sub)):
+                take.append(os.path.join(d, sub))
+        for f in files:
+            p = os.path.join(d, f)
+            if os.path.islink(p) or kept(p):
+                continue
+            if os.path.splitext(f)[1].lower() in SHOTS and f not in names:
+                take.append(p)
+            elif os.path.getsize(p) > BIG_FILE:
+                with open(p, "rb") as fh:
+                    if fh.read(4) in BINARY_MAGIC:
+                        take.append(p)
+
+    # an item keeps every file it would lose when nothing else proves it
+    for it in its:
+        d = folder(root, it)
+        gone = [p for p in take if p.startswith(d + os.sep)]
+        ev = os.path.join(d, "evidence")
+        left = [
+            os.path.join(dp, f)
+            for dp, _, fs in os.walk(ev)
+            for f in fs
+            if not f.startswith(".")
+            and not any(os.path.join(dp, f) == g or os.path.join(dp, f).startswith(g + os.sep) for g in gone)
+        ]
+        if gone and not left and not links_proof(d, it) and it["status"] == "done" and not it["reason"]:
+            take = [p for p in take if p not in gone]
+
+    base = os.environ.get("BOARD_TRASH") or os.path.expanduser("~/.Trash")
+    if args.yes and take:
+        os.makedirs(base, exist_ok=True)
+        trash = tempfile.mkdtemp(prefix=f"board-prune-{datetime.datetime.now():%Y-%m-%d-%H%M%S}-", dir=base)
+    size = 0
+    for p in take:
+        rel = os.path.relpath(p, art)
+        n = (
+            sum(os.lstat(os.path.join(dp, f)).st_size for dp, _, fs in os.walk(p) for f in fs)
+            if os.path.isdir(p)
+            else os.path.getsize(p)
+        )
+        size += n
+        if args.yes:
+            os.makedirs(os.path.dirname(os.path.join(trash, rel)), exist_ok=True)
+            shutil.move(p, os.path.join(trash, rel))
+        print(f"{'moved' if args.yes else 'would move'} {rel} ({n // 1024} KB)")
+    print(
+        f"{'moved' if args.yes else 'would move'}: {len(take)} entries, {size // MB} MB"
+        + (f", to {trash}" if args.yes and take else "")
+    )
+
+    by_topic = {}
+    for it in its:
+        by_topic.setdefault(it["topic"], []).append(it)
+    for t, group in sorted(by_topic.items()):
+        if (
+            all(old(it) for it in group)
+            and not os.path.isdir(os.path.join(ws, "docs", t))
+            and not any(x == t or x.startswith(t + "/") for x in linked)
+        ):
+            print(f"idle topic {t}")
 
 
 def cmd_rm(root, conn, args):
@@ -870,6 +1073,11 @@ def main():
     s.add_argument("id")
     s.add_argument("note")
     s.add_argument("--owner")
+    s = sub.add_parser("rename", help="change an item's id: its log, the fixes that point at it and its folder follow")
+    s.add_argument("id")
+    s.add_argument("new")
+    s.add_argument("--jira", help="the ticket key to set on the item")
+    s.add_argument("--owner")
     s = sub.add_parser("land", help="record the commit and set in review, reason testing")
     s.add_argument("sha")
     s.add_argument("ids", nargs="+")
@@ -887,6 +1095,11 @@ def main():
     )
     s.add_argument("--days", type=int, default=60)
     s.add_argument("--dry-run", action="store_true")
+    s = sub.add_parser(
+        "prune", help="move screenshots, large binaries and scratch folders of work done --days ago to the Trash"
+    )
+    s.add_argument("--days", type=int, default=7)
+    s.add_argument("--yes", action="store_true", help="move them; with no flag only list")
     sub.add_parser("migrate", help="read a markdown board under the root into board.db, once")
     s = sub.add_parser("rm", help="delete a topic's rows; its folder is left for you")
     s.add_argument("topic")
@@ -895,7 +1108,9 @@ def main():
     gone = os.path.join(r, "dropped-statuses")
     if os.path.exists(gone):
         boardq.drop(open(gone, encoding="utf-8").read().split("\n"))
-    conn = db(r, write=args.cmd in ("add", "mv", "log", "land", "prs", "rm")) if args.cmd != "migrate" else None
+    conn = (
+        db(r, write=args.cmd in ("add", "mv", "log", "rename", "land", "prs", "rm")) if args.cmd != "migrate" else None
+    )
     globals()["cmd_" + args.cmd](r, conn, args)
 
 

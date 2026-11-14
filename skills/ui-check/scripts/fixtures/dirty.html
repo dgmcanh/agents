@@ -19,6 +19,7 @@
   #under { position: absolute; top: 100px; left: 100px }
   #flip { width: 100px; height: 20px; background: #000 } #flip.on { background: #f00; translate: 20px 0 }
   #ok { transition: background 100ms } #ok.on { background: #0f0 }
+  #deco { color: #000; text-decoration: underline #888; transition: color 100ms } #deco.on { text-decoration-color: #000 }
   #glow { color: #000; transition: color 100ms } #glow.on { color: #f00 } #glow b { color: #00f } #glow.on b { color: #0f0 }
   #menu { display: none; opacity: 0; transition: opacity 150ms, display 150ms } #menu.on { display: block; opacity: 1 }
   #instep { position: relative; width: 40px; height: 20px; background: #000 } #instep.on { left: 20px }
@@ -60,6 +61,7 @@
 <div id="cover" popover="manual">covers the button</div>
 <div id="flip"></div>
 <div id="ok"></div>
+<p>See <a id="deco" href="#deco">the changelog</a> for more.</p>
 <div id="glow"><span>follows</span><b>own</b></div>
 <div id="menu">menu</div>
 <div id="round"></div>

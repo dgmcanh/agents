@@ -1,7 +1,8 @@
 #!/usr/bin/env -S uv run --script
 """PreToolUse guard on Bash for the git rules in ../rules.md, checked before the command runs.
 
-Refuses `gh pr merge`, `--no-verify`, and a commit message that is not a Conventional Commits summary
+Refuses a pull request merge (`gh pr merge` at any command position, also under a wrapper, `sh -c` or `eval`; the
+REST merge endpoints through gh api or curl; the GraphQL merge mutations), `--no-verify`, and a commit message that is not a Conventional Commits summary
 line (a body is refused; trailers stay). Turns a force push into a question for the user. Fails open.
 """
 
@@ -14,7 +15,14 @@ MAX = 100
 # A command word starts the command or follows a separator, so a mention inside a string does not match.
 AT = r"(?:^|[;&|(`]\s*|\$\(\s*)"
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", re.S)
-MERGE = re.compile(AT + r"gh\s+pr\s+merge\b", re.M)
+WRAPPERS = {"xargs", "env", "nohup", "command", "exec", "time", "sudo", "timeout", "nice"}
+WRAPPER_VALUED = {"-I", "-n", "-L", "-P", "-d", "-s", "-E", "-a", "-u", "-g", "-k"}
+GH_VALUED = {"-R", "--repo", "-X", "--method", "-f", "-F", "--field", "--raw-field", "-H", "--header", "--input"}
+GH_VALUED |= {"-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"}
+REST_MERGE = re.compile(r"pulls/[^/\s]+/merge/?(?:$|[?#])|/merges/?(?:$|[?#])")
+MUTATION = re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge|mergeBranch)\b")
+SHELLS = {"sh", "bash", "zsh", "dash"}
+SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 NO_VERIFY = re.compile(AT + r"git\s[^\n;&|]*\s--no-verify\b", re.M)
 FORCE = re.compile(AT + r"git\s+(?:-C\s+\S+\s+)?push\b[^\n;&|]*(\s--force(?:-with-lease)?\b|\s-f\b|\s\+\S)", re.M)
 KEYWORDS = {"then", "do", "else", "elif", "{", "!", "time"}
@@ -141,6 +149,89 @@ def message(found, docs):
     return "\n\n".join(parts) if parts else None
 
 
+def plain(c, i, valued):
+    """Index of the first word from i that is not an option, an option's value or a NAME=value."""
+    while i < len(c):
+        if c[i] in valued:
+            i += 2
+        elif c[i].startswith("-") or ASSIGN.match(c[i]):
+            i += 1
+        else:
+            break
+    return i
+
+
+def method(c, flags, data):
+    """The HTTP method a gh api or curl call uses: its flag's value, else POST when it sends data, else GET."""
+    for i, x in enumerate(c):
+        for f in flags:
+            if x == f and i + 1 < len(c):
+                return c[i + 1].upper()
+            if x.startswith(f) and len(x) > len(f):
+                return x[len(f) :].lstrip("=").upper()
+    return "POST" if any(x.split("=")[0] in data for x in c) else "GET"
+
+
+def runs_merge(c, doc, depth):
+    """True when one command's words merge a pull request or a branch; doc is the heredoc body it reads."""
+    i = 0
+    while i < len(c) and c[i].rsplit("/", 1)[-1] in WRAPPERS:
+        i = plain(c, i + 1, WRAPPER_VALUED)
+        if i < len(c) and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", c[i]):
+            i += 1
+    c = c[i:]
+    name = c[0].rsplit("/", 1)[-1] if c else ""
+    if name == "gh" and c[1:2] == ["pr"]:
+        j = plain(c, 2, GH_VALUED)
+        return j < len(c) and c[j] == "merge"
+    if name == "gh" and c[1:2] == ["api"]:
+        j = plain(c, 2, GH_VALUED)
+        if j < len(c) and c[j] == "graphql":
+            return bool(MUTATION.search(" ".join(c) + "\n" + doc))
+        gh_data = {"-f", "-F", "--field", "--raw-field", "--input"}
+        return j < len(c) and bool(REST_MERGE.search(c[j])) and method(c, ("-X", "--method"), gh_data) != "GET"
+    if name == "curl":
+        curl_data = {"-d", "--data", "--data-raw", "--data-binary", "--json"}
+        hits = any(x.startswith("http") and REST_MERGE.search(x) for x in c)
+        return hits and method(c, ("-X", "--request"), curl_data) != "GET"
+    if name in SHELLS:
+        for j in range(1, len(c)):
+            if re.fullmatch(r"-\w*c", c[j]) and j + 1 < len(c):
+                return merging(c[j + 1], depth + 1)
+            if not c[j].startswith(("-", "<", ">")):
+                return False
+        return bool(doc) and merging(doc, depth + 1)
+    if name == "eval":
+        return merging(" ".join(c[1:]), depth + 1)
+    return False
+
+
+def merging(command, depth=0):
+    """True when any command in the text merges a pull request or a branch on GitHub, read word by word."""
+    if depth > 3:
+        return False
+    text, docs = blank(command)
+    ws = words(text)
+    for k, (pos, w, e) in enumerate(ws):
+        if e is None:
+            continue
+        if e:
+            if any(merging(m.group(1) or m.group(2) or "", depth + 1) for m in SUBST.finditer(w)):
+                return True
+            a = text.find("`", pos)
+            b = text.find("`", a + 1) if w.count("`") % 2 else -1
+            if b > a >= 0 and merging(text[a + 1 : b], depth + 1):
+                return True
+        if ASSIGN.match(w) or w in KEYWORDS or not at_command(ws, k):
+            continue
+        end = next((j for j in range(k, len(ws)) if ws[j][2] is None), len(ws))
+        stop = ws[end][0] if end < len(ws) else len(text)
+        doc = "\n".join(body for at, body in docs if pos <= at < stop)
+        if runs_merge([x[1] for x in ws[k:end]], doc, depth):
+            return True
+    return False
+
+
 def problems(msg):
     lines = msg.splitlines()
     header = lines[0].strip() if lines else ""
@@ -174,7 +265,7 @@ def main():
     data = json.load(sys.stdin)
     command = (data.get("tool_input", {}) or {}).get("command", "") or ""
     run = live(command)
-    if MERGE.search(run):
+    if merging(command):
         return deny(
             "Refused: merging a pull request is the user's, never an agent's (../agents/rules.md). Report the PR as ready instead."
         )

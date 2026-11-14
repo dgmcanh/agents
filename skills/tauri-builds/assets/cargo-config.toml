@@ -1,7 +1,4 @@
 # wire.sh links <workspace>/.cargo/config.toml to this file (tauri-builds/assets/), for every Rust tree there.
-# A debug target/ grows without limit, and dependency debug info is most of it.
+# With debug info on, macOS keeps every object file in target/, and each incremental rebuild adds a new set.
 [profile.dev]
-debug = "line-tables-only" # backtraces and panics keep file:line
-
-[profile.dev.package."*"]
-debug = false # no debug info for dependencies
+debug = false # a panic keeps its file:line; a backtrace names functions only

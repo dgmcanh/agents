@@ -1,13 +1,13 @@
 #!/usr/bin/env -S uv run --script
 """Start, drive, measure and stop interactive Claude Code peer sessions, each a tmux window; usage in the peers skill, SKILL.md."""
 
-import glob, json, os, re, shlex, shutil, signal, socket, subprocess, sys, time, urllib.parse, uuid
+import glob, json, os, re, shlex, shutil, socket, subprocess, sys, time, urllib.parse, uuid
 
 SOCKET = os.environ.get("PEERCTL_SOCKET", "peerctl")
 SESSION = "peers"
 KEYS = {"esc": "Escape", "enter": "Enter", "up": "Up", "down": "Down"}
 USAGE = f"""usage: peerctl.py <command> ...
-  start <name> [--model M] [--effort E] [--tools T] [--cwd DIR] [--agent ROLE] [--add-dir DIR] [--parent NAME]   start a peer as a window of tmux session {SESSION}
+  start <name> [--model M] [--effort E] [--tools T] [--cwd DIR] [--agent ROLE] [--add-dir DIR] [--parent NAME] [--account A]   start a peer as a window of tmux session {SESSION}
   type <name> <text>         wait for the peer's input prompt, type text, then Enter, and wait until the transcript holds the prompt
   key <name> esc|enter|up|down
   screen <name> [chars]      the tail of the peer's window, plain text
@@ -15,17 +15,15 @@ USAGE = f"""usage: peerctl.py <command> ...
   watch <name> [file] [minutes]   wait until the peer ends its turn, stops at a permission prompt, exits, or writes file (default 90 min)
   focus <name>               make the peer the current window of whoever is attached; its VS Code tab takes the view only when this session's own tab holds it
   stop <name>                /exit, then kill the window after 15 s
-  exit <name> [seconds]      /exit typed into the peer after seconds (default 3) by a detached process: a session closes itself with it
-  close-tab                  a session a person started in a terminal closes that terminal tab, with no VS Code exit-code notice
   list                       every peer: name, alive or dead, pid
-  sessions [name]            every live Claude session of every account (~/.claude*): name, config dir, status, cwd, and the uds: address SendMessage takes across accounts; with a name, only its address
+  sessions [name]            every live Claude session of every account (~/.claude*): name, config dir, status, cwd, the uds: address SendMessage takes across accounts, and the session id a board item names as its owner; with a name, only its address
 a person sits with the peers in a terminal: tmux -L {SOCKET} attach -t {SESSION}
 under VS Code with the peer-tabs extension, a peer gets its own terminal tab, and so do the peers it starts"""
-OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent")
+OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent", "--account")
 
 
-def tmux(*args, check=True):
-    r = subprocess.run(["tmux", "-L", SOCKET, *args], capture_output=True, text=True)
+def tmux(*args, check=True, input=None):
+    r = subprocess.run(["tmux", "-L", SOCKET, *args], capture_output=True, text=True, input=input)
     if check and r.returncode:
         sys.exit(f"tmux {args[0]}: {r.stderr.strip()}")
     return r
@@ -90,9 +88,14 @@ def start(name, o):
     for var in ("PEER_TABS_SOCK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER"):
         if val := os.environ.get(var):
             cmd.append(f"{var}={val}")
-    # a launcher such as one that picks the Claude account must exec claude, so close-tab still finds it
+    # a launcher such as one that picks the Claude account must exec claude, so focus still finds the session
     launcher = os.environ.get("CLAUDE_LAUNCHER", "claude")
-    cmd += [launcher, "-n", name, "--session-id", str(uuid.uuid4()), "--model", o["--model"]]
+    # --account pins the launcher's account, as `cc <account>` does
+    cmd += (
+        [launcher]
+        + ([o["--account"]] if o["--account"] else [])
+        + ["-n", name, "--session-id", str(uuid.uuid4()), "--model", o["--model"]]
+    )
     for flag in ("--effort", "--agent", "--add-dir"):
         if o[flag]:
             cmd += [flag, o[flag]]
@@ -222,20 +225,6 @@ def stop(name):
     print(f"{name}: {how}, window removed")
 
 
-def leave(name, seconds):
-    """/exit typed into the peer after a delay, by a detached process, so a session can close itself once its turn ends."""
-    wid = win(name)
-    keys = f"sleep {seconds}; tmux -L {SOCKET} send-keys -t {wid} -l /exit; sleep 0.5; tmux -L {SOCKET} send-keys -t {wid} Enter"
-    subprocess.Popen(
-        ["sh", "-c", keys],
-        start_new_session=True,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    print(f"{name}: /exit arrives in {seconds:g} s")
-
-
 def parent(pid):
     """(parent pid, command name) of a process, or None once it is gone."""
     r = subprocess.run(["ps", "-o", "ppid=,comm=", "-p", str(pid)], capture_output=True, text=True)
@@ -258,24 +247,6 @@ def own_terminal():
         return tmux("display", "-p", "-t", os.environ["TMUX_PANE"], "#{window_name}").stdout.strip()
     found = claude_above()
     return found and str(found[1])
-
-
-def close_tab():
-    """Ends the claude process above this one together with its terminal tab: VS Code closes the tab, else SIGHUP to the tab's shell."""
-    if not (found := claude_above()):
-        sys.exit("close-tab: no claude process above this one")
-    claude, shell = found
-    if (parent(shell) or (0, ""))[1] not in ("zsh", "bash"):
-        # no shell around claude: end claude alone
-        return os.kill(claude, signal.SIGTERM)
-    if peer_tabs():
-        # a tab VS Code disposes shows no exit-code notice; a shell killed by a signal does
-        notify("close", f"pid={shell}")
-        for _ in range(50):
-            if parent(shell) is None:
-                return
-            time.sleep(0.1)
-    os.kill(shell, signal.SIGHUP)
 
 
 def watch(name, path, minutes):
@@ -309,7 +280,16 @@ def sessions():
             continue
         if (sock := rec.get("messagingSocketPath")) and os.path.exists(sock):
             account = os.path.basename(os.path.dirname(os.path.dirname(path)))
-            out.append((rec.get("name") or "-", account, rec.get("status", "-"), rec.get("cwd", "-"), f"uds:{sock}"))
+            out.append(
+                (
+                    rec.get("name") or "-",
+                    account,
+                    rec.get("status", "-"),
+                    rec.get("cwd", "-"),
+                    f"uds:{sock}",
+                    rec.get("sessionId") or "-",
+                )
+            )
     return out
 
 
@@ -326,6 +306,7 @@ def main(a):
             "--agent": "",
             "--add-dir": "",
             "--parent": os.environ.get("PEERCTL_PARENT", ""),
+            "--account": "",
         }
         if not rest or rest[0].startswith("-") or rest[0] == "self" or state(rest[0]) == "alive":
             sys.exit("start needs a new peer name first, before any option\n" + USAGE)
@@ -347,7 +328,10 @@ def main(a):
             print(f"{rest[0]}: no input prompt on screen after 30 s; typing anyway")
         # the TUI takes a paste and its Enter as one paste: send the Enter apart
         before = len(turns(rest[0]))
-        send(rest[0], "-l", " ".join(rest[1:]))
+        # typed keys of a long brief lose its head; a bracketed paste arrives whole
+        target, buf = win(rest[0]), f"peerctl-{rest[0]}"
+        tmux("load-buffer", "-b", buf, "-", input=" ".join(rest[1:]))
+        tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
         time.sleep(0.5)
         send(rest[0], "Enter")
         # a watch started next must not read the previous turn's end as this one's
@@ -371,10 +355,6 @@ def main(a):
             notify("focus", f"name={urllib.parse.quote(rest[0])}&socket={SOCKET}&from={urllib.parse.quote(me)}")
     elif op == "stop":
         stop(rest[0])
-    elif op == "exit":
-        leave(rest[0], float(rest[1]) if len(rest) > 1 else 3)
-    elif op == "close-tab":
-        close_tab()
     elif op == "list":
         for n, (_, dead, pid, cmd) in windows().items():
             if cmd:

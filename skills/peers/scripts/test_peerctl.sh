@@ -82,11 +82,6 @@ uv run "$P" start pc-hang --cwd "$FAKE" >/dev/null; sleep 1
 has "$(uv run "$P" stop pc-hang)" "stopped by kill-window" && ok "stop kills a peer that ignores /exit" || bad "stop pc-hang"
 has "$(uv run "$P" list)" "pc-hang" && bad "stop left pc-hang listed" || ok "stop: the hung window is gone"
 
-uv run "$P" start pc-leave --cwd "$FAKE" >/dev/null; sleep 1
-has "$(uv run "$P" exit pc-leave 1)" "/exit arrives in 1 s" && ok "exit: announces the delayed /exit" || bad "exit pc-leave"
-sleep 4
-has "$(uv run "$P" list)" "pc-leave" && bad "exit: pc-leave still listed after the delay" || ok "exit: the peer left by itself after the delay"
-
 out=$(PEERCTL_TABS=1 uv run "$P" start pc-tab --cwd "$FAKE"); sleep 1
 has "$out" "VS Code tab opened" && ok "start in a tabbed chain says it opened a tab" || bad "tabbed start: $out"
 has "$(cat "$FAKE/open.log" 2>&1)" "-g vscode://canhdm.peer-tabs/open?name=pc-tab&socket=$PEERCTL_SOCKET" && ok "start opens the peer-tabs URI" || bad "open.log: $(cat "$FAKE/open.log" 2>&1)"
@@ -111,35 +106,26 @@ printf '#!/bin/sh\necho launcher=$CLAUDE_LAUNCHER\nexec claude "$@"\n' > "$FAKE/
 CLAUDE_LAUNCHER="$FAKE/launch" uv run "$P" start pc-launch --cwd "$FAKE" >/dev/null; sleep 1
 has "$(uv run "$P" screen pc-launch)" "launcher=$FAKE/launch" && ok "start runs CLAUDE_LAUNCHER in place of claude and passes it on, so a peer picks its account like cc" || bad "launcher: $(uv run "$P" screen pc-launch)"
 uv run "$P" stop pc-launch >/dev/null
+printf '#!/bin/sh\necho first=$1\n[ "$1" = alteos ] && shift\nexec claude "$@"\n' > "$FAKE/launch-acct" && chmod +x "$FAKE/launch-acct"
+CLAUDE_LAUNCHER="$FAKE/launch-acct" uv run "$P" start pc-acct --account alteos --cwd "$FAKE" >/dev/null; sleep 1
+has "$(uv run "$P" screen pc-acct)" "first=alteos" && ok "start --account passes the account to the launcher first, as cc <account> does" || bad "account: $(uv run "$P" screen pc-acct)"
+uv run "$P" stop pc-acct >/dev/null
 PEER_TABS_SOCK="$FAKE/gone.sock" PEERCTL_TABS=1 uv run "$P" start pc-nosock --cwd "$FAKE" >/dev/null; sleep 1
 [ "$(wc -l < "$FAKE/open.log" | tr -d ' ')" = 3 ] && ok "start with a dead socket falls back to the URI" || bad "fallback: open.log has $(wc -l < "$FAKE/open.log") lines"
 kill $srv 2>/dev/null
 uv run "$P" stop pc-tab >/dev/null
 
-# close-tab walks up to the claude process: sh linked as claude stands in; ps names a shebang script by its interpreter, and a copied sh is killed
-mkdir "$FAKE/cl" && ln -s /bin/sh "$FAKE/cl/claude"
-zsh -c "\"$FAKE/cl/claude\" -c 'uv run \"$P\" close-tab; true'; touch \"$FAKE/survived\"" >/dev/null 2>&1 & zpid=$!; wait $zpid
-[ -e "$FAKE/survived" ] && bad "close-tab outside VS Code left the tab's shell running" || ok "close-tab outside VS Code hangs up the tab's shell"
-mkdir -p "$FAKE/home/.vscode/extensions/canhdm.peer-tabs-0.2.0"
-HOME="$FAKE/home" TERM_PROGRAM=vscode zsh -c "\"$FAKE/cl/claude\" -c 'uv run \"$P\" close-tab; true'; touch \"$FAKE/survived\"" >/dev/null 2>&1 & zpid=$!; wait $zpid
-has "$(cat "$FAKE/open.log")" "-g vscode://canhdm.peer-tabs/close?pid=$zpid" && ok "close-tab under VS Code asks peer-tabs to close the tab of the shell" || bad "close-tab open.log: $(cat "$FAKE/open.log")"
-[ -e "$FAKE/survived" ] && bad "close-tab left the shell running when the tab stayed open" || ok "close-tab hangs up the shell when the tab stays open"
-("$FAKE/cl/claude" -c "uv run \"$P\" close-tab; true" >/dev/null 2>&1 & cpid=$!; wait $cpid; echo $? > "$FAKE/claude.exit") 2>/dev/null; code=$(cat "$FAKE/claude.exit")
-[ "$code" = 143 ] && ok "close-tab under a non-shell parent ends only claude" || bad "close-tab with no shell: claude exit $code"
-tmux -L "$PEERCTL_SOCKET" new-window -d "uv run \"$P\" close-tab > \"$FAKE/orphan.txt\" 2>&1; echo exit \$? >> \"$FAKE/orphan.txt\""; sleep 2
-has "$(cat "$FAKE/orphan.txt")" "no claude process above" && has "$(cat "$FAKE/orphan.txt")" "exit 1" && ok "close-tab with no claude above refuses and kills nothing" || bad "close-tab orphan: $(cat "$FAKE/orphan.txt")"
-
 # sessions reads every account's config dir: a live record in each, a dead pid and a record with no socket are left out
 H="$FAKE/acct" && mkdir -p "$H/.claude/sessions" "$H/.claude-work/sessions" "$H/socks" && touch "$H/socks/1.sock" "$H/socks/2.sock" "$H/socks/3.sock"
-printf '{"pid":%s,"name":"s-home","status":"idle","cwd":"/w","messagingSocketPath":"%s"}' $$ "$H/socks/1.sock" > "$H/.claude/sessions/1.json"
-printf '{"pid":%s,"name":"s-work","status":"busy","cwd":"/w","messagingSocketPath":"%s"}' $$ "$H/socks/2.sock" > "$H/.claude-work/sessions/2.json"
+printf '{"pid":%s,"sessionId":"sid-home","name":"s-home","status":"idle","cwd":"/w","messagingSocketPath":"%s"}' $$ "$H/socks/1.sock" > "$H/.claude/sessions/1.json"
+printf '{"pid":%s,"sessionId":"sid-work","name":"s-work","status":"busy","cwd":"/w","messagingSocketPath":"%s"}' $$ "$H/socks/2.sock" > "$H/.claude-work/sessions/2.json"
 printf '{"pid":999999,"name":"s-dead","messagingSocketPath":"%s"}' "$H/socks/3.sock" > "$H/.claude-work/sessions/3.json"
 printf '{"pid":%s,"name":"s-nosock"}' $$ > "$H/.claude-work/sessions/4.json"
 printf '{"pid":%s,"name":"s-gonesock","messagingSocketPath":"%s"}' $$ "$H/socks/gone.sock" > "$H/.claude-work/sessions/5.json"
 printf '["not a record"]' > "$H/.claude-work/sessions/6.json"
 printf '{"pid":"x","name":"s-badpid"}' > "$H/.claude-work/sessions/7.json"
 out=$(HOME="$H" CLAUDE_CONFIG_DIR= uv run "$P" sessions)
-has "$out" "s-home	.claude	idle	/w	uds:$H/socks/1.sock" && has "$out" "s-work	.claude-work	busy	/w	uds:$H/socks/2.sock" && ok "sessions lists the live sessions of every account with the uds address" || bad "sessions: $out"
+has "$out" "s-home	.claude	idle	/w	uds:$H/socks/1.sock	sid-home" && has "$out" "s-work	.claude-work	busy	/w	uds:$H/socks/2.sock	sid-work" && ok "sessions lists the live sessions of every account with the uds address and the session id" || bad "sessions: $out"
 has "$out" "s-dead" || has "$out" "s-nosock" || has "$out" "s-gonesock" && bad "sessions listed a dead or socketless record: $out" || ok "sessions leaves out a dead pid, a record with no socket and one whose socket is gone"
 [ "$(printf '%s\n' "$out" | grep -c .)" = 2 ] && ok "sessions skips a malformed record and lists the rest" || bad "sessions with malformed records: $out"
 [ "$(HOME="$H" CLAUDE_CONFIG_DIR= uv run "$P" sessions s-work)" = "uds:$H/socks/2.sock" ] && ok "sessions <name> prints only its address" || bad "sessions s-work: $(HOME="$H" uv run "$P" sessions s-work)"

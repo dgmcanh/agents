@@ -1,0 +1,75 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>look fixture: composition</title>
+<style>
+  body { margin: 16px; font: 14px/1.4 system-ui; background: #fff; width: 700px }
+  .bar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px }
+  .ctl { box-sizing: border-box; appearance: none; height: 32px; margin: 0; padding: 0 10px; font: inherit; border-radius: 8px; background: transparent; border: 1px solid #777; color: #111 }
+  .filled { background: #e4e4e7; border-color: transparent }
+  .plain { border-color: transparent }
+  .ring { border: 0; box-shadow: 0 0 0 1px #777 }
+  .short { height: 28px }
+  .solid { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: #1f5fd1; color: #fff }
+  .ghost { width: 32px; height: 32px; padding: 0; border: 0; background: none }
+  .ground { width: 300px; margin-bottom: 16px; padding: 8px; background: #fff }
+  .card { height: 40px; border-radius: 12px; background: #e9e9ec }
+  .row { display: flex } .row > * { flex: 1 }
+  #c-gap .card + .card { margin-top: 8px }
+  #c-joined > :first-child { border-radius: 8px 0 0 8px } #c-joined > :last-child { border-radius: 0 8px 8px 0 }
+  #c-tab > :first-child { width: 120px; border-radius: 12px 12px 0 0 } #c-tab > :last-child { border-radius: 0 12px 12px 12px }
+  #c-nested > .card { height: auto; padding: 8px } #c-nested .card .card { border-radius: 4px; background: #fff }
+  #c-list > div { height: 28px; border-radius: 6px } #c-list > .on { background: #e9e9ec }
+  #c-form .ctl { display: block; margin-bottom: 8px } #c-form textarea { height: 80px }
+  .pale { border-color: #bbb }
+  .strip { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid #999 }
+  #d-cramped { height: 36px } #d-cramped .ctl { height: 33px } #c-roomy { height: 44px } #c-tabs { height: 36px } #c-tabs [role=tab] { height: 36px; padding: 0 12px; border: 0; background: #e9e9ec }
+  .split { display: flex; margin-bottom: 16px } .split > * { height: 32px; padding: 0 12px; border: 0; background: #1f5fd1; color: #fff }
+  .split > :first-child { border-radius: 8px 0 0 8px } #d-split > :last-child { border-radius: 0 } #c-split > :last-child { border-radius: 0 8px 8px 0 }
+  #d-dim > :first-child { opacity: 0.5 } #d-dim > :last-child { border-radius: 0 8px 8px 0 }
+  #c-corner { height: 60px; align-items: flex-start; padding-top: 1px; border-top: 1px solid #999 } #c-corner button { height: 24px; padding: 0 8px; border: 0; background: #e9e9ec; font-size: 11px }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%) }
+  .wrapbox { display: flex; align-items: center; gap: 6px } .bare { width: 120px; height: 24px; padding: 0; border: 0; outline: 0; background: none; font: inherit }
+  .osplit { display: flex; margin-bottom: 16px } .osplit > * { height: 32px; padding: 0 12px; border: 1px solid #777; background: #fff } .osplit > :first-child { border-radius: 8px 0 0 8px } .osplit > :last-child { margin-left: -1px; border-radius: 0 }
+  .ocard { height: 40px; border: 1px solid #999; border-radius: 12px; background: #fff }
+  #d-tab { height: 36px; align-items: flex-start } #d-tab [role=tab] { height: 33px; padding: 0 12px; border: 0; border-radius: 8px; background: #e9e9ec }
+  #c-faded { height: 28px; border-top: 1px solid #999; opacity: 0 } #c-faded button { height: 24px; padding: 0 8px; border: 0; background: #e9e9ec }
+  #c-clip { width: max-content; border-radius: 8px; overflow: hidden } #c-clip > :last-child { border-radius: 0 }
+  #c-shell { display: flex; height: 120px; margin-bottom: 16px } #c-shell > div { flex: 1; padding: 8px }
+</style>
+
+<!-- dirty: each id is one finding -->
+<div class="bar" id="d-fill"><button class="ctl filled" aria-haspopup="menu">All branches</button><input class="ctl" aria-label="Search commits" placeholder="Search commits"></div>
+<div class="bar" id="d-plain" role="toolbar" aria-label="Procedure"><button class="ctl plain" aria-haspopup="menu">Access read</button><span><span>Connection</span> <select class="ctl" aria-label="Connection"><option>schedule-db</option></select></span></div>
+<div class="bar" id="d-height"><input class="ctl short" aria-label="From"><input class="ctl" aria-label="To"></div>
+<div class="ground" id="d-notch"><div><div class="card"></div></div><div><div class="card"></div></div></div>
+<div class="ground row" id="d-notch-row"><div class="card"></div><div class="card"></div></div>
+<div class="bar" id="d-edge"><input class="ctl" aria-label="Name"><input class="ctl pale" aria-label="Email"></div>
+<div class="strip" id="d-cramped"><input class="ctl" aria-label="Find"><button class="solid" style="height: 33px">Go</button></div>
+<div class="split" id="d-split"><button>Commit</button><button aria-label="More commit actions">&#9662;</button></div>
+<div class="split" id="d-dim"><button disabled>Commit</button><button aria-label="More commit choices">&#9662;</button></div>
+<div class="osplit" id="d-osplit"><button>Run</button><button aria-label="More run choices">&#9662;</button></div>
+<div class="ground" id="d-ocard"><div class="ocard"></div><div class="ocard"></div></div>
+<div class="strip" id="d-tab" role="tablist"><button role="tab" aria-selected="true">Files</button><button role="tab" aria-selected="false">Commits</button></div>
+
+<!-- clean: no finding under any c- id -->
+<div class="bar" id="c-bar"><button class="ctl" aria-haspopup="menu">All branches</button><input class="ctl" aria-label="Search files"><button class="ctl ring" aria-haspopup="listbox" role="combobox">Main</button><button class="ghost" aria-haspopup="menu" aria-label="More"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="2"/></svg></button><button class="solid">Commit</button></div>
+<div class="bar" id="c-one"><button class="ctl plain" aria-haspopup="menu">Sort by name</button><button class="solid">New</button></div>
+<div id="c-form"><input class="ctl" aria-label="Title"><textarea class="ctl" aria-label="Body"></textarea></div>
+<div id="c-shell"><div><input class="ctl" aria-label="Filter the list"></div><div><button class="ctl filled" aria-haspopup="menu">Group by day</button></div></div>
+<div class="ground" id="c-gap"><div class="card"></div><div class="card"></div></div>
+<div class="ground row" id="c-joined"><div class="card"></div><div class="card"></div></div>
+<div class="ground" id="c-tab"><div class="card"></div><div class="card"></div></div>
+<div class="ground" id="c-nested"><div class="card"><div class="card"></div></div></div>
+<div class="ground" id="c-list"><div class="on">Row a</div><div>Row b</div><div class="on">Row c</div></div>
+<div class="strip" id="c-roomy"><input class="ctl" aria-label="Find a file"><button class="solid">Open</button></div>
+<div class="strip" id="c-tabs" role="tablist"><button role="tab" aria-selected="true">History</button><button role="tab" aria-selected="false">Changes</button></div>
+<div class="split" id="c-split"><button>Run</button><button aria-label="More run actions">&#9662;</button></div>
+<div class="split" id="c-clip"><button>Save</button><button aria-label="More save actions">&#9662;</button></div>
+<div class="strip" id="c-corner"><span>Hunk 1 of 3</span><button>Discard hunk</button></div>
+<div class="bar" id="c-dialog"><input class="ctl" aria-label="Search issues"><button class="solid" aria-haspopup="dialog">New issue</button></div>
+<div class="bar" id="c-submit"><input class="ctl" type="search" aria-label="Search the docs"><input class="solid" type="submit" value="Search"></div>
+<div class="bar" id="c-sr"><input class="ctl" aria-label="Find a branch"><button class="ghost" aria-haspopup="menu"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="2"/></svg><span class="sr">More</span></button></div>
+<div class="bar" id="c-wrap"><button class="ctl" aria-haspopup="menu">Any author</button><div class="ctl wrapbox"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor"/></svg><input class="bare" aria-label="Search tags"></div></div>
+<div class="strip" id="c-faded"><button>Discard hunk</button></div>
+<div class="bar" id="c-nopop"><input class="ctl" aria-label="Search people"><button class="solid" aria-haspopup="false">Invite</button></div>

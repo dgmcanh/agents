@@ -73,4 +73,27 @@ sleep 1; user "this session" > "$P3/g.jsonl"
 OUT=$(cd "$WS3" && HOME=$T/home "$PY" "$M" hits 10)
 has '^hook refusal: 1 hits in 1 sessions$' "hits counts an error result, not a refusal quoted back"
 has '^prettier: 1 hits in 1 sessions$' "hits reads a check printed by a command that exits 0"
+R=$T/r; WS4=$R/ws; mkdir -p "$WS4/.claude/docs" "$WS4/.claude/skills/s" "$R/agents"
+P4=$T/home/.claude/projects/$(cd "$WS4" && pwd -P | sed 's#[/.]#-#g'); mkdir -p "$P4/memory"
+printf '# Rules\n\n- **Never push a branch the user owns**, since the user reviews every push to that remote first.\n- Prefer red tea over green coffee in the morning meeting kitchen today.\n' > "$R/agents/rules.md"
+printf '# W\n\n@../agents/rules.md\n\n- Do not push a branch that the user owns; the user reviews every push to that remote.\n' > "$WS4/CLAUDE.md"
+printf -- '---\nname: s\n---\n- Run the formatter over every changed file before the commit lands on main.\n- Run the formatter on each changed file before the commit lands on main branch.\n' > "$WS4/.claude/skills/s/SKILL.md"
+printf '# Doc\n\n- Lint the database schema migrations with sqlfluff before deploying the stack.\n\n```\n- Never push a branch the user owns, since the user reviews every push to that remote first.\n```\n' > "$WS4/.claude/docs/x.md"
+ln -s ../../../agents/rules.md "$WS4/.claude/docs/rules-link.md"
+mkdir -p "$WS4/.claude/docs/tool/technical-specs" && printf '# Tool\n' > "$WS4/.claude/docs/tool/README.md"
+printf -- '- Run the formatter over every changed file before the commit lands on main.\n' > "$WS4/.claude/docs/tool/technical-specs/spec.md"
+printf -- '---\nname: m\n---\nLint the database schema migrations with sqlfluff before you deploy the stack.\n' > "$P4/memory/lint.md"
+printf -- '- [Lint](lint.md) — lint the database schema migrations with sqlfluff before deploying\n' > "$P4/memory/MEMORY.md"
+OUT=$(cd "$WS4" && HOME=$T/home "$PY" "$M" rules)
+has 'CLAUDE\.md:5 .*agents/rules\.md:3|agents/rules\.md:3 .*CLAUDE\.md:5' "rules pairs a rule restated in an imported rules file"
+has 'SKILL\.md:4 .*SKILL\.md:5' "rules pairs a rule said twice in one skill"
+has 'x\.md:3 .*lint\.md:4|lint\.md:4 .*x\.md:3' "rules reads the memory files"
+mkdir -p "$WS4/sub" && printf 'See @sub/b.md for more.\n' >> "$WS4/CLAUDE.md" && printf '@d.md\n' > "$WS4/sub/b.md"
+printf -- '- Rotate the staging database password every quarter through the vault runbook.\n' > "$WS4/sub/d.md"
+printf -- '- Rotate the staging database password each quarter through the vault runbook steps.\n\xe9\xff\n' > "$WS4/.claude/docs/latin.md"
+printf -- '- secret\n' > "$WS4/.claude/docs/locked.md" && chmod 000 "$WS4/.claude/docs/locked.md"
+OUT=$(cd "$WS4" && HOME=$T/home "$PY" "$M" rules 2>&1)
+has 'sub/d\.md:1 .*latin\.md:1|latin\.md:1 .*sub/d\.md:1' "rules follows an import in prose and an import inside an import, and reads a file that is not UTF-8"
+OUT=$(cd "$WS4" && HOME=$T/home "$PY" "$M" rules | grep -E 'tea|rules-link|x\.md:6|MEMORY|rules\.md:3 .*rules\.md:3|spec\.md')
+[ -z "$OUT" ] && echo "ok   rules leaves out an unrelated rule, a fenced line, the memory index, a file reached twice and a topic's product docs" || { echo "FAIL rules paired what it should not: $OUT"; fail=1; }
 rm -rf "$T"; exit $fail

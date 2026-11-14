@@ -75,6 +75,7 @@ Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick t
 - **Most harm first**: money, data loss, permissions and data exposure, what a customer receives, legal deadlines, then the rest.
 - **Coverage is never the target.** An uncovered line can point at a missed rule; a covered line proves nothing.
 - **Each case at the lowest layer that can see it fail.** A case that passes against a stub is a unit or integration test; the deployed suites take only what needs the deployed system. Each repository's own rules say where its layers live.
+- **A change that calls a paid service — a model API, an SMS, a payment with fees — sends a live call only where only the real provider can show the outcome**: what the model writes, or whether its live response still matches the recorded one. Every other case runs on a recorded response, a stub or a local stand-in. Its case list names the live cases and a call budget.
 
 ## The check on the list
 

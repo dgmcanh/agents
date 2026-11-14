@@ -44,4 +44,11 @@ with tempfile.TemporaryDirectory() as tmp:
     red = run(repo, [{"file": "value.txt", "old": "5", "new": "6", "expect": "value is two"}])
     assert red.returncode == 1 and red.stdout.startswith("BASELINE RED exit=1"), red.stdout
     assert "BITES" not in red.stdout, red.stdout
+    plain = [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+    (repo / "value.txt").write_text("2\n")
+    (repo.parent / "mutations.json").write_text(json.dumps([bite]))
+    worded = subprocess.run(
+        [*plain, 'grep -q "^2$" value.txt || { echo "FAIL value is two"; exit 1; }'], capture_output=True, text=True
+    )
+    assert worded.stdout.startswith("BITES exit=1 value.txt"), worded.stdout
 print("ok mutate")

@@ -2,9 +2,9 @@
 # Checks link_shared of claude-account on scratch homes; FAIL lines and exit 1 on any.
 L=${0:A:h}/claude-account; fail=0
 ok() { print "ok   $1"; }; bad() { print "FAIL $1"; fail=1; }
-run() { HOME=$1 PATH=$1/bin:$PATH zsh $L >/dev/null 2>&1; }
+run() { local H=$1; shift; HOME=$H PATH=$H/bin:$PATH zsh $L "$@" >/dev/null 2>&1; }
 home() { local H=$(mktemp -d)/home; mkdir -p $H/.claude/sessions $H/.claude-versicorp/sessions $H/bin; print alteos > $H/.claude-last-account
-  printf '#!/bin/sh\nexit 0\n' > $H/bin/claude; chmod +x $H/bin/claude; print $H; }
+  printf '#!/bin/sh\necho "${CLAUDE_CONFIG_DIR:-none} $*" > "$HOME/claude-args"\n' > $H/bin/claude; chmod +x $H/bin/claude; print $H; }
 
 H=$(home); V=$H/.claude-versicorp
 print old > $H/.claude/sessions/1.json; print dup > $V/sessions/1.json; print v > $V/sessions/2.json
@@ -50,4 +50,24 @@ pick() { local H=$(home); mkdir -p $H/.claude/state $H/.claude-versicorp/state
 [[ $(pick "$(lims 100 10 600)" "$(lims 0 100 3600 172800)") == alteos ]] && ok "both blocked, the 5h block freeing in 10 min beats the weekly one" || bad "both blocked, slower one picked"
 [[ $(pick "$(lims 0 100 3600 172800)" "$(lims 100 10 600)") == versicorp ]] && ok "both blocked, the next one frees sooner and stays" || bad "both blocked, switched to slower one"
 [[ $(pick "$(lims 100 10 600)" "$(lims 0 96)") == versicorp ]] && ok "a red account with room beats a blocked one" || bad "blocked one picked over red"
+# an account name as the first argument pins that account; claude gets the rest
+H=$(home); print versicorp > $H/.claude-last-account; run $H versicorp -p hi
+[[ $(<$H/claude-args) == "$H/.claude-versicorp -p hi" && $(<$H/.claude-last-account) == versicorp ]] && ok "versicorp named, out of turn, starts on versicorp" || bad "pin versicorp: $(<$H/claude-args)"
+H=$(home); mkdir -p $H/.claude/state; lims 100 10 > $H/.claude/state/rate-limits.json; print versicorp > $H/.claude-last-account; run $H alteos
+[[ $(<$H/claude-args) == "none " ]] && ok "alteos named starts on alteos even when full" || bad "pin alteos: $(<$H/claude-args)"
+H=$(home); run $H hello
+[[ $(<$H/claude-args) == "$H/.claude-versicorp hello" ]] && ok "any other first argument goes to claude, the turn picks" || bad "pass-through: $(<$H/claude-args)"
+# disable <account> <time> keeps the turn off it until then; enable ends it early; a pin still starts it
+H=$(home); run $H disable versicorp "$(date -v+1d '+%Y-%m-%d %H:%M')"; run $H
+[[ $(<$H/.claude-last-account) == alteos && $(<$H/claude-args) == "none " ]] && ok "a disabled account is skipped by the turn" || bad "disabled picked: $(<$H/claude-args)"
+mkdir -p $H/.claude/state; lims 100 10 > $H/.claude/state/rate-limits.json; print alteos > $H/.claude-last-account; run $H
+[[ $(<$H/.claude-last-account) == alteos ]] && ok "a disabled account loses even to a full one" || bad "disabled beat full"
+run $H versicorp; [[ $(<$H/.claude-last-account) == versicorp ]] && ok "a disabled account named as a pin still starts" || bad "pin of a disabled account"
+run $H enable versicorp; print alteos > $H/.claude-last-account; rm $H/.claude/state/rate-limits.json; run $H
+[[ $(<$H/.claude-last-account) == versicorp ]] && ok "enable puts the account back in turn" || bad "enable"
+H=$(home); print $(( $(date +%s) - 60 )) > $H/.claude-versicorp/disabled-until; run $H
+[[ $(<$H/.claude-last-account) == versicorp ]] && ok "a disable that has passed no longer counts" || bad "expired disable counted"
+H=$(home); print $(( $(date +%s) + 600 )) | tee $H/.claude-versicorp/disabled-until > $H/.claude/disabled-until; run $H
+[[ $(<$H/.claude-last-account) == versicorp ]] && ok "both disabled, the turn picks as before" || bad "both disabled"
+H=$(home); HOME=$H zsh $L disable versicorp "tomorrow 8pm" 2>/dev/null; [[ $? == 2 && ! -e $H/.claude-versicorp/disabled-until ]] && ok "a time not in YYYY-MM-DD HH:MM is refused" || bad "bad time accepted"
 exit $fail

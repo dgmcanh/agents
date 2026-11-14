@@ -1,6 +1,6 @@
 #!/bin/sh
 # Drives board.py on a temp board.db through add, mv, log, land, prs, view, json, check and rm; prints FAIL lines and exits 1 on any.
-B=${B:-$(dirname "$0")/board.py}
+B=${B:-$(cd "$(dirname "$0")" && pwd)/board.py}
 T=$(mktemp -d); R=$T/board
 unset CLAUDE_CODE_SESSION_ID
 b() { uv run "$B" --root "$R" "$@"; }
@@ -31,14 +31,14 @@ b mv 1.1 in-progress --drop-pr https://g/p/9 > /dev/null 2>&1; ok $? 1 "mv --dro
 b land abc123 1.1 > /dev/null; ok $? 0 "land exits 0"
 ok "$(f 1.1 landed)" "abc123" "land records the commit"
 ok "$(f 1.1 status)/$(f 1.1 reason)" "in review/testing" "land sets in review with reason testing"
-b show 1.1 > "$T/before"; b mv 1.1 done > /dev/null 2>&1; ok $? 1 "done with no evidence is refused"
+b show 1.1 > "$T/before"; grep -v "^files:" "$T/before" > "$T/before.nofiles"; b mv 1.1 done > /dev/null 2>&1; ok $? 1 "done with no evidence is refused"
 ok "$(b mv 1.1 done 2>&1 | grep -c '^1.1: done needs its proof')" "1" "the refusal names the item"
 ok "$(b show 1.1 | cmp -s - "$T/before" && echo same)" "same" "a refused done leaves the item alone"
 mkdir -p "$R/artifacts/t/b/1.1/evidence"; b mv 1.1 done > /dev/null 2>&1; ok $? 1 "done with an empty evidence/ is refused"
 ok "$(b mv 1.1 dropped 2>&1 | grep -c 'not a status; one of todo, on hold, in progress, in review, done')" "1" "a retired status is refused naming the statuses"
 ok "$(b mv 1.1 done --reason nonsense 2>&1 | grep -c 'not a reason of done; none or wont do, duplicate, spec, known')" "1" "a reason outside the list is refused naming the list"
 b mv 1.1 on-hold --reason testing > /dev/null 2>&1; ok $? 1 "a reason of another status is refused"
-ok "$(b show 1.1 | cmp -s - "$T/before" && echo same)" "same" "a refused status or reason leaves the item alone"
+ok "$(b show 1.1 | grep -v "^files:" | cmp -s - "$T/before.nofiles" && echo same)" "same" "a refused status or reason leaves the item alone"
 q "update item set status = 'done', reason = '' where id = '1.1'"
 b check > "$T/check" 2>&1; ok $? 1 "a done item with no evidence fails check"
 ok "$(b ls | tail -1)" "(check fails: 1; board.py check lists them)" "ls ends with the fault count while check fails"
@@ -54,10 +54,22 @@ ok "$(b show b/1.1 | grep '^title:')" "title: first item" "<block>/<id> still re
 ok "$(b show t/b/1.1 | grep '^title:')" "title: first item" "<topic>/<block>/<id> still resolves"
 b show b2/1.1 > /dev/null 2>&1; ok $? 1 "a scope that holds no such item is refused"
 b show 1.1 | grep -q '^title: first item' && echo "ok   show prints the item" || { echo "FAIL show"; fail=1; }
+b add t b S-1 --title 'no files yet' > /dev/null
+ok "$(cd "$T" && b show S-1 | grep '^folder:\|^files:')" "folder: board/artifacts/t/b/S-1
+files: none, the folder is made when the first file lands" "show names an item folder not made yet, relative to the cwd"
+ok "$([ -d "$R/artifacts/t/b/S-1" ] && echo made)" "" "show makes no folder"
+mkdir -p "$R/artifacts/t/b/S-1/evidence/shots-1"; touch "$R/artifacts/t/b/S-1/notes.md" "$R/artifacts/t/b/S-1/evidence/run.md"
+ok "$(b show S-1 | grep '^files:')" "files: evidence/ evidence/run.md evidence/shots-1/ notes.md" "show lists the folder and evidence/ one level deep"
 sqlite3 "$R/board.db" "update topic set title = 'Topic T', docs = 'docs/t', jira = 'K-1' where id = 't'"
 ok "$(b topic t | tr '\n' '|')" "id: t|title: Topic T|docs: docs/t|jira: K-1|block: b (b) b|" "topic prints the topic's fields and its blocks"
 b topic nope > /dev/null 2>&1; ok $? 1 "topic on an unknown topic exits 1"
-b json | uv run python -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if len(d)==4 and d[0]["topic"]=="t" and d[0]["path"]=="t/b/1.1" and d[0]["log"][0].endswith("todo: added") else 1)'; ok $? 0 "json parses with every item, its path and its log"
+b json | uv run python -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if len(d)==5 and d[0]["topic"]=="t" and d[0]["path"]=="t/b/1.1" and d[0]["log"][0].endswith("todo: added") else 1)'; ok $? 0 "json parses with every item, its path and its log"
+b add t b fix/DPT-1-x --title 'a branch-name id' > /dev/null
+ok "$(b show fix/DPT-1-x | grep '^title:')" "title: a branch-name id" "an id holding a slash resolves whole"
+b rename fix/DPT-1-x fix/DPT-2-x > /dev/null; ok "$(b show fix/DPT-2-x | grep '^title:')" "title: a branch-name id" "rename takes an id holding a slash"
+mkdir -p "$R/artifacts/t/b/fix/DPT-2-x/evidence"; b rename fix/DPT-2-x feat/DPT-3-x > /dev/null 2>&1; ok $? 0 "rename of a slash id moves its folder"
+ok "$(test -d "$R/artifacts/t/b/feat/DPT-3-x/evidence" && echo moved)" "moved" "the folder lands under the block at the new id"
+ok "$(test -d "$R/artifacts/t/b/fix" && echo left)" "" "rename removes the parent a slash id leaves empty"
 echo 'hand-written' > "$R/artifacts/t/b/1.1/notes.md"; b view; b check > "$T/check" 2>&1; ok $? 0 "a hand-written file in the item folder passes check"
 ok "$(b ls --status done | awk '{print $4}')" "1.1" "ls filters by status"
 b ls --status bogus > /dev/null 2>&1; ok $? 1 "ls --status with a word that is no status exits 1"
@@ -121,6 +133,27 @@ ok "$(b show E-8 | cmp -s - "$T/before8" && echo same)" "same" "a refused --evid
 b add t e E-9 --title e --evidence . > /dev/null; b mv E-9 done > /dev/null 2>&1; ok $? 1 "an evidence: path naming the item's own folder is refused"
 mkdir -p "$R/artifacts/t/e/empty"; b add t e E-10 --title e --evidence ../empty > /dev/null; b mv E-10 done > /dev/null 2>&1; ok $? 1 "an evidence: path naming an empty folder is refused"
 mkdir -p "$R/artifacts/t/e/area"; touch "$R/artifacts/t/e/area/run.md"; b add t e E-11 --title e --evidence ../area > /dev/null; b mv E-11 done > /dev/null 2>&1; ok $? 0 "an evidence: path naming a folder that holds a file is accepted"
+(cd "$T" && b add t e E-18 --title e > /dev/null && b mv E-18 done --evidence board/artifacts/t/e/proof.md > /dev/null 2>&1); ok $? 0 "done with --evidence relative to the cwd is accepted"
+ok "$(f E-18 evidence)" "../proof.md" "a cwd-relative --evidence is stored relative to the item folder"
+(cd "$T" && b add t e E-19 --title e --evidence board/artifacts/t/e/area#x > /dev/null); ok "$(f E-19 evidence)" "../area#x" "add stores a cwd-relative --evidence relative to the item folder, its anchor kept"
+W2="$T/w/.workspace/board"; mkdir -p "$T/c2/evidence"; touch "$T/c2/evidence/run.md"; (cd "$T/c2" && uv run "$B" --root "$W2" add t e E-20 --title e --evidence evidence/run.md > /dev/null); ok "$(uv run "$B" --root "$W2" show E-20 | sed -n 's/^evidence: //p')" "evidence/run.md" "a path outside the workspace is never rewritten, so an item path not made yet stays"
+mkdir -p "$T/real/a/b/ws" "$T/L"; ln -s "$T/real/a/b/ws" "$T/L/ws"; LR="$T/L/ws/.workspace/board"
+mkdir -p "$T/L/other"; touch "$T/L/other/proof.md"; uv run "$B" --root "$LR" add t e S-2 --title s > /dev/null; (cd "$T/L" && uv run "$B" --root "$LR" mv S-2 done --evidence other/proof.md > /dev/null 2>&1); ok $? 1 "a target outside a symlinked workspace is not rewritten into a path that misses"
+uv run "$B" --root "$LR" add t e S-1 --title s > /dev/null; mkdir -p "$LR/artifacts/t/e"; touch "$LR/artifacts/t/e/proof.md"
+(cd "$T/L/ws" && uv run "$B" --root "$LR" mv S-1 done --evidence .workspace/board/artifacts/t/e/proof.md > /dev/null 2>&1); ok $? 0 "a cwd-relative --evidence under a symlinked root is accepted"
+ok "$(uv run "$B" --root "$LR" show S-1 | sed -n 's/^evidence: //p')" "../proof.md" "and stored relative to the item folder"
+mkdir -p "$T/w3/.workspace" "$T/w3/docs" "$T/s3/x/y/board"; ln -s "$T/s3/x/y/board" "$T/w3/.workspace/board"; touch "$T/w3/docs/plan.md"; BR="$T/w3/.workspace/board"
+uv run "$B" --root "$BR" add t e L-1 --title l > /dev/null; (cd "$T/w3" && uv run "$B" --root "$BR" mv L-1 done --evidence docs/plan.md > /dev/null 2>&1); ok $? 0 "a cwd-relative --evidence under a symlinked board folder is accepted"
+mkdir -p "$BR/artifacts/t/e"; touch "$BR/artifacts/t/e/run.md"; uv run "$B" --root "$BR" add t e L-2 --title l > /dev/null; (cd "$T/w3" && uv run "$B" --root "$BR" mv L-2 done --evidence .workspace/board/artifacts/t/e/run.md > /dev/null 2>&1); ok "$?:$(uv run "$B" --root "$BR" show L-2 | sed -n 's/^evidence: //p')" "0:../run.md" "a target inside a symlinked board folder is stored relative to the item folder"
+mkdir -p "$T/w4/.workspace" "$T/w4/docs" "$T/w4/w4/docs" "$T/d4/board"; ln -s "$T/d4/board" "$T/w4/.workspace/board"; echo t > "$T/w4/docs/plan.md"; echo decoy > "$T/w4/w4/docs/plan.md"; BD="$T/w4/.workspace/board"
+uv run "$B" --root "$BD" add t e X-1 --title x > /dev/null; (cd "$T/w4" && uv run "$B" --root "$BD" mv X-1 done --evidence docs/plan.md > /dev/null 2>&1)
+X=$(uv run "$B" --root "$BD" show X-1 | sed -n 's/^evidence: //p'); ok "$(cd "$BD/artifacts/t/e" 2>/dev/null; cat "$(uv run python -c 'import os,sys; print(os.path.normpath(os.path.join(sys.argv[1], sys.argv[2])))' "$BD/artifacts/t/e/X-1" "$X")")" "t" "a rewrite never lands on a same-named decoy file"
+mkdir -p "$T/w5/.workspace" "$T/w5/a/b" "$T/w5/a/docs" "$T/w5/docs" "$T/d5/board"; ln -s "$T/d5/board" "$T/w5/.workspace/board"; ln -s "$T/w5/a/b" "$T/w5/lnk"; echo real > "$T/w5/a/docs/plan.md"; echo decoy > "$T/w5/docs/plan.md"; BY="$T/w5/.workspace/board"
+uv run "$B" --root "$BY" add t e Y-1 --title y > /dev/null; (cd "$T/w5" && uv run "$B" --root "$BY" mv Y-1 done --evidence lnk/../docs/plan.md > /dev/null 2>&1)
+Y=$(uv run "$B" --root "$BY" show Y-1 | sed -n 's/^evidence: //p'); ok "$(uv run python -c 'import os,sys; p=os.path.normpath(os.path.join(sys.argv[1], sys.argv[2])); print(open(p).read().strip() if os.path.exists(p) else "unresolved")' "$BY/artifacts/t/e/Y-1" "$Y")" "$( [ -z "$Y" ] && echo unresolved || echo real)" "a path through a symlink and .. is never bound to a decoy"
+(cd "$T/w5" && uv run "$B" --root "$BY" add t e Y-2 --title y --evidence a/docs/plan.md > /dev/null); ok "$(uv run "$B" --root "$BY" show Y-2 | sed -n 's/^evidence: //p' | grep -c 'private\|var/folders\|tmp')" "0" "a rewrite under a symlinked board never names the machine's own folders"
+mkdir -p "$T/w6/.workspace/board" "$T/w6/docs" "$T/w6/source/repo"; echo x > "$T/w6/docs/x.md"; B6="$T/w6/.workspace/board"; uv run "$B" --root "$B6" add t e U-1 --title u > /dev/null
+(cd "$T/w6/source/repo" && uv run "$B" --root "$B6" mv U-1 done --evidence ../../docs/x.md > /dev/null 2>&1); ok "$?:$(uv run "$B" --root "$B6" show U-1 | sed -n 's/^evidence: //p')" "0:../../../../../../docs/x.md" "a cwd-relative path that climbs with .. is rewritten too"
 b add t e E-12 --title e > /dev/null; mkdir -p "$R/artifacts/t/e/E-12/evidence/sub"; touch "$R/artifacts/t/e/E-12/evidence/.DS_Store"; b mv E-12 done > /dev/null 2>&1; ok $? 1 "evidence/ holding only an empty folder and a dot file is refused"
 touch "$R/artifacts/t/e/E-12/evidence/sub/run.log"; b mv E-12 done > /dev/null 2>&1; ok $? 0 "a file in a folder under evidence/ is accepted"
 b add t e E-14 --title e > /dev/null; mkdir -p "$R/artifacts/t/e/E-14"; b add t e E-13 --title e --evidence ../E-14 > /dev/null; b mv E-13 done > /dev/null 2>&1; ok $? 1 "another item's empty folder is refused"
@@ -197,6 +230,7 @@ b rm t > /dev/null; rm -rf "$R/artifacts/t" "$R/ext.md"
 W=$T/ws; WR=$W/.workspace/board; wb() { uv run "$B" --root "$WR" "$@"; }
 wb add t b H-1 --title 'a </script> title' --status in-progress --owner o --note 'first move' > /dev/null
 ok "$([ -f "$W/board.html" ] && echo made)" "made" "a write on a board under .workspace writes board.html at the workspace root"
+mkdir -p "$WR/artifacts/t/b/H-1"; ln -s "$W/gone" "$WR/artifacts/t/b/H-1/dangling"; wb view > /dev/null 2>&1; ok $? 0 "a dangling link in an item folder leaves the page build alone"; rm "$WR/artifacts/t/b/H-1/dangling"
 W0=$T/ws0; mkdir -p "$W0/.workspace/board"; uv run "$B" --root "$W0/.workspace/board" view
 ok "$([ -e "$T/board.html" ] || [ -e "$R/board.html" ] && echo made || echo none)" "none" "a board outside .workspace gets no board.html"
 uv run python - "$W/board.html" <<'EOF2'; ok $? 0 "board.html embeds the rows and the statuses as JSON, a </script> title escaped, and loads no script from the network"
@@ -209,6 +243,23 @@ ok = ok and d["statuses"][0] == "todo" and "in progress" in d["open"] and d["roo
 ok = ok and "__BOARD_" not in html and 'src="http' not in html
 sys.exit(0 if ok else 1)
 EOF2
+det() { # the item's detail file as one "E|A <path> <kind>" line per file, evidence first
+  uv run python -c 'import json, sys; t = open(sys.argv[1]).read(); d = json.loads(t[t.index(",") + 1:t.rindex(")")])
+for f in sorted(d["files"], key=lambda f: not f["evidence"]): print("E" if f["evidence"] else "A", f["path"], f["kind"])' "$W/.workspace/board-detail/$(printf 'item:%s' "$1" | shasum | cut -c1-16).js"; }
+HD=$WR/artifacts/t/b/H-1; echo secret > "$HD/locked.md"; chmod 000 "$HD/locked.md"; mkfifo "$HD/pipe"
+( wb view > /dev/null 2>&1; echo $? > "$T/view-rc" ) & vp=$!; sleep 5; kill $vp 2> /dev/null
+ok "$(cat "$T/view-rc" 2> /dev/null)" "0" "an unreadable file and a FIFO in an item folder leave the page build alone"
+ok "$(det H-1 | grep -c 'locked.md unreadable')$(det H-1 | grep -c pipe)" "10" "an unreadable file is named as unreadable, a FIFO is not listed"
+chmod 600 "$HD/locked.md"; rm "$HD/locked.md" "$HD/pipe"
+mkdir -p "$HD/bulk" "$HD/evidence"; for i in $(seq 1 401); do : > "$HD/bulk/f$i.txt"; done; echo proof > "$HD/evidence/run.md"; wb view > /dev/null 2>&1
+ok "$(det H-1 | grep -c '^E evidence/run.md')$(det H-1 | wc -l | tr -d ' ')" "1400" "evidence stays listed when the item folder holds more than the listed files"
+rm -r "$HD/bulk" "$HD/evidence"; mkdir -p "$WR/artifacts/t/b/H-2" "$W/proof"; echo p > "$W/proof/run.md"; echo card > "$W/t.prompt.md"; echo d > "$HD/draft-notes.md"
+wb add t b H-2 --title sibling --status in-progress --owner o > /dev/null; echo s > "$WR/artifacts/t/b/H-2/s.md"
+wb mv H-1 in-progress --evidence "../../../../../../proof/run.md#case-1" > /dev/null; ok "$(det H-1 | grep -c '^E proof/run.md text')" "1" "an evidence path with an anchor lists its file as evidence"
+wb mv H-1 in-progress --evidence "../../../../../../t.prompt.md" > /dev/null; ok "$(det H-1 | grep -c 'prompt')" "0" "a park card named as the evidence path is not shown as evidence"
+wb mv H-1 in-progress --evidence ".." > /dev/null; ok "$(det H-1 | grep -c '^E')$(det H-1 | grep -c 's.md')" "00" "an evidence path above the item folder lists no sibling's files"
+ok "$(det H-1 | grep -c draft)" "0" "a draft-named file is never read into the detail"
+rm -r "$WR/artifacts/t/b/H-2" "$W/proof" "$W/t.prompt.md" "$HD/draft-notes.md"
 ok "$(grep -c '"items": \[\]' "$W0/board.html")" "1" "view on a board with no database embeds an empty row list"
 ok "$(wb url t)" "file://$W/board.html?topic=t" "url prints board.html filtered to a topic"
 ok "$(wb url t --q 'a b' --defects --closed)" "file://$W/board.html?topic=t&q=a+b&defects=1&closed=1" "url carries the search and both switches"
@@ -277,8 +328,81 @@ ok "$([ -f "$A/z/g/G-1/evidence/left.log" ] && echo kept)" "kept" "compact leave
 ok "$([ -f "$A/z/g/G-1/evidence/my log.txt" ] && echo kept)" "kept" "compact leaves a file a doc links with a percent-encoded path"
 ok "$([ -f "$A/z/g/G-2/evidence/run.log" ] && echo kept)" "kept" "compact leaves an item whose done date cannot be read, even at --days 0"
 
+# prune: rules from the 2026-11-23 board cleanups in self and alteos
+d7=$(date -v-7d '+%Y-%m-%d %H:%M' 2>/dev/null || date -d '7 days ago' '+%Y-%m-%d %H:%M')
+d6=$(date -v-6d '+%Y-%m-%d %H:%M' 2>/dev/null || date -d '6 days ago' '+%Y-%m-%d %H:%M')
+macho() { mkdir -p "$(dirname "$1")"; printf '\317\372\355\376' > "$1"; dd if=/dev/zero bs=1048576 count="$2" >> "$1" 2>/dev/null; }
+for i in P-old P-young P-open P-only P-cut; do s add p a "$i" --title "$i" > /dev/null; done
+s add q a Q-1 --title q > /dev/null
+for i in P-old P-young P-open P-only P-cut; do mkdir -p "$A/p/a/$i/evidence"; done
+echo run > "$A/p/a/P-old/evidence/run.md"; echo png > "$A/p/a/P-old/evidence/shot.png"; mkdir -p "$A/p/a/P-old/evidence/shots"; echo jpg > "$A/p/a/P-old/evidence/shots/a.jpg"
+echo png > "$A/p/a/P-old/evidence/linked.png"; mkdir -p "$A/p/a/P-old/evidence/linkdir" "$A/p/a/P-old/evidence/keep"; echo png > "$A/p/a/P-old/evidence/linkdir/x.png"; echo png > "$A/p/a/P-old/evidence/keep/k.png"
+macho "$A/p/a/P-old/bin/tool" 21; macho "$A/p/a/P-old/bin/edge" 19; text "$A/p/a/P-old/big.log" 13 22020096
+mkdir -p "$A/p/a/P-old/scratch-1/sub"; echo s > "$A/p/a/P-old/scratch-1/sub/note.md"
+echo run > "$A/p/a/P-young/evidence/run.md"; echo png > "$A/p/a/P-young/evidence/shot.png"
+echo run > "$A/p/a/P-open/evidence/run.md"; echo png > "$A/p/a/P-open/evidence/shot.png"
+echo png > "$A/p/a/P-only/evidence/only.png"
+echo run > "$A/p/a/P-cut/evidence/run.md"; echo png > "$A/p/a/P-cut/evidence/cut.png"
+mkdir -p "$A/q/a/Q-1/evidence"; echo run > "$A/q/a/Q-1/evidence/run.md"
+mkdir -p "$T/ws2/docs/p"; printf '[a](../../.workspace/board/artifacts/p/a/P-old/evidence/linked.png)\n[b](../../.workspace/board/artifacts/p/a/P-old/evidence/linkdir/)\n' > "$T/ws2/docs/p/n.md"
+sq "update item set status = 'done', since = '$d7', evidence = '' where topic in ('p', 'q') and id <> 'P-open'; update item set since = '$d6' where id = 'P-young'"
+sq "update item set status = 'in progress', since = '2026-01-01 00:00' where id = 'P-open'; update item set evidence = 'evidence/keep' where id = 'P-old'"
+s add p n scratch-x/y --title nested > /dev/null; mkdir -p "$A/p/n/scratch-x/y/evidence"; echo run > "$A/p/n/scratch-x/y/evidence/run.md"; sq "update item set status = 'done', since = '$d7' where id = 'scratch-x/y'"
+for i in P-ghost scratch-9; do s add p a "$i" --title "$i" > /dev/null; mkdir -p "$A/p/a/$i/evidence"; done; s add p scratch-b S-9 --title s > /dev/null; mkdir -p "$A/p/scratch-b/S-9/evidence"
+echo png > "$A/p/a/P-ghost/evidence/shot.png"; echo run > "$A/p/a/scratch-9/evidence/run.md"; echo run > "$A/p/scratch-b/S-9/evidence/run.md"
+mkdir -p "$A/p/a/P-old/evidence/.prok/scratch" "$A/p/a/P-old/scratch-2"; echo s > "$A/p/a/P-old/evidence/.prok/scratch/state.json"; ln -s /nonexistent-board-target "$A/p/a/P-old/scratch-2/dead"
+sq "update item set status = 'done', since = '$d7' where id in ('P-ghost', 'scratch-9', 'S-9'); update item set evidence = 'evidence/gone.md' where id = 'P-ghost'"
+ln -s /nonexistent-board-doc.md "$T/ws2/docs/p/dead.md"
+s compact --dry-run > /dev/null 2>&1; ok $? 0 "compact runs past a dangling doc link"
+H=$T/trash; pr() { BOARD_TRASH="$H" uv run "$B" --root "$S" prune "$@"; }
+pr > "$T/pr"; ok $? 0 "prune exits 0"
+ok "$(grep '^would move p/' "$T/pr" | sed 's/^would move \([^ ]*\).*/\1/' | sort | tr '\n' ' ')" "p/a/P-cut/evidence/cut.png p/a/P-old/bin/tool p/a/P-old/evidence/shot.png p/a/P-old/evidence/shots/a.jpg p/a/P-old/scratch-1 p/a/P-old/scratch-2 " "prune lists the screenshots, the large binaries and the scratch folders of work done 7 days ago, and keeps the rest"
+ok "$(grep -c '^idle topic q$' "$T/pr"):$(grep -c '^idle topic p$' "$T/pr")" "1:0" "prune names a topic whose work is all done 7 days ago with no docs folder, and not a topic with one"
+ok "$([ -f "$A/p/a/P-old/evidence/shot.png" ] && [ ! -e "$H" ] && echo same)" "same" "prune with no --yes changes nothing"
+pr --yes > "$T/py"; ok $? 0 "prune --yes exits 0"
+tr=$(ls -d "$H"/board-prune-* 2>/dev/null | head -n 1)
+ok "$([ ! -e "$A/p/a/P-old/evidence/shot.png" ] && [ -f "$tr/p/a/P-old/evidence/shot.png" ] && [ -f "$tr/p/a/P-old/scratch-1/sub/note.md" ] && echo trashed)" "trashed" "prune --yes moves each listed file and folder to the Trash under its board path"
+for f in P-old/evidence/run.md P-old/evidence/linked.png P-old/evidence/linkdir/x.png P-old/evidence/keep/k.png P-old/bin/edge P-old/big.log P-young/evidence/shot.png P-open/evidence/shot.png P-only/evidence/only.png P-cut/evidence/run.md P-ghost/evidence/shot.png scratch-9/evidence/run.md P-old/evidence/.prok/scratch/state.json; do
+  ok "$([ -f "$A/p/a/$f" ] && echo kept)" "kept" "prune keeps $f"
+done
+ok "$([ -d "$A/q" ] && s ls --all q | grep -c Q-1)" "1" "prune --yes leaves an idle topic on the board"
+ok "$([ -f "$A/p/scratch-b/S-9/evidence/run.md" ] && echo kept)" "kept" "prune keeps a block whose own folder is named scratch-"
+ok "$([ -f "$A/p/n/scratch-x/y/evidence/run.md" ] && echo kept)" "kept" "prune keeps a scratch- folder that holds an item folder"
+ok "$([ -L "$tr/p/a/P-old/scratch-2/dead" ] && echo trashed)" "trashed" "prune --yes moves a scratch folder holding a dangling link"
+for w in u1 u2; do mkdir -p "$T/$w/.workspace/board"; uv run "$B" --root "$T/$w/.workspace/board" add t a Z-1 --title z > /dev/null; mkdir -p "$T/$w/.workspace/board/artifacts/t/a/Z-1/evidence"; echo "$w" > "$T/$w/.workspace/board/artifacts/t/a/Z-1/evidence/s.png"; echo run > "$T/$w/.workspace/board/artifacts/t/a/Z-1/evidence/run.md"; sqlite3 "$T/$w/.workspace/board/board.db" "update item set status = 'done', since = '$d7'"; done
+for w in u1 u2; do BOARD_TRASH="$T/trash2" uv run "$B" --root "$T/$w/.workspace/board" prune --yes > /dev/null; done
+ok "$(cat "$T"/trash2/*/t/a/Z-1/evidence/s.png 2>/dev/null | sort | tr '\n' ' ')" "u1 u2 " "two prunes into one Trash keep both copies"
+s check > /dev/null 2>&1; ok $? 0 "a pruned board passes check"
+
+R=$T/rn
+b add t c old --title 'renamed later' --status in-progress --owner dev > /dev/null; b add t c D-9 --title d --kind defect --fixes old > /dev/null
+mkdir -p "$R/artifacts/t/c/old/evidence"; touch "$R/artifacts/t/c/old/evidence/a.png"
+b rename old DPT-1 --jira DPT-1 > /dev/null; ok $? 0 "rename exits 0"
+ok "$(f DPT-1 jira):$(f DPT-1 status):$(f DPT-1 owner)" "DPT-1:in progress:dev" "rename sets jira and keeps the status and the owner"
+b show old > /dev/null 2>&1; ok $? 1 "the old id is gone after rename"
+ok "$(b show DPT-1 | grep -c 'added\|renamed from old')" "2" "rename keeps the log and adds a line naming the old id"
+ok "$(f D-9 fixes)" "DPT-1" "rename repoints a defect's fixes"
+ok "$([ -f "$R/artifacts/t/c/DPT-1/evidence/a.png" ] && [ ! -d "$R/artifacts/t/c/old" ] && echo moved)" "moved" "rename moves the item folder"
+b add t c taken --title t > /dev/null; b rename DPT-1 taken > /dev/null 2>&1; ok $? 1 "rename onto a taken id is refused"
+ok "$(f DPT-1 status)" "in progress" "a refused rename leaves the item alone"
+b rename taken evidence > /dev/null 2>&1; ok $? 1 "rename onto a reserved name is refused"
+b rename taken T-2 > /dev/null; ok "$(f T-2 jira)" "" "rename of an item with no folder and no --jira works"
+R=$T/board
+
 P=$T/big; for n in 1 2 3; do uv run "$B" --root "$P" add t b "$n" --title "item $n" > /dev/null; done
 for n in 1 2 3; do (for i in $(seq 1 100); do uv run "$B" --root "$P" mv "$n" in-progress --owner w --note "w$n-$i" > /dev/null 2>> "$T/par.err"; done) & done; wait
 ok "$(wc -c < "$T/par.err" | tr -d ' ')" "0" "moves from parallel processes raise no error"
 ok "$(sqlite3 "$P/board.db" "select count(*) from log where note like 'w%'")" "300" "moves from parallel processes keep every log row"
+W=$T/wait; w() { uv run "$B" --root "$W" "$@"; }
+w add t b X-1 --title blocker > /dev/null; w add t b X-1.8 --title 'longer id' > /dev/null; w add t b X-2 --title 'second blocker' > /dev/null
+w add t b H-1 --title waiter --status on-hold --reason blocked --note 'after X-1 lands' > /dev/null
+w add t b H-2 --title 'longer id waiter' --status on-hold --reason blocked --note 'waits on X-1.8' > /dev/null
+w add t b H-3 --title 'not held' --status in-progress --note 'needs X-1 first' > /dev/null
+w add t b H-4 --title 'old hold' --status on-hold --reason blocked --note 'after X-1' > /dev/null; w mv H-4 in-progress > /dev/null; w mv H-4 on-hold --reason waiting --note 'the user' > /dev/null
+w log H-1 'still nothing' > /dev/null
+mkdir -p "$W/artifacts/t/b/X-1/evidence"; echo ok > "$W/artifacts/t/b/X-1/evidence/run.md"
+ok "$(w mv X-1 done | grep '^unblocked:' | tr '\n' ' ')" "unblocked: H-1 (t/b) is on hold naming X-1; move it on or log why it still waits " "done names only the item on hold that waits on it"
+ok "$(w mv X-2 done --reason 'wont do' | grep -c '^unblocked:')" "0" "done names nothing when no held item waits on it"
+w add t b H-5 --title 'waits on 2' --status on-hold --reason blocked --note 'needs X-2' > /dev/null; w mv X-2 in-progress > /dev/null
+ok "$(w mv X-2 done --reason 'wont do' | grep -c '^unblocked: H-5')" "1" "done by a ruling also names the item that waits on it"
 rm -rf "$T"; exit $fail

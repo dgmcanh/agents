@@ -102,6 +102,37 @@
   const ONE_LINE = 'button, summary, [role=tab], [role=option], [role=menuitem], label:has(> input[type=radio]), label:has(> input[type=checkbox])'
   const CONTROL = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]), select, textarea'
   const spread = (xs) => Math.max(...xs) - Math.min(...xs)
+  const TRIGGER = '[role=combobox], [aria-haspopup]:not([aria-haspopup=false]):not([aria-haspopup=dialog]), button[popovertarget]'
+  const BOXY = `${CONTROL}, ${TRIGGER}, button, [role=button]`
+  const PRESSED = 'input[type=submit], input[type=button], input[type=reset], input[type=image], input[type=file], input[type=color]'
+  const isValue = (el) => (el.matches(CONTROL) && !el.matches(PRESSED)) || el.matches(TRIGGER)
+  const ROOM = 4
+  const CORNERS = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius']
+  const differs = (a, b) => [0, 1, 2].some((i) => Math.abs(a[i] - b[i]) >= 3)
+  // a ring drawn as a shadow with no offset and no blur is an edge too
+  const ringOf = (c, under) => { for (const s of c.boxShadow.split(/,(?![^(]*\))/)) { const m = s.trim().match(/^(.+\)|\S+) 0px 0px 0px ([\d.]+)px/); if (m && +m[2] > 0 && differs(over(rgb(m[1]), under), under)) return over(rgb(m[1]), under) } return null }
+  const lineOf = (c, face) => px(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && differs(over(rgb(c.borderTopColor), face), face) ? over(rgb(c.borderTopColor), face) : null
+  const paint = (e) => { const c = cs(e), under = bgOf(e.parentElement || e), face = over(rgb(c.backgroundColor), under); return { edge: lineOf(c, face) || ringOf(c, under), fill: differs(face, under) ? face : null } }
+  // a field drawn by its wrapper: the nearest ancestor with an edge or a fill that holds no other value control
+  const boxOf = (el, stop) => {
+    if (!el.matches(CONTROL) || paint(el).edge || paint(el).fill) return el
+    for (let e = el.parentElement, n = 0; e && e !== stop && n < 3; e = e.parentElement, n++) {
+      if ([...e.querySelectorAll(BOXY)].filter(isValue).length > 1) break
+      if (paint(e).edge || paint(e).fill) return e
+    }
+    return el
+  }
+  const shownText = (el) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim() && visible(n.parentElement)) return true; return false }
+  const seen = (x, ground) => differs(over(rgb(x.c.backgroundColor), bgOf(x.el.parentElement || x.el)), ground) || !!lineOf(x.c, ground)
+  // the strip a control sits in: its toolbar, else the outermost ancestor no taller than a bar
+  const barOf = (el, root) => {
+    const tb = el.closest('[role=toolbar]')
+    if (tb) return tb
+    const cap = Math.max(64, rect(el).height * 2)
+    let b = el.parentElement
+    while (b && b !== root && b.parentElement && rect(b.parentElement).height <= cap) b = b.parentElement
+    return b && rect(b).height <= cap ? b : null
+  }
   const sameKind = (kids) => kids.every((k) => k.tagName === kids[0].tagName && k.className === kids[0].className)
   const prose = (el) => cs(el).display === 'inline' && !!el.parentElement && textNodes(el.parentElement).length > 0
   // a box the eye can see: a border or a fill; padding on an invisible box moves its content, not an edge
@@ -126,6 +157,7 @@
     if (de.scrollWidth > de.clientWidth + 1) say('page-overflow', 'broken', de, { scrollWidth: de.scrollWidth, clientWidth: de.clientWidth }, `the page scrolls sideways: ${de.scrollWidth}px of content in a ${de.clientWidth}px viewport`)
     const tops = [...document.querySelectorAll(':popover-open, dialog[open]')].filter((d) => !d.matches(':modal')).map((d) => ({ d, r: rect(d) }))
     const all = [root, ...root.querySelectorAll('*')].filter(visible)
+    const cards = [], painted = []
     // a radio or checkbox hidden by sr-only styling is tapped through its label, so the label is the target
     const hiddenBox = [...root.querySelectorAll('input[type=radio], input[type=checkbox]')].filter((i) => !all.includes(i) && !i.disabled && i.closest('label') && visible(i.closest('label'))).map((i) => i.closest('label'))
     const targets = [...all, ...new Set(hiddenBox)].filter((el) => (el.matches(INTERACTIVE) || hiddenBox.includes(el)) && !el.disabled && !el.closest('[inert]') && (el.tabIndex >= 0 || hiddenBox.includes(el)) && !(el.matches('a') && prose(el))).map((el) => {
@@ -137,6 +169,8 @@
     }).filter((t) => t.r.width >= 1 && t.r.height >= 1)
     for (const el of all) {
       const c = cs(el), r = rect(el), t = text(el)
+      if ((rgb(c.backgroundColor)[3] > 0 || (px(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && rgb(c.borderTopColor)[3] > 0)) && r.width >= 16 && r.height >= 16) painted.push({ el, c, r })
+      if (painted.at(-1)?.el === el && r.width >= 24 && CORNERS.some((k) => px(c[k]) >= 2)) cards.push(painted.at(-1))
       // what the box cuts off
       const spills = (side) => t || [...el.children].some((k) => visible(k) && (side === 'x' ? rect(k).right > r.right + 1 : rect(k).bottom > r.bottom + 1))
       if (/hidden|clip/.test(c.overflowX) && el.scrollWidth > el.clientWidth + 1 && c.textOverflow !== 'ellipsis' && spills('x')) say('clipped', t ? 'broken' : 'bad', el, { axis: 'x', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, text: t.slice(0, 40) }, `${el.scrollWidth - el.clientWidth}px of content is cut at the right edge of a ${c.overflowX} box${t ? ' holding text' : ''}`)
@@ -175,9 +209,9 @@
       }
       // the boundary of a text control reads against the page
       if (el.matches(CONTROL) && !el.disabled) {
-        const under = bgOf(el.parentElement || el)
-        const bc = borderContrast(el) ?? contrast(over(rgb(c.backgroundColor), under), under)
-        if (bc < 3) say('boundary-contrast', 'bad', el, { contrast: bc, by: borderContrast(el) ? 'border' : 'fill' }, `the control's ${borderContrast(el) ? 'border' : 'fill'} reads ${bc}:1 against the surface; 3:1 marks a boundary`)
+        const box = boxOf(el, de), under = bgOf(box.parentElement || box)
+        const bc = borderContrast(box) ?? contrast(over(rgb(cs(box).backgroundColor), under), under)
+        if (bc < 3) say('boundary-contrast', 'bad', el, { contrast: bc, by: borderContrast(box) ? 'border' : 'fill' }, `the control's ${borderContrast(box) ? 'border' : 'fill'} reads ${bc}:1 against the surface; 3:1 marks a boundary`)
       }
       // targets: undersized and crowded is the failure; a modal makes the page inert, a popover does not
       const tg = targets.find((x) => x.el === el)
@@ -228,11 +262,73 @@
         }
       }
     }
+    // one bar, one treatment: the value controls on a line of a thin strip share their edge, their fill and their height
+    const bars = new Map()
+    for (const el of all) {
+      if (!el.matches(BOXY) || el.disabled || el.ariaDisabled === 'true' || !(el.matches(CONTROL) || shownText(el)) || !el.checkVisibility({ opacityProperty: true, checkOpacity: true })) continue
+      const bar = barOf(el, root)
+      if (bar) bars.set(bar, [...(bars.get(bar) || []), el])
+    }
+    const hex = (k) => '#' + [0, 1, 2].map((i) => Math.round(k[i]).toString(16).padStart(2, '0')).join('')
+    const alike = (p, q) => (!p && !q) || (!!p && !!q && !differs(p, q))
+    for (const [bar, els] of bars) {
+      const br = rect(bar), bc = cs(bar)
+      const drawn = els.map((el) => {
+        const box = boxOf(el, bar), r = rect(box)
+        return { el, r, h: Math.round(r.height), ...paint(box), name: ((el.innerText || '').trim().replace(/\s+/g, ' ') || el.ariaLabel || el.placeholder || el.value || el.tagName.toLowerCase()).slice(0, 24) }
+      }).filter((d) => { const y = (d.r.top + d.r.bottom) / 2, f = rect(els[0]); return y >= f.top && y <= f.bottom })
+      const values = drawn.filter((d) => isValue(d.el))
+      if (values.length >= 2 && (values.some((d) => !alike(d.edge, values[0].edge) || !alike(d.fill, values[0].fill)) || spread(values.map((d) => d.h)) > 1)) {
+        const told = (d) => `"${d.name}" ${d.edge ? `edge ${hex(d.edge)}` : 'no edge'}, ${d.fill ? `fill ${hex(d.fill)}` : 'no fill'}, ${d.h}px`
+        say('mixed-controls', 'bad', bar, { controls: values.map((d) => ({ name: d.name, edge: d.edge && hex(d.edge), fill: d.fill && hex(d.fill), height: d.h })) }, `the controls of one bar differ: ${values.map(told).join('; ')}; one bar takes one edge, one fill and one height`)
+      }
+      // a boxed control too tall for its bar: neither flush with the bar's line nor clear of it
+      const lined = (side) => {
+        if (px(side ? bc.borderBottomWidth : bc.borderTopWidth) > 0 || differs(bgOf(bar), bgOf(bar.parentElement || bar))) return true
+        const sib = side ? bar.nextElementSibling : bar.previousElementSibling
+        return !!sib && visible(sib) && (px(side ? cs(sib).borderTopWidth : cs(sib).borderBottomWidth) > 0 || differs(bgOf(sib), bgOf(bar)))
+      }
+      const tight = drawn.filter((d) => d.edge || d.fill).map((d) => ({ ...d, top: d.r.top - br.top - px(bc.borderTopWidth), bottom: br.bottom - px(bc.borderBottomWidth) - d.r.bottom })).find((d) => d.r.height + 2 * ROOM > br.height - px(bc.borderTopWidth) - px(bc.borderBottomWidth) && ((lined(0) && d.top > 0.5 && d.top < ROOM) || (lined(1) && d.bottom > 0.5 && d.bottom < ROOM)))
+      if (tight) say('cramped', 'bad', bar, { control: tight.name, height: tight.h, bar: Math.round(br.height), top: Math.round(tight.top * 10) / 10, bottom: Math.round(tight.bottom * 10) / 10 }, `"${tight.name}", ${tight.h}px tall, sits ${Math.round(tight.top * 10) / 10}px under the top and ${Math.round(tight.bottom * 10) / 10}px over the bottom of its ${Math.round(br.height)}px bar; a boxed control keeps ${ROOM}px from the bar's line, or sits flush on it`)
+    }
+    // a run of joined boxes ends as it starts: a rounded first end and a square last end is a group that lost a corner
+    const RUNS = [[[0, 3], [1, 2], 'right'], [[1, 2], [0, 3], 'left'], [[0, 1], [3, 2], 'bottom'], [[3, 2], [0, 1], 'top']]
+    const dimmed = new Set()
+    const edgeOn = (x, ks, round) => ks.every((k) => (px(x.c[CORNERS[k]]) >= 2) === round)
+    for (const a of cards) for (const [start, end, side] of RUNS) {
+      if (!edgeOn(a, start, true) || !edgeOn(a, end, false)) continue
+      const across = side === 'right' || side === 'left', back = { right: 'left', left: 'right', bottom: 'top', top: 'bottom' }[side]
+      const next = (x) => painted.find((n) => n !== x && Math.abs(n.r[back] - x.r[side]) <= 1 && (across ? Math.abs(n.r.top - x.r.top) <= 1 && Math.abs(n.r.bottom - x.r.bottom) <= 1 : Math.abs(n.r.left - x.r.left) <= 1 && Math.abs(n.r.right - x.r.right) <= 1) && !x.el.contains(n.el) && !n.el.contains(x.el))
+      let last = a, n = 0
+      for (let x = next(a); x && n < 12; x = next(x)) { last = x; n++ }
+      const faint = n && [a, last].map((x) => +x.c.opacity)
+      if (n && faint[0] !== faint[1] && !(dimmed.has(a.el) && dimmed.has(last.el)) && dimmed.add(a.el).add(last.el)) say('joined-strength', 'bad', last.el, { starts: path(a.el), opacity: faint }, `the parts of one joined control show at two strengths, opacity ${faint.join(' and ')}; a joined group takes one appearance, so dim it whole or not at all`)
+      if (!n || !edgeOn(last, end, false) || !seen(last, bgOf(last.el.parentElement))) continue
+      // a rounded ancestor that clips at that edge rounds the end for it
+      let clipped = false
+      for (let e = last.el.parentElement; e && e !== de && !clipped; e = e.parentElement) clipped = /hidden|clip/.test(cs(e).overflow) && px(cs(e).borderTopLeftRadius) >= 2 && Math.abs(rect(e)[side] - last.r[side]) <= 2
+      if (!clipped) say('joined-end', 'bad', last.el, { starts: path(a.el), side }, `a joined group starts with a rounded end and stops square at its ${side} end; the last part takes the group's corner`)
+    }
+    // two rounded boxes that touch leave the ground showing at each end of the join
+    for (let i = 0; i < Math.min(cards.length, 400); i++) for (let j = i + 1; j < Math.min(cards.length, 400); j++) {
+      const a = cards[i], b = cards[j]
+      if (a.el.contains(b.el)) continue
+      const R = (x, k) => px(x.c[k]) >= 2, near = (p, q) => Math.abs(p - q) <= 1
+      const [up, low] = near(a.r.bottom, b.r.top) ? [a, b] : near(b.r.bottom, a.r.top) ? [b, a] : []
+      const [lft, rgt] = near(a.r.right, b.r.left) ? [a, b] : near(b.r.right, a.r.left) ? [b, a] : []
+      const ends = up ? [near(up.r.left, low.r.left) && R(up, CORNERS[3]) && R(low, CORNERS[0]) && 'left', near(up.r.right, low.r.right) && R(up, CORNERS[2]) && R(low, CORNERS[1]) && 'right'] : lft ? [near(lft.r.top, rgt.r.top) && R(lft, CORNERS[1]) && R(rgt, CORNERS[0]) && 'top', near(lft.r.bottom, rgt.r.bottom) && R(lft, CORNERS[2]) && R(rgt, CORNERS[3]) && 'bottom'] : []
+      if (!ends.some(Boolean)) continue
+      let lca = a.el.parentElement
+      while (lca && !lca.contains(b.el)) lca = lca.parentElement
+      const ground = bgOf(lca || de)
+      if (![a, b].some((x) => seen(x, ground))) continue
+      say('notch', 'bad', b.el, { with: path(a.el), axis: up ? 'y' : 'x', ends: ends.filter(Boolean) }, `two rounded boxes touch with no gap, so the ground shows as a notch at the ${ends.filter(Boolean).join(' and ')} of the join; give them a gap, or square the corners that meet`)
+    }
     return { url: location.href, viewport: `${innerWidth}×${innerHeight}`, coarse, dark: matchMedia('(prefers-color-scheme: dark)').matches, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, count: f.length, findings: f }
   }
 
   // capture the animatable longhands of every element, keyed by the element itself, then diff two captures
-  const PROPS = ['background-color', 'color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'border-top-width', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius', 'width', 'height', 'min-height', 'max-height', 'opacity', 'translate', 'transform', 'scale', 'rotate', 'box-shadow', 'outline-color', 'outline-width', 'top', 'right', 'bottom', 'left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-left', 'gap', 'font-size', 'flex-basis', 'display', 'visibility', 'overlay']
+  const PROPS = ['background-color', 'color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'border-top-width', 'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius', 'width', 'height', 'min-height', 'max-height', 'opacity', 'translate', 'transform', 'scale', 'rotate', 'box-shadow', 'outline-color', 'outline-width', 'text-decoration-color', 'top', 'right', 'bottom', 'left', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-left', 'gap', 'font-size', 'flex-basis', 'display', 'visibility', 'overlay']
   const DISCRETE = ['display', 'visibility', 'overlay']
   const SIZE = ['width', 'height', 'min-height', 'max-height']
   const PLACE = /^(margin-|top$|right$|bottom$|left$)/
@@ -253,6 +349,9 @@
       // a colour on a border or an outline of no width cannot be seen, nor can a size while hidden
       for (const side of ['Top', 'Right', 'Bottom', 'Left']) if (px(c[`border${side}Width`]) === 0 || c[`border${side}Style`] === 'none') s[`border-${side.toLowerCase()}-color`] = ''
       if (px(c.outlineWidth) === 0 || c.outlineStyle === 'none') s['outline-color'] = ''
+      if (c.textDecorationLine === 'none') s['text-decoration-color'] = ''
+      // an underline in currentColor moves with the colour's own transition
+      s._dcColor = c.textDecorationColor === c.color
       if (c.display === 'none' || !el.checkVisibility()) for (const p of PROPS) if (p !== 'display') s[p] = ''
       s._tp = c.transitionProperty
       s._td = c.transitionDuration
@@ -269,7 +368,7 @@
     background: /^background-color$/, 'border-color': /^border-.*-color$/, 'border-width': /^border-.*-width$/, 'border-radius': /radius$/, border: /^border-.*-(color|width)$/,
     'border-top': /^border-top-(color|width)$/, 'border-right': /^border-right-(color|width)$/, 'border-bottom': /^border-bottom-(color|width)$/, 'border-left': /^border-left-(color|width)$/,
     inset: /^(top|right|bottom|left)$/, 'inset-inline': /^(left|right)$/, 'inset-block': /^(top|bottom)$/, padding: /^padding-/, 'padding-inline': /^padding-(left|right)$/, 'padding-block': /^padding-(top|bottom)$/,
-    margin: /^margin-/, 'margin-inline': /^margin-(left|right)$/, 'margin-block': /^margin-(top|bottom)$/, outline: /^outline-/, 'row-gap': /^gap$/, 'column-gap': /^gap$/, flex: /^flex-basis$/, font: /^font-size$/,
+    margin: /^margin-/, 'margin-inline': /^margin-(left|right)$/, 'margin-block': /^margin-(top|bottom)$/, outline: /^outline-/, 'text-decoration': /^text-decoration-color$/, 'row-gap': /^gap$/, 'column-gap': /^gap$/, flex: /^flex-basis$/, font: /^font-size$/,
   }
   const covers = (prop, tp, td) => tp.split(/,\s*/).some((t, i) => {
     const durs = td.split(/,\s*/)
@@ -299,7 +398,8 @@
       const pa = up(A), pb = up(B)
       const own = (follows ? changed.filter((k) => !SIZE.includes(k)) : changed).filter((k) => !(INHERITED.includes(k) && pa && pb && pa[k] === sa[k] && pb[k] === sb[k]))
       if (!own.length) continue
-      const missing = scheme ? [] : own.filter((k) => !AT_ONCE.includes(k) && !DISCRETE.includes(k) && !covers(k, sb._tp, sb._td) && !covers(k, sa._tp, sa._td))
+      const followsColor = (k) => k === 'text-decoration-color' && sa._dcColor && sb._dcColor && (!own.includes('color') || covers('color', sb._tp, sb._td) || covers('color', sa._tp, sa._td))
+      const missing = scheme ? [] : own.filter((k) => !AT_ONCE.includes(k) && !DISCRETE.includes(k) && !followsColor(k) && !covers(k, sb._tp, sb._td) && !covers(k, sa._tp, sa._td))
       const discrete = scheme ? [] : own.filter((k) => DISCRETE.includes(k) && !/allow-discrete/.test(sb._tb) && !/allow-discrete/.test(sa._tb))
       if (missing.length || discrete.length) out.push({ kind: 'no-transition', severity: vt ? 'note' : 'bad', where: sb._path, changed, missing, discrete, say: [missing.length ? `${missing.join(', ')} change${missing.length > 1 ? '' : 's'} between ${a} and ${b} with no transition` : '', discrete.length ? `${discrete.join(', ')} change${discrete.length > 1 ? '' : 's'} with no allow-discrete, so the entrance or the exit cannot animate` : ''].filter(Boolean).join('; ') + (vt ? '; a view transition ran meanwhile, so the frames read it' : '') })
       const [lt, dk, ln, dn] = A.dark ? [sb, sa, b, a] : [sa, sb, a, b]

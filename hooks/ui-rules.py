@@ -8,8 +8,9 @@ from _common import touched
 
 UI = re.compile(r"\.(tsx|jsx|css|scss|vue|svelte|html)$")
 RULES = (
-    "This is a UI change. Load the `ui-check` skill before you hand back any change a person will look at — a component, "
-    "a page, a style, a transition — and run its pass; it also holds the transition rule every state change follows. "
+    "This is a UI change. Load the `ui-check` skill now, before the edit: its composition rule and its transition rule hold "
+    "while you build, and its pass runs before you hand back any change a person will look at — a component, a page, a style, "
+    "a transition. "
     "Load the `frontend-design` skill before a new screen or page whose look no spec fixes. A copy fix needs neither. "
     "Where a project's spec fixes the look, the spec wins."
 )

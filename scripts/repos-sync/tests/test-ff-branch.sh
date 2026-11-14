@@ -28,6 +28,10 @@ check "  ... ref left alone"    "$(git -C "$r" rev-parse back)" "$a"
 
 git -C "$t/wt" checkout -qf behind
 git branch side "$a"; git checkout -q side; echo c > f; git commit -qam c; git checkout -q master 2>/dev/null || git checkout -q main
+git branch ahead "$b"
+check "ahead left alone"        "$(ff_branch "$r" ahead "$a")" ahead
+check "  ... ref left alone"    "$(git -C "$r" rev-parse ahead)" "$b"
+
 check "diverged refused"        "$(ff_branch "$r" side "$b")" diverged
 
 [ $fail = 0 ] && echo "PASS" || { echo "FAILED"; exit 1; }

@@ -9,7 +9,7 @@ A plan, an investigation or a review is read by people deciding whether to appro
 
 **Where a doc in `docs/` covers the same ground, that doc stays the source of truth.** The page is a second rendering of it for a different reader, not a replacement, and the two say the same things.
 
-Build the page on the house style below, then load `artifact-design`, and `artifact-diagramming` before drawing anything.
+Build the page on the house style below.
 
 **A correction on a page's shape or wording fixes the page and the rule that made it, in the same turn, with no ask**: edit the page, re-run the render check, write the rule into this skill, report both.
 
@@ -20,7 +20,7 @@ Every page starts here, per the house-style rule in `../agents/rules.md`.
 - **Copy `assets/starter.html` to the page's path and fill in its body.** It holds the shadcn neutral theme in light and dark, the system font for every role with no web font, shadcn/typeset with the `typeset-docs` preset, the page frame (index, cards, badges, alerts, tabs) and the display controls.
 - **Put prose inside `<article class="typeset typeset-docs">`, with no classes on its elements.** The wrapper styles the headings, paragraphs, lists, tables, code and blockquotes.
 - **Mark a card row, a tab row or a diagram inside that article `not-typeset`.** Typeset re-spaces everything it reaches. The starter gives a `not-typeset` block the same space above as a paragraph.
-- **Wrap a wide table or code block in `<div class="typeset-scroll">`**, so it scrolls instead of squeezing.
+- **Wrap a wide table of short values or a code block in `<div class="typeset-scroll">`**, so it scrolls instead of squeezing. Leave a table whose cells hold sentences unwrapped: `typeset-scroll` sets `white-space: nowrap` on its cells, so the sentences run off the side.
 - **Never reset `p`, `h1` to `h6`, `ul`, `ol` or `table` in page CSS.** Typeset sits in `@layer components`, so any unlayered rule beats it and its spacing goes without a warning.
 - **Take every colour from the theme tokens**: `--foreground`, `--muted-foreground`, `--border`, `--card`, `--muted`, `--primary`, `--destructive`. A page that needs another hue, such as a diagram's status colours, adds it as a token in `:root` and in each dark block.
 - **No page header. The index on the right is the navigation.** It lists every `h2` with an `id` in `main` and marks the one in view, so give each section heading an `id`. Below 64rem the index hides.

@@ -9,9 +9,14 @@ const tabs = new Map();
 const revived = new Map();
 
 function openTab(name, socket) {
-  // the tab opens in the background: a shown tab takes the view from the terminal the person is typing in
   const live = tabs.get(name);
-  if (live && live.exitStatus === undefined) return;
+  if (!live || live.exitStatus !== undefined) return createTab(name, socket);
+  // a peer stopped and started again within a second keeps a tab that still looks live, though its view session is gone
+  cp.execFile(TMUX, ["-L", socket, "has-session", "-t", `=view-${name}`], (err) => err && createTab(name, socket));
+}
+
+function createTab(name, socket) {
+  // the tab opens in the background: a shown tab takes the view from the terminal the person is typing in
   // the tab's own session holds only the peer's window, linked from `peers`: it ends when that window closes
   const view = `view-${name}`;
   const args = ["-L", socket, "new-session", "-s", view, ";", "link-window", "-s", `peers:=${name}`, "-t", `${view}:`];
@@ -62,8 +67,22 @@ async function closeTab(pid) {
   for (const t of vscode.window.terminals) if ((await t.processId) === pid) return t.dispose();
 }
 
-function handle(uri) {
+// a crab's click: this window's tab of the session, by peer name or by one of its pids, shows and the window comes forward
+async function showTab(name, pids, reply) {
+  let tab = tabs.get(name);
+  for (const t of tab ? [] : vscode.window.terminals) if (pids.includes(await t.processId)) { tab = t; break; }
+  if (!tab) return reply(null);
+  tab.show(false);
+  await vscode.commands.executeCommand("workbench.action.focusWindow");
+  reply("ok\n");
+}
+
+function handle(uri, reply = () => {}) {
   const q = new URLSearchParams(uri.query);
+  if (uri.path === "/show") {
+    const pids = (q.get("pids") || "").split(",").map(Number).filter((p) => Number.isInteger(p) && p > 1);
+    return showTab(q.get("name") || "", pids, reply);
+  }
   if (uri.path === "/close") {
     const pid = Number(q.get("pid"));
     if (!Number.isInteger(pid) || pid <= 1) return vscode.window.showErrorMessage(`peer-tabs: refused ${uri.toString()}`);
@@ -88,7 +107,8 @@ function listen(context) {
   context.environmentVariableCollection.description = "peer tabs: the socket of this window, for peerctl";
   context.environmentVariableCollection.replace("PEER_TABS_SOCK", sock);
   fs.rmSync(sock, { force: true });
-  const server = net.createServer((c) => c.on("data", (d) => String(d).split("\n").filter(Boolean).forEach((l) => handle(vscode.Uri.parse(l)))));
+  const reply = (c) => (text) => (text ? c.end(text) : c.end());
+  const server = net.createServer((c) => c.on("data", (d) => String(d).split("\n").filter(Boolean).forEach((l) => handle(vscode.Uri.parse(l), reply(c)))));
   server.listen(sock);
   context.subscriptions.push({ dispose: () => { server.close(); fs.rmSync(sock, { force: true }); } });
 }

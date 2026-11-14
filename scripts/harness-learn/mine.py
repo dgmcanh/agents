@@ -9,6 +9,7 @@ mine.py setup [N]              what the setup costs: first-request and peak cont
 mine.py listing [N]            the newest session's skill listing (names that lost their description) and instruction files
 mine.py triggers [N] skill=re  per skill, the sessions where it loaded before the first tool call matching re
 mine.py gates [N]              hook refusals per hook, per 100 requests by context, and how often the refused call came back unchanged
+mine.py rules [floor]          pairs of rule lines across CLAUDE.md, its imports, .claude docs, skills, agents and memory that share most wording (floor 0.5)
 """
 
 import collections, glob, json, os, re, sys
@@ -34,15 +35,20 @@ HOOK_FILE = re.compile(r"([\w-]+\.(?:py|sh|js))")
 LISTED = re.compile(r"^- ((?:[\w./-]+:)?[\w./-]+)(:?)", re.M)
 
 
-def sessions(n):
-    """The workspace's transcripts from every Claude account (~/.claude, ~/.claude-<account>), newest first."""
+def project_dirs():
+    """This workspace's project folder in every Claude account (~/.claude, ~/.claude-<account>)."""
     slug = re.sub(r"[/.]", "-", os.getcwd())
     homes = [
         os.path.expanduser("~/.claude"),
         *glob.glob(os.path.expanduser("~/.claude-*")),
         os.environ.get("CLAUDE_CONFIG_DIR", ""),
     ]
-    found = {os.path.realpath(p) for h in homes if h for p in glob.glob(os.path.join(h, "projects", slug, "*.jsonl"))}
+    return [os.path.join(h, "projects", slug) for h in homes if h]
+
+
+def sessions(n):
+    """The workspace's transcripts from every Claude account, newest first."""
+    found = {os.path.realpath(p) for d in project_dirs() for p in glob.glob(os.path.join(d, "*.jsonl"))}
     files = sorted(found, key=os.path.getmtime, reverse=True)
     me = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if me:
@@ -331,6 +337,105 @@ def frontmatter(path):
     return meta
 
 
+STOP = set(
+    "the a an and or but for nor not never no of to in on at by with from into onto as is are was were be been it its this that "
+    "these those than then there their them they you your yours we our us his her he she do does did done can could will would "
+    "shall should may might must have has had each every any all some one only also just when where which who whom whose what "
+    "while after before since so if else until about over under out up down own same other such very more most".split()
+)
+
+
+def read(path):
+    try:
+        return open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        return None
+
+
+def imports(path, depth=5):
+    """The files path pulls in with @path, followed the way Claude Code does: anywhere outside code, 5 hops deep."""
+    text = re.sub(r"```.*?```|`[^`\n]*`", "", read(path) or "", flags=re.S)
+    for m in re.findall(r"(?:^|\s)@([^\s`]+)", text):
+        p = os.path.normpath(os.path.expanduser(m) if m.startswith("~") else os.path.join(os.path.dirname(path), m))
+        if os.path.isfile(p):
+            yield p
+            if depth > 1:
+                yield from imports(p, depth - 1)
+
+
+def rule_files():
+    """Every file an agent reads rules from here: CLAUDE.md and its imports, .claude docs, skills and agents, memory."""
+    paths = [p for p in ("CLAUDE.md", "AGENTS.md") if os.path.exists(p)]
+    paths += [i for p in list(paths) for i in imports(p)]
+    for pat in (
+        ".claude/docs/**/*.md",
+        ".claude/skills/*/SKILL.md",
+        ".claude/skills/*/references/*.md",
+        ".claude/agents/*.md",
+    ):
+        paths += sorted(glob.glob(pat, recursive=True))
+    # a docs subfolder with its own README is a topic's product docs, not rules
+    topics = tuple(os.path.dirname(r) + "/" for r in glob.glob(".claude/docs/*/README.md"))
+    paths = [p for p in paths if not p.startswith(topics)] if topics else paths
+    for d in project_dirs():
+        paths += sorted(p for p in glob.glob(os.path.join(d, "memory", "*.md")) if os.path.basename(p) != "MEMORY.md")
+    seen, out = set(), []
+    for p in paths:
+        if os.path.isfile(p) and os.path.realpath(p) not in seen:
+            seen.add(os.path.realpath(p))
+            out.append(p)
+    return out
+
+
+def rule_units(path):
+    """(line, text, content-word bigrams) for each rule line, outside frontmatter, code fences, headings and table rulers."""
+    lines, fence, start = (read(path) or "").split("\n"), False, 0
+    if lines[0].strip() == "---":
+        start = next((i + 1 for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
+    for i in range(start, len(lines)):
+        s = lines[i].strip()
+        if s.startswith("```"):
+            fence = not fence
+            continue
+        if fence or not s or s.startswith("#") or re.fullmatch(r"[|:\- ]+", s):
+            continue
+        words = [re.sub(r"(?<=\w{4})(ing|ed|es|s)$", "", w) for w in re.findall(r"[a-z][a-z'-]+", s.lower())]
+        words = [w for w in words if len(w) > 2 and w not in STOP]
+        if len(words) >= 6:
+            yield i + 1, s, set(zip(words, words[1:]))
+
+
+def cmd_rules(floor):
+    """Pairs of rule lines that share most of their wording: a rule said twice, in one file or across files."""
+    home = os.path.realpath(os.path.expanduser("~"))
+
+    def show(p):
+        r, real = os.path.relpath(p), os.path.realpath(p)
+        if not r.startswith("../.."):
+            return r
+        return "~" + real[len(home) :] if real.startswith(home + "/") else real
+
+    units = [(show(p), *u) for p in rule_files() for u in rule_units(p)]
+    index = collections.defaultdict(list)
+    for k, u in enumerate(units):
+        for b in u[3]:
+            index[b].append(k)
+    shared = collections.Counter()
+    for ks in index.values():
+        if len(ks) <= 30:  # a bigram in many rules is boilerplate, not a sign of a repeat
+            for x in range(len(ks)):
+                for y in range(x + 1, len(ks)):
+                    shared[ks[x], ks[y]] += 1
+    pairs = []
+    for (x, y), n in shared.items():
+        score = n / min(len(units[x][3]), len(units[y][3]))
+        if n >= 3 and score >= floor:
+            pairs.append((score, units[x], units[y]))
+    for score, a, b in sorted(pairs, key=lambda t: -t[0]):
+        print(f"{score:.2f} {a[0]}:{a[1]} {b[0]}:{b[1]}\n  {a[2][:160]}\n  {b[2][:160]}")
+    print(f"{len(pairs)} pairs over {len(units)} rule lines at score >= {floor}", file=sys.stderr)
+
+
 def cmd_lint(root):
     bad = 0
     for d, dirs, files in os.walk(root, followlinks=True):
@@ -376,6 +481,8 @@ def main(argv):
         cmd_triggers(n, dict(a.split("=", 1) for a in rest if "=" in a))
     elif mode == "gates":
         cmd_gates(n)
+    elif mode == "rules":
+        cmd_rules(float(rest[0]) if rest else 0.5)
     else:
         sys.exit(__doc__)
 

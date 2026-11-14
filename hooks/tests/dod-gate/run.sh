@@ -17,6 +17,29 @@ clean
 err=$(printf '{"session_id":"t1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push -u origin b"}}' | python3.14 "$HOOK" 2>&1 >/dev/null); got=$?
 printf '%s\n' "$err" | grep -q "Anything that leaves the machine" && echo "ok   push names the leaves-the-machine section" || { echo "FAIL push misses the leaves-the-machine section"; fail=1; }
 printf '%s\n' "$err" | grep -q '^- ' && echo "ok   push refusal lists the section's items" || { echo "FAIL push refusal lists no items"; fail=1; }
+commitcase() { # commitcase <label> <session> <cwd> <command> <transcript line or empty for none> <expected exit>
+  t=$(mktemp); [ -n "$5" ] && printf '%s\n' "$5" > "$t"; [ -n "$5" ] || t=/nonexistent/transcript.jsonl
+  python3.14 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[2],"transcript_path":sys.argv[3],"tool_input":{"command":sys.argv[4]}}))' "$2" "$3" "$t" "$4" | python3.14 "$HOOK" > /dev/null 2>&1; got=$?
+  [ "$got" = "$6" ] && echo "ok   commit $1: exit $got" || { echo "FAIL commit $1: exit $got, expected $6"; fail=1; }
+  [ "$t" = /nonexistent/transcript.jsonl ] || rm -f "$t"
+}
+NOMT='{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"test-design"}}]}}'
+MT='{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"manual-test"}}]}}'
+MTCMD='{"type":"user","message":{"role":"user","content":"<command-name>/manual-test</command-name>"}}'
+commitcase "in a worktree, manual-test never loaded" t-c1 /Users/x/alteos "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'" "$NOMT" 2
+commitcase "the same session again" t-c1 /Users/x/alteos "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'" "$NOMT" 0
+commitcase "after cd into a source repo, never loaded" t-c2 /Users/x/alteos "cd source/payment && git add a.ts && git commit -m 'fix(a): b'" "$NOMT" 2
+commitcase "from a cwd inside a source repo, never loaded" t-c3 /Users/x/self/source/monorepo "git commit -m 'fix(a): b'" "$NOMT" 2
+commitcase "in a worktree, manual-test loaded" t-c4 /Users/x/alteos "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'" "$MT" 0
+commitcase "in a worktree, manual-test typed by the user" t-c5 /Users/x/alteos "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'" "$MTCMD" 0
+commitcase "in the workspace repo itself" t-c6 /Users/x/alteos "git add .workspace/board/board.db && git commit -m 'chore(a): b'" "$NOMT" 0
+commitcase "in the agents repo" t-c7 /Users/x/agents "git -C /Users/x/agents commit -m 'chore(a): b'" "$NOMT" 0
+commitcase "a commit named only in a heredoc body" t-c8 /Users/x/self/source/monorepo "$(printf "cat > n.md <<'EOF'\ngit commit -m x\nEOF")" "$NOMT" 0
+commitcase "with a -c option before commit" t-c10 /Users/x/alteos "git -c user.name=t -C .workspace/.wt/sm-1 commit -m 'fix(a): b'" "$NOMT" 2
+commitcase "the second of two commits in a source repo" t-c11 /Users/x/alteos "git add -A && git commit -m x; git -C source/pay commit -m a" "$NOMT" 2
+commitcase "after chained cds into a source repo" t-c12 /Users/x/alteos "cd source && cd pay && git commit -m a" "$NOMT" 2
+commitcase "in a worktree named by a variable" t-c13 /Users/x/alteos "W=/Users/x/alteos/.workspace/.wt/sm-1; git -C \$W commit -m a" "$NOMT" 2
+commitcase "with no transcript to read" t-c9 /Users/x/alteos "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'" "" 0
 stopcase() { # stopcase <label> <bash command> <block|pass>
   n=$((n+1)); t=$(mktemp)
   printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' > "$t"
@@ -65,6 +88,11 @@ stopcase "a stdin script moving a file onto a code path" "$(printf "python3 - <<
 stopcase "a stdin script copying a code file into a doc" "$(printf "python3 - <<'EOF'\nimport shutil\nshutil.copy('src/a.ts','notes.md')\nEOF")" pass
 stopcase "a doc heredoc naming a code write beside a stdin script" "$(printf "cat > notes.md <<'EOF'\nopen('src/a.ts','w')\nEOF\npython3 - <<'EOF'\nprint(1)\nEOF")" pass
 stopcase "a stdin script that does not parse, writing a code file" "$(printf "python3 - <<'EOF'\nopen('src/a.ts','w') if\nEOF")" block
+stopcase "a stdin script writing docs through a helper's parameter, its text naming a code file" "$(printf "uv run python - <<'EOF'\nimport pathlib\ndef sub(path, new):\n    p = pathlib.Path('docs') / path\n    p.write_text(new)\nf = 'spec.md'\nsub(f, 'see src/a.ts')\nsub('plan.md', 'see b.tsx')\nEOF")" pass
+stopcase "a stdin script writing a doc through a helper's keyword parameter" "$(printf "python3 - <<'EOF'\ndef put(text, path='notes.md'):\n    open(path, 'w').write(text)\nput('see src/a.ts', path='plan.md')\nEOF")" pass
+stopcase "a stdin script writing a code file through a helper's parameter" "$(printf "python3 - <<'EOF'\nimport pathlib\ndef sub(path, new):\n    pathlib.Path(path).write_text(new)\nsub('notes.md', 'x')\nsub('src/a.ts', 'x')\nEOF")" block
+stopcase "a stdin script whose helper gets a path known only at run time, naming a code file" "$(printf "python3 - <<'EOF'\nimport sys\ndef put(path):\n    open(path, 'w').write('see src/a.ts')\nput(sys.argv[1])\nEOF")" block
+stopcase "a stdin script whose helper is called with a starred argument, naming a code file" "$(printf "python3 - <<'EOF'\ndef put(path, text):\n    open(path, 'w').write(text)\nargs = ['notes.md', 'see src/a.ts']\nput(*args)\nEOF")" block
 stopcase "a heredoc into a yaml whose text names a code file" "$(printf "cat > .prok/scratch/s.yaml <<'EOF'\nsee src/a.ts\nEOF")" pass
 stopcase "a heredoc into a code file" "$(printf "cat > src/a.ts <<'EOF'\nx\nEOF")" block
 stopcase "python -c writing a code file" "python3 -c \"open('src/a.ts','w').write('x')\"" block

@@ -1,6 +1,6 @@
 # Driving a macOS app
 
-A check on a native window — a hover, a click, full screen, a transition — runs against the real app with a real pointer, and reads the result off pixels and off the view tree, never off what the code says should happen. This page holds the recipe and the tools; the measurements behind it sit in the `self` workspace at `source/prok/docs/findings/full-screen-toolbar-dressing.md`.
+A check on a native window — a hover, a click, full screen, a transition — runs against the real app with a real pointer, and reads the result off pixels and off the view tree, never off what the code says should happen. This page holds the recipe and the tools; the measurements behind it sit in the `self` workspace at `source/monorepo/apps/prok/docs/findings/full-screen-toolbar-dressing.md`.
 
 ## The tools
 
@@ -21,6 +21,7 @@ swiftc -O $D/image-tool.swift -o .build/driver/image-tool
 | `macapp-driver <app> hover` | The pointer to the top edge of the app's screen, held, then into the toolbar row, then away. |
 | `macapp-driver <app> move x y`, `click x y`, `rightclick x y`, `dblclick x y` | A pointer move, a left click, a right click or a double click, in screen points from the top left. |
 | `macapp-driver <app> place x y` | The first window's top-left corner, through the accessibility API — the way to put a window on a given display before a full screen check. |
+| `macapp-driver <app> drag x1 y1 x2 y2`, `key code [shift] [cmd]`, `scroll x y lines` | A left press dragged in steps from one point to another, as on a drag region; a key press by virtual key code (Tab 48, Escape 53) to the focused app; a wheel scroll at a point, positive lines down. |
 | `image-tool px <png> x,y ...` | The rgb under each pixel. A colour difference of a few units is real; the eye misses it. |
 | `image-tool column <png> x y0 y1 step` | The red channel down a column, for finding a band or a shadow. |
 | `image-tool crop`, `stack` | The top-left of a capture, and several captures on top of each other for a single look. |

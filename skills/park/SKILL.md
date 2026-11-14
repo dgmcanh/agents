@@ -1,6 +1,6 @@
 ---
 name: park
-description: Park a topic — write the short card at the workspace root that reminds the person the topic is open and holds the line they paste to carry on, plus the full handover on the board when the board alone cannot hold the state — or unpark one. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", "unpark TOPIC", "resume TOPIC", "carry on with TOPIC", "take over TOPIC", or when a session is ending with work still open, and on "rebirth", "rebirth yourself" or "refresh yourself", or past the context threshold, when the session parks, starts its own successor and closes itself. Not for a status report and not for a doc under `docs/` — the card and the handover are local notes, and the `writing` skill owns everything that leaves the machine.
+description: Park a topic — write the short card at the workspace root that reminds the person the topic is open and holds the line they paste to carry on, plus the full handover on the board when the board alone cannot hold the state — or unpark one. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", "unpark TOPIC", "resume TOPIC", "carry on with TOPIC", "take over TOPIC", or when a session is ending with work still open. Not for a status report and not for a doc under `docs/` — the card and the handover are local notes, and the `writing` skill owns everything that leaves the machine.
 ---
 
 # Park a topic
@@ -118,6 +118,9 @@ in this order before you take any item. Say "unpark" when you name the trigger t
 reads as Claude Code's `/resume`. A line that names items (`unpark <topic>: <item id>`) limits the
 work to those items, and the card's scope line limits it the same way: work outside it waits for the
 person's yes, even when the board topic or its docs list it.
+A yes the card or the handover passes on covers only the local actions it names. An outward write (a
+Jira or Confluence write, a Slack post, a push, stopping a peer an earlier session started) needs the
+person's word in this session, naming the action and its target: auto mode refuses a passed-on yes.
 
 1. `.workspace/board/artifacts/<topic>/handover.md`, where it exists: read it first, then check each
    state it names before you trust it. A card at the root that still holds a full prompt, written
@@ -137,12 +140,6 @@ person's yes, even when the board topic or its docs list it.
 
 A lesson, a trap or a fixed port the unparked session needs and finds in no doc goes into the
 project's agent file or runbook in the same pass, since no handover will carry it.
-
-## Rebirth
-
-On the person's "rebirth" (or "refresh yourself"), or once the context passes 60 % of the window,
-park first, then start the successor and close yourself the way
-[references/rebirth.md](references/rebirth.md) says.
 
 ## After writing it
 

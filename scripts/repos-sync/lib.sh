@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 # Shared by sync.sh and update.sh.
 
-# ff_branch <repo> <branch> <target-sha>
-# Fast-forward a local branch to <target-sha> without switching anything.
-# Nothing has it checked out -> move the ref. Some worktree does -> ff-only
-# merge inside that worktree, which is the only safe way to move it.
-# Echoes one word: ok | ok-worktree | uptodate | dirty | diverged | fail
+# ff_branch <repo> <branch> <target-sha>: moves the ref, or ff-merges inside the worktree that has it checked out.
+# Echoes one word: ok | ok-worktree | uptodate | ahead | dirty | diverged | fail
 ff_branch() {
   local repo=$1 branch=$2 target=$3 cur wt
   cur=$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch") || { echo fail; return; }
   [ "$cur" = "$target" ] && { echo uptodate; return; }
+  git -C "$repo" merge-base --is-ancestor "$target" "$cur" && { echo ahead; return; }
   git -C "$repo" merge-base --is-ancestor "$cur" "$target" || { echo diverged; return; }
 
   wt=$(git -C "$repo" worktree list --porcelain | awk -v b="branch refs/heads/$branch" '

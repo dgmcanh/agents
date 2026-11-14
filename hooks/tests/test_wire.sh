@@ -12,7 +12,9 @@ cat > "$WS/.claude/settings.json" <<EOF
   {"type": "command", "command": "echo hi"},
   {"type": "prompt", "prompt": "check it"}]}],
  "Stop": [{"hooks": [{"type": "command", "command": "${OLD}confidence-gate.py\""}]}],
+ "PostToolUse": [{"hooks": [{"type": "command", "command": "${OLD}context-watch.py\""}]}],
  "PreToolUse": [{"matcher": ".*transitionJiraIssue", "hooks": [{"type": "command", "command": "${OLD}dod-gate.py\""}]},
+  {"matcher": "Agent", "hooks": [{"type": "command", "command": "${OLD}no-nested-agents.py\""}]},
   {"matcher": "Edit|MultiEdit|Write|Read", "hooks": [
   {"type": "command", "command": "${OLD}comment-length.py\""},
   {"type": "command", "command": "[ ! -f \"\$CLAUDE_PROJECT_DIR/../agents/hooks/git-guard.py\" ] || ${OLD}git-guard.py\""},
@@ -28,7 +30,8 @@ ok "$(q 'print(sum("confidence-gate" in c for c in h), sum("dod-gate" in c for g
 ok "$(q 'print([g["matcher"] for g in d["hooks"]["PreToolUse"] if "Jira" in g.get("matcher", "")])')" "[]" "the Jira transition matcher of an older Definition of Done wiring is gone"
 ok "$(python3.14 -c "import json; d=json.load(open('$S')); print('Agent(fork)' in d['permissions']['deny'], d['env']['CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH'])")" "True 1" "forks are denied and nested spawns are off"
 ok "$(python3.14 -c "import json; print(json.load(open('$S'))['env']['CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES'])")" "1" "subagent progress summaries are off"
-ok "$(python3.14 -c "import json; d=json.load(open('$S'))['hooks']; f=lambda ev,m,n: sum(n in x['command'] for g in d[ev] if g.get('matcher')==m for x in g['hooks']); print(f('PreToolUse','Edit|MultiEdit|Write|Read','ui-rules.py'), f('PostToolUse','Bash','ui-rules.py'), f('PostToolUse',None,'context-watch.py'))")" "1 1 1" "the UI rules hook sits on edits and Bash writes, the context watch on every tool"
+ok "$(python3.14 -c "import json; d=json.load(open('$S'))['hooks']; f=lambda ev,m,n: sum(n in x['command'] for g in d[ev] if g.get('matcher')==m for x in g['hooks']); print(f('PreToolUse','Edit|MultiEdit|Write|Read','ui-rules.py'), f('PostToolUse','Bash','ui-rules.py'))")" "1 1" "the UI rules hook sits on edits and Bash writes"
+ok "$(q 'print(*(sum(n in c for c in h) for n in ("no-nested-agents", "context-watch", "subagent-scope")))')" "0 0 1" "the retired hooks are gone and the subagent scope hook stays"
 ok "$(python3.14 -c "import json; d=json.load(open('$S')); print([x for e in d['hooks'].values() for g in e for x in g['hooks'] if x.get('type') == 'prompt'])")" "[{'type': 'prompt', 'prompt': 'check it'}]" "a prompt hook is left as it is"
 guarded=$(python3.14 - "$S" "$V" <<'PY'
 import json, re, sys
@@ -42,6 +45,7 @@ ok "$(q 'print(sum("agents/hooks/git-guard.py" in c for c in h))')" 1 "an older 
 ok "$(q 'print(("python%s \"$CLAUDE_PROJECT_DIR/.claude/hooks/own.py\"" % "'"$V"'") in h)')" True "a workspace's own hook command moves to the pinned interpreter, its form kept"
 ok "$(readlink "$WS/.python-version") $(readlink "$WS/ruff.toml")" "../agents/.python-version ../agents/ruff.toml" "the workspace links the shared Python pin and ruff config"
 ok "$(cd "$WS" && uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')" "$V" "uv run python in the workspace starts the pinned version"
+ok "$(python3.14 -c "import json; d=json.load(open('$S')); print([(x.get('async'), x.get('timeout')) for g in d['hooks']['SessionStart'] for x in g['hooks'] if 'tauri-builds/scripts/cap-targets.sh' in x.get('command', '')])")" "[(True, 600)]" "the cargo target cap runs at session start, in the background, with 600 seconds to finish"
 ok "$(q 'print(all(len(g["hooks"]) == len({x.get("command", id(x)) for x in g["hooks"]}) for e in d["hooks"].values() for g in e))')" True "no hook appears twice in a group"
 ok "$(printf '%s' "$out" | grep -c '@../agents/rules.md')" 1 "a CLAUDE.md without the import gets a warning"
 cmd=$(q 'print(next(c for c in h if "comment-length" in c))')
