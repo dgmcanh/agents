@@ -10,9 +10,10 @@ mine.py listing [N]            the newest session's skill listing (names that lo
 mine.py triggers [N] skill=re  per skill, the sessions where it loaded before the first tool call matching re
 mine.py gates [N]              hook refusals per hook, per 100 requests by context, and how often the refused call came back unchanged
 mine.py rules [floor]          pairs of rule lines across CLAUDE.md, its imports, .claude docs, skills, agents and memory that share most wording (floor 0.5)
+mine.py parts [N]              every skill, command, role card, wired hook, script, doc and MCP server: size, sessions that used it, commits in 30 days
 """
 
-import collections, glob, json, os, re, sys
+import collections, glob, json, os, re, subprocess, sys, time
 
 HITS = {
     "hook refusal": r"hook (?:error|blocking error)",
@@ -30,9 +31,15 @@ NOISE = re.compile(
 )
 PRICE = {"opus": 5, "sonnet": 3, "haiku": 1}  # relative input price per model family, for a cost index
 COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>")
-TOOL_HOOK = re.compile(r"(PreToolUse|PostToolUse):\w+ hook error: \[[^\]]*?([\w-]+\.(?:py|sh|js))")
-HOOK_FILE = re.compile(r"([\w-]+\.(?:py|sh|js))")
+TOOL_HOOK = re.compile(r"(PreToolUse|PostToolUse):\w+ hook error: \[[^\]]*?([\w-]+\.(?:py|sh|mjs|js))")
+HOOK_FILE = re.compile(r"([\w-]+\.(?:py|sh|mjs|js))")
 LISTED = re.compile(r"^- ((?:[\w./-]+:)?[\w./-]+)(:?)", re.M)
+NAMED_FILE = re.compile(r"[\w./$~-]+\.(?:py|sh|mjs|js|md)\b")
+PROJECT_DIR = re.compile(r"\$\{?CLAUDE_PROJECT_DIR\}?")
+ASSIGN = re.compile(r"(?:^|[\s;&(])([A-Za-z_]\w*)=([^\s;&)]+)")
+CD_OR_FILE = re.compile(r"(?:^|[\s;&(])cd\s+([^\s;&)]+)|(" + NAMED_FILE.pattern + ")")
+CODE_EXT = (".py", ".sh", ".mjs", ".js")
+HOOK_SAID = re.compile(r"(?:Pre|Post)ToolUse:\w+ hook (?:blocking )?error: ([^\[\\\"]{24})")
 
 
 def project_dirs():
@@ -267,6 +274,13 @@ def cmd_triggers(n, pairs):
         print(f"{skill}: loaded first in {held[skill]} of {seen[skill]} sessions")
 
 
+def blocking_hook(a):
+    """The script behind a blocking error: read from its command, since the message can name the refused file."""
+    e = a.get("blockingError")
+    hook = HOOK_FILE.search(str(e.get("command") or e) if isinstance(e, dict) else json.dumps(e))
+    return hook.group(1) if hook else "?"
+
+
 def cmd_gates(n):
     buckets = (100_000, 200_000, 400_000, 10**9)
     reqs, refused, repeated = collections.Counter(), collections.Counter(), collections.Counter()
@@ -276,8 +290,7 @@ def cmd_gates(n):
         for d in records(f):
             a, m = d.get("attachment") or {}, d.get("message")
             if a.get("type") == "hook_blocking_error":
-                hook = HOOK_FILE.search(json.dumps(a.get("blockingError")))
-                refused[f"{a.get('hookEvent')}:{hook.group(1) if hook else '?'}"] += 1
+                refused[f"{a.get('hookEvent')}:{blocking_hook(a)}"] += 1
                 by_ctx[next(b for b in buckets if last <= b)] += 1
             if not isinstance(m, dict):
                 continue
@@ -459,6 +472,222 @@ def cmd_lint(root):
     sys.exit(1 if bad else 0)
 
 
+def first_sentence(s):
+    s = " ".join((s or "").split())
+    m = re.match(r"(.+?[.!?])(?:\s|$)", s)
+    return (m.group(1) if m else s)[:160]
+
+
+def purpose(path):
+    """A script's first docstring or comment sentence, a doc's first heading."""
+    t = read(path) or ""
+    if path.endswith(".md"):
+        m = re.search(r"^#\s+(.+)$", t, re.M)
+        return m.group(1).strip() if m else ""
+    m = re.search(r'"""(.+?)(?:"""|\n\n)', t, re.S) or re.search(r"^\s*(?:#(?!!)|//)\s*(.+)$", t, re.M)
+    return first_sentence(m.group(1)) if m else ""
+
+
+def harness_parts():
+    """(kind, name, path, use key, purpose) for every wired hook, skill, command, role card, script and doc here."""
+    out, seen = [], set()
+
+    def add(kind, name, path, what):
+        real = os.path.realpath(path)
+        if real not in seen:
+            seen.add(real)
+            out.append((kind, name, path, ("file", real) if kind in ("script", "doc") else (kind, name), what))
+
+    def scripts(folder, label):
+        for d, dirs, files in os.walk(folder, followlinks=True):
+            dirs[:] = [x for x in dirs if x not in ("node_modules", "tests", "__pycache__")]
+            for b in sorted(files):
+                if b.endswith(CODE_EXT) and not b.startswith(("test_", "test-", "_")):
+                    add("script", f"{label}/{b}", os.path.join(d, b), purpose(os.path.join(d, b)))
+
+    # hooks first: a wired script under a skill's scripts/ is a hook, not a script
+    for conf in (".claude/settings.json", ".claude/settings.local.json"):
+        try:
+            hooks = json.loads(read(conf) or "{}").get("hooks") or {}
+        except ValueError:
+            continue
+        for h in (c for groups in hooks.values() for g in groups for c in g.get("hooks") or []):
+            for f in NAMED_FILE.findall(PROJECT_DIR.sub(".", h.get("command") or "")):
+                f = os.path.expanduser(os.path.expandvars(f))
+                if f.endswith(CODE_EXT) and os.path.isfile(f):
+                    add("hook", os.path.basename(f), f, purpose(f))
+    for p in sorted(glob.glob(".claude/skills/*/SKILL.md")):
+        d = os.path.dirname(p)
+        if os.path.basename(d) == "draft" or os.path.basename(d).startswith("draft-"):
+            continue
+        meta = frontmatter(p) or {}
+        add("skill", meta.get("name") or os.path.basename(d), p, first_sentence(meta.get("description")))
+        scripts(os.path.join(d, "scripts"), os.path.basename(d))
+    for p in sorted(glob.glob(".claude/commands/*.md")):
+        add("skill", os.path.basename(p)[:-3], p, first_sentence((frontmatter(p) or {}).get("description")))
+    for p in sorted(glob.glob(".claude/agents/*.md")):
+        meta = frontmatter(p) or {}
+        add("agent", meta.get("name") or os.path.basename(p)[:-3], p, first_sentence(meta.get("description")))
+    scripts(".claude/scripts", "scripts")
+    shared = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for folder in [*sorted(glob.glob(os.path.join(shared, "*", ""))), shared]:
+        scripts(folder, os.path.basename(folder.rstrip("/")))
+    for p in [p for p in rule_files() if p.startswith(".claude/docs/")] + sorted(glob.glob(".claude/rules/*.md")):
+        add("doc", "/".join(p.split("/")[-2:]), p, purpose(p))
+    return out
+
+
+def strings(x):
+    if isinstance(x, str):
+        yield x
+    for v in x.values() if isinstance(x, dict) else x if isinstance(x, list) else []:
+        yield from strings(v)
+
+
+def named_files(tool_input):
+    """The file names a tool call holds, read through the variables and the `cd` its own command sets."""
+    s = "\n".join(strings(tool_input)).replace('"', "").replace("'", "")
+    env = {}
+    for var, value in ASSIGN.findall(s):
+        env[var] = re.sub(r"\$\{?(\w+)\}?", lambda m: env.get(m.group(1), m.group(0)), value)
+    s = re.sub(r"\$\{?(\w+)\}?", lambda m: env.get(m.group(1), m.group(0)), s)
+    out, cwd = [], ""
+    for folder, name in CD_OR_FILE.findall(
+        re.sub(r"\$\(dirname ([^)\s]+)\)", lambda m: os.path.dirname(m.group(1)), s)
+    ):
+        if folder:
+            cwd = os.path.join(cwd, folder)
+        else:
+            out.append(name if name.startswith(("/", "~", "$")) else os.path.join(cwd, name))
+    return out
+
+
+def session_uses(path):
+    """What one transcript used, as (kind, name) keys with each file name a call held, and its loaded MCP tools."""
+    used, tools = set(), set()
+    for d in records(path):
+        a, m = d.get("attachment") or {}, d.get("message")
+        if a.get("type") == "deferred_tools_delta":
+            tools.update(x for x in a.get("addedNames") or [] if x.startswith("mcp__"))
+        elif a.get("type") == "hook_blocking_error":
+            used.add(("hook", blocking_hook(a)))
+        elif a.get("type") == "hook_success" and a.get("stdout"):
+            used.update(("hook", h) for h in HOOK_FILE.findall(str(a.get("command")))[-1:])
+        elif a.get("type") == "nested_memory":
+            used.add(("named", str(a.get("path"))))
+        if not isinstance(m, dict):
+            continue
+        c = m.get("content")
+        if d.get("type") == "user":
+            # only what the user typed and what a hook refused: a result that quotes either is not a use
+            refused = text([x for x in c if x.get("is_error")] if isinstance(c, list) else [], "tool_result")
+            used.update(("skill", name.split(":")[-1]) for name in COMMAND.findall(text(c)))
+            used.update(("hook", hit.group(2)) for hit in TOOL_HOOK.finditer(refused))
+            used.update(("said", said) for said in HOOK_SAID.findall(refused))
+            continue
+        for x in c if isinstance(c, list) else []:
+            if x.get("type") != "tool_use":
+                continue
+            i, name = x.get("input") or {}, x.get("name") or ""
+            if name == "Skill":
+                used.add(("skill", str(i.get("skill")).split(":")[-1]))
+            elif name == "Agent":
+                used.add(("agent", i.get("subagent_type")))
+            elif name.startswith("mcp__"):
+                tools.add(name)
+                used.add(("mcp", name.split("__")[1]))
+            used.update(("named", f) for f in named_files(i))
+    return used, tools
+
+
+def commits(path, days=30):
+    real = os.path.realpath(path)
+    r = subprocess.run(
+        ["git", "-C", os.path.dirname(real), "log", f"--since={days}.days", "--oneline", "--", real],
+        capture_output=True,
+        text=True,
+    )
+    return len(r.stdout.splitlines()) if r.returncode == 0 else 0
+
+
+def cmd_parts(n):
+    """One line per harness part, least used first within its kind, so an audit rules on every part it has."""
+    files, parts = sessions(n), harness_parts()
+    paths = {key: os.path.abspath(path) for _, _, path, key, _ in parts if key[0] == "file"}
+    sources = {key: read(path) or "" for kind, _, path, key, _ in parts if kind in ("hook", "script")}
+    owners, where, tools = {}, collections.defaultdict(set), set()
+
+    def owner(name):
+        """The parts a file name in a call means: the file it resolves to from here, else a part whose path ends with it."""
+        p = os.path.expanduser(os.path.expandvars(PROJECT_DIR.sub(".", name)))
+        real = os.path.realpath(p)
+        if ("file", real) in paths:
+            return {("file", real)}
+        tail = "/" + re.sub(r"^(?:\.{0,2}/)+", "", p)
+        if os.path.exists(real) or tail.count("/") < 3:
+            return set()
+        return {k for k, link in paths.items() if link.endswith(tail) or k[1].endswith(tail)}
+
+    for f in files:
+        used = set()
+        for transcript in [f, *glob.glob(f[:-6] + "/subagents/*.jsonl")]:
+            u, loaded = session_uses(transcript)
+            used |= u
+            tools |= loaded
+        said = [text for kind, text in used if kind == "said"]
+        # a hook that refuses in JSON leaves no script name, only its words: match them to the source that holds them
+        keys = {k for k in sources if k[0] == "hook" and any(t in sources[k] for t in said)}
+        for kind, name in used:
+            if kind == "named":
+                owners[name] = owners[name] if name in owners else owner(name)
+                keys |= owners[name]
+            elif kind != "said":
+                keys.add((kind, name))
+        for key in keys:
+            where[key].add(f)
+    # a module no call names is used through the script that imports or sources it
+    users = {}
+    for key in [k for k in sources if k[0] == "file"]:
+        b = os.path.basename(key[1])
+        named = re.compile(rf"\b{re.escape(b)}\b|\b(?:import|from)\s+{re.escape(b.rsplit('.', 1)[0])}\b")
+        users[key] = [other for other, src in sources.items() if other != key and named.search(src)]
+    grew = True
+    while grew:
+        grew = False
+        for key, others in users.items():
+            more = set().union(*(where[o] for o in others)) - where[key]
+            where[key] |= more
+            grew = grew or bool(more)
+    rows = [
+        (kind, name, len((read(path) or "").splitlines()), "lines", key, commits(path), what)
+        for kind, name, path, key, what in parts
+    ]
+    for server in sorted({t.split("__")[1] for t in tools}):
+        size = sum(t.split("__")[1] == server for t in tools)
+        rows.append(("mcp", server, size, "tools", ("mcp", server), 0, ""))
+    order = ["skill", "agent", "hook", "script", "doc", "mcp"]
+    print(
+        f"# used: of the last {len(files)} sessions and their subagents, those that loaded the skill, spawned the agent, "
+        "named the script or doc in a call or loaded it as a rule, or called the MCP server; a hook counts where it refused, "
+        "asked or printed, so one that only runs in silence shows no use"
+    )
+    for kind, name, size, unit, key, churn, what in sorted(
+        rows, key=lambda r: (order.index(r[0]), len(where[r[4]]), r[1])
+    ):
+        seen = max((os.path.getmtime(f) for f in where[key]), default=0)
+        since = f"{(time.time() - seen) / 86400:.0f}d" if seen else "never"
+        print(
+            f"{kind:<7}{name:<36}{size:>5} {unit:<6}used {len(where[key]):>3}/{len(files)}  last {since:<6}"
+            f"{churn:>3} commits/30d  {what}".rstrip()
+        )
+    own, mcp = [r for r in rows if r[0] != "mcp"], [r for r in rows if r[0] == "mcp"]
+    print(
+        f"{len(own)} parts of our own, {sum(r[2] for r in own)} lines, {sum(r[5] for r in own)} commits in 30 days, "
+        f"{sum(not where[r[4]] for r in own)} with no use in {len(files)} sessions; "
+        f"{len(mcp)} MCP servers, {sum(not where[r[4]] for r in mcp)} with no call"
+    )
+
+
 def main(argv):
     if not argv:
         sys.exit(__doc__)
@@ -483,6 +712,8 @@ def main(argv):
         cmd_gates(n)
     elif mode == "rules":
         cmd_rules(float(rest[0]) if rest else 0.5)
+    elif mode == "parts":
+        cmd_parts(n)
     else:
         sys.exit(__doc__)
 

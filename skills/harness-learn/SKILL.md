@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Harness learn
 
-Every run does both jobs: it learns from the last sessions and audits the setup — the rule files, hooks, skills, role cards, memory, plugins, output style, model and effort — against what trusted sources measured. The transcripts and the measurements say what went wrong; the skills and hooks are where the fix lands. Register the run on the board first, and save every output below in the item's `evidence/`.
+Every run does both jobs: it learns from the last sessions and audits the setup — every part `parts` lists, and the rule files, memory, plugins, settings, output style, model and effort — against what Claude Code now does by itself and what trusted sources measured. The transcripts and the measurements say what went wrong; the skills and hooks are where the fix lands. Register the run on the board first, and save every output below in the item's `evidence/`.
 
 `scripts/harness-learn/mine.py` reads the last sessions of the current workspace from every Claude account (`~/.claude*/projects/<cwd slug>/`), skipping this one:
 
@@ -22,6 +22,7 @@ uv run "$M" listing [N]            # newest other session: skill listing size, n
 uv run "$M" triggers [N] skill=re  # sessions where the skill loaded before the first tool call matching re
 uv run "$M" gates [N]              # hook refusals by hook and by context, and refused calls that came back unchanged
 uv run "$M" rules [floor]          # pairs of rule lines across every rule file that share most wording (floor 0.5)
+uv run "$M" parts [N]              # every skill, command, role card, wired hook, script, doc and MCP server: size, sessions that used it, commits in 30 days
 uv run "$(dirname "$M")"/hook-bench.py WORKSPACE  # each hook's time and exit code, and the hooks that block when their script is missing
 ```
 
@@ -29,7 +30,9 @@ uv run "$(dirname "$M")"/hook-bench.py WORKSPACE  # each hook's time and exit co
 
 ## 1. Start the outside reading
 
-Send it first, so it runs while you mine. One `researcher` subagent per source family, with disjoint scopes: Claude Code's own docs (the raw `.md` of each `code.claude.com/docs/en/*` page, and the changelog), vendor engineering posts with measurements, studies, and the agent setups of popular GitHub repositories: the `CLAUDE.md`, `AGENTS.md` and `.claude/` skills, hooks, agents and settings of well-starred projects and of curated setup collections, read through `gh`, only the files changed since the last audit. A repo's practice is an opinion unless the repo shows what it measured, and it ranks only when unrelated repos share it. Each brief names the `.claude/docs/*-reference.md` pages that already hold sources, so they are not researched again, gives the date of the last audit item on the board so only newer sources come back, and asks for every practice as a rule with its URL, date, a verbatim quote, and measurement or opinion.
+Run `parts` and save it, then send the reading first, so it runs while you mine. One `researcher` subagent per source family, with disjoint scopes: Claude Code's own docs (the raw `.md` of each `code.claude.com/docs/en/*` page, and the changelog), vendor engineering posts with measurements, studies, and the agent setups of popular GitHub repositories: the `CLAUDE.md`, `AGENTS.md` and `.claude/` skills, hooks, agents and settings of well-starred projects and of curated setup collections, read through `gh`, only the files changed since the last audit. A repo's practice is an opinion unless the repo shows what it measured, and it ranks only when unrelated repos share it. Each brief names the `.claude/docs/*-reference.md` pages that already hold sources, so they are not researched again, gives the date of the last audit item on the board so only newer sources come back, and asks for every practice as a rule with its URL, date, a verbatim quote, and measurement or opinion.
+
+**The docs researcher also gets the `parts` output and answers for every row**: which built-in command, setting, hook feature or plugin mechanism does that part's job, in whole or in part, with the page, a verbatim quote and what the built-in leaves out. The date of the last audit does not limit this question: it reads the whole docs for a row the last `audit.md` gave no `built-in` answer, and the changelog since that audit for the rest. A brief that does not name our parts brings back practices, never replacements.
 
 ## 2. Mine and measure
 
@@ -40,12 +43,22 @@ Run `prompts`, `hits`, `setup`, `listing`, `gates` and `hook-bench.py`, and `tri
 - **Decisions** — "we only reject if…", "only high-level content on Confluence". A standing decision nobody wrote down.
 - **Ban hits** — `hits` and `gates`. Count **sessions**, not lines, and check the sample is a real failure, not the rule text quoted back.
 - **Setup costs** — context size, hook time, skills that lost their description, skills that loaded late. A practice that touches no measured cost or failure ranks low.
+- **Parts** — every row of `parts`. A part no session used, and a part with more commits than sessions that used it, is a candidate before any session trips over it.
 
 For each candidate, run `context` to see what the agent actually did. A consistent procedure across sessions is the skill's body.
 
 ## 3. Check what already covers it
 
 Grep the skills, `CLAUDE.md`, `../agents/rules.md`, `.claude/docs/` and memory for each candidate before proposing anything. A rule that exists and still failed needs a better trigger or a gate, not a second copy.
+
+**Rule on every part `parts` lists, not only the ones a session tripped over.** A part that works never shows up as a failure, so judge it by what it costs to keep against the cheapest way to get the same result, never by whether it does what it was built to do. Take the parts with the most commits and lines first. The verdict is the first that fits:
+
+| Verdict | When | Change |
+| --- | --- | --- |
+| `built-in` | Claude Code does the part's job, by the docs researcher's row, read at its source | replace the part, or the piece of it the built-in covers |
+| `unused` | no session in the window used it | cut it; where `prompts` shows its job came up, fix its trigger. A hook that only runs in silence, such as a cleanup at session start, shows no use: judge it by what it guards |
+| `merge` | another part does the same job | one part keeps the job |
+| `keep` | none of the above | none; the `parts` row is its figure |
 
 **Hunt for duplicates too, not only gaps, across every rule file, not only the ones you touch.** `uv run "$M" rules` lists the pairs of rule lines that share most of their wording, over `CLAUDE.md` and its imports, `.claude/docs`, the skills, the role cards and memory. Judge each pair. The same rule stated twice for the same reader is a copy: cut every copy but the owner's per the `writing` skill's `references/rules-for-agents.md`, fixing any copy that has drifted into a contradiction. These stay: an index row beside its page, a skill's summary of its own reference, a role card repeating a rule for a subagent that never loads the source, and a doc for a person beside the skill for the agent. Each copy is a row in step 4.
 
@@ -55,13 +68,13 @@ Grep the skills, `CLAUDE.md`, `../agents/rules.md`, `.claude/docs/` and memory f
 
 ## 4. Bring the cut
 
-**The detail goes in the item's `audit.md`**, one row per transcript candidate and per outside practice:
+**The detail goes in the item's `audit.md`**. It opens with the last line of `parts` beside the last audit's, so the size of the setup is a figure every run moves, then the count of rows per verdict, which adds up to the rows `parts` printed. Then one row per transcript candidate, per part whose verdict is not `keep`, and per outside practice:
 
 | Candidate | Evidence | Our setup | Change and cost | Owner file | Left out and why |
 | --- | --- | --- | --- | --- | --- |
 | the ask, correction, decision, ban hit or practice | sessions with a quoted prompt or hit sample; or the source with its date and its mark, measurement or opinion | `path:line`, and the verdict: follows, breaks or missing | new skill, edit, gate, merge or cut, and what it costs | the file the change lands in | blank, or the reason it is not done |
 
-**The chat gets one short table instead**, so the user can choose at a glance. One row per change, the picks first in rank order, then the rows left out. Each cell is a plain phrase; quotes, `path:line` and source links stay in `audit.md`.
+**The chat gets one short table instead**, so the user can choose at a glance. One row per change, the picks first in rank order, then the rows left out. A part replaced by a built-in or cut ranks above an edit, and an edit above an addition: the smaller setup wins. Each cell is a plain phrase; quotes, `path:line` and source links stay in `audit.md`.
 
 | # | Change | Why | Cost | Call |
 | --- | --- | --- | --- | --- |
@@ -80,7 +93,7 @@ Then `AskUserQuestion`, multi-select, one option per `pick` row named by its num
 
 ## 6. Prove it
 
-Run `claude -p "Reply with OK." --max-turns 1` in the workspace, then `listing 1` reads that session: the instruction files and the skill listing it loaded. Then the live before-and-after runs of every rule added, changed or cut, per `references/rules-for-agents.md` of the `writing` skill, then the self-tests, a fresh `reviewer` subagent on the whole diff, the fixes, the commit. `.claude/docs/claude-code/instruction-loading.md` holds the loading facts that bite: the import dialog that defaults to No, hook text summarized at compaction, the skill listing budget.
+Run `claude -p "Reply with OK." --max-turns 1` in the workspace, then `listing 1` reads that session: the instruction files and the skill listing it loaded. Then the live before-and-after runs of every rule added, changed or cut, per `references/rules-for-agents.md` of the `writing` skill. A part replaced by a built-in or cut goes only after the case it was built for passes without it in such a run; a case that fails keeps the part, and the row says so. Then the self-tests, a fresh `reviewer` subagent on the whole diff, the fixes, the commit. `.claude/docs/claude-code/instruction-loading.md` holds the loading facts that bite: the import dialog that defaults to No, hook text summarized at compaction, the skill listing budget.
 
 ## 7. Report
 

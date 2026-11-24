@@ -17,7 +17,8 @@ for d in source .workspace/.wt .workspace/board; do [ -d "$d" ] && dirs="$dirs $
 # shellcheck disable=SC2086
 find $dirs \( -name node_modules -o -name .git \) -prune -o -type d -name target -prune -print 2>/dev/null |
 while IFS= read -r t; do
-  [ -f "$t/CACHEDIR.TAG" ] || continue
+  # cargo owns it: its tag, or its rustc cache where a folder made before cargo got no tag
+  [ -f "$t/CACHEDIR.TAG" ] || [ -f "$t/.rustc_info.json" ] || continue
   size=$(du -sh "$t" 2>/dev/null | cut -f1)
   item="-"
   case "$t" in

@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in artifact-write park peers grind planning-work claim-verify board tauri-builds remove-project mac-uninstall workspace-cleanup test-design repos-sync harness-learn harness-sync harness-change intake ui-check bug-hunt; do
+for s in artifact-write park peers grind planning-work claim-verify board tauri-builds remove-project mac-uninstall workspace-cleanup test-design repos-sync harness-learn harness-sync harness-change intake ui-check bug-hunt backup; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -202,6 +202,14 @@ if cap is None:
     cap = {"type": "command", "command": CAP}
     starts.append({"hooks": [cap]})
 cap.update({"async": True, "timeout": 600})
+# a CARGO_TARGET_DIR naming another checkout's target/ is refused: the checkouts would swap builds (tauri-builds)
+CT = cmd("cargo-target.py")
+group = next((g for g in pre if g.get("matcher") == "Bash"), None)
+if group is None:
+    group = {"matcher": "Bash", "hooks": []}
+    pre.append(group)
+if not any(h.get("command") == CT for h in group["hooks"]):
+    group["hooks"].append({"type": "command", "command": CT})
 # past the default 1% listing budget the least-invoked skills lose their descriptions
 d["skillListingBudgetFraction"] = 0.02
 # no fork and no nested spawn, by the documented settings; the hooks refuse the agent types
@@ -219,7 +227,7 @@ d.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "1"
 d["env"]["CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES"] = "1"
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope, Definition of Done and cargo target cap hooks, Agent(fork) denied, no nested spawns, subagent progress summaries off, peerctl allowed, ../agents in additionalDirectories")
+print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope, Definition of Done, cargo target guard and cargo target cap hooks, Agent(fork) denied, no nested spawns, subagent progress summaries off, peerctl allowed, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"
