@@ -14,6 +14,7 @@ ok "$(code "git commit -am \"fix(x): y\"")" 0 "-am with a summary line passes"
 ok "$(code "git commit -qm \"Remove the topic\" -m \"$T\"")" 2 "a header that is not Conventional Commits is refused after -qm too"
 ok "$(err "git commit -qm \"Remove the topic\" -m \"$T\"" | grep -c 'the header `Remove the topic`')" 1 "the refusal names the header, not the trailer"
 ok "$(code "git commit -m \"feat(x): y\" -m \"A body paragraph.\"")" 2 "a body paragraph is refused"
+ok "$(err "git commit -m \"feat(x): y\" -m \"A body paragraph.\"" | grep -ci 'nothing in this call ran')" 1 "the refusal says the chained steps did not run"
 ok "$(code "git commit -m \"feat(x): $(printf 'a%.0s' $(seq 1 101))\"")" 2 "a header over 100 characters is refused"
 ok "$(code "git commit -F - <<'MSG'
 fix(x): y

@@ -22,6 +22,13 @@ ff_branch() {
   fi
 }
 
+# as_owner <owner> <cmd...>: runs cmd with the token of the logged-in gh account named <owner>, else as is,
+# so gh, and git through gh's credential helper, reach a personal repo while the work account is active.
+as_owner() {
+  local owner=$1 tok; shift
+  if tok=$(gh auth token -h github.com --user "$owner" 2>/dev/null); then GH_TOKEN=$tok "$@"; else "$@"; fi
+}
+
 # push_local <repo> <branch> <remote-url> <remote-sha>
 # Push a local branch that is ahead of what the remote holds, so the PR carries the
 # work before anything is merged into it. Never a force: a branch that is not a strict
@@ -58,6 +65,16 @@ closed_pr() {
   done < <(awk -v b="$2" '$1==b' <<< "$3")
   [ -n "$last" ] && echo "closed-unmerged #$last, local commits after it"
   return 0
+}
+
+# contained <repo> <tip> <merge-commit>: true when merging <tip> into <merge-commit> changes nothing, so every
+# change on <tip> is in it. Covers a stack merge, which rebases each head before the squash.
+contained() {
+  local t a
+  a=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)/info/attributes
+  ! grep -qs 'merge' "$a" || return 1 # a merge driver there can drop the tip's side and still merge clean
+  t=$(GIT_ATTR_NOSYSTEM=1 git -C "$1" --attr-source="$(git hash-object -t tree /dev/null)" -c core.attributesFile=/dev/null \
+    merge-tree --write-tree "$3" "$2" 2>/dev/null) && [ "$t" = "$(git -C "$1" rev-parse -q --verify "$3^{tree}")" ]
 }
 
 # in_parallel <fn> <repo>...: run <fn> <repo> for every repo at once, then print each one's output in the given order.

@@ -13,7 +13,7 @@ WS2=$T/ws2; mkdir -p "$WS2"
 P2=$T/home/.claude/projects/$(cd "$WS2" && pwd -P | sed 's#[/.]#-#g'); mkdir -p "$P2"
 U0='{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}'
 cat > "$P2/c.jsonl" <<EOF
-{"type":"attachment","attachment":{"type":"skill_listing","content":"- alpha: Does alpha things.\n- beta\n- plug:gamma: Gamma things.\n- apps/web:deploy: Deploys."}}
+{"type":"attachment","attachment":{"type":"skill_listing","content":"- alpha: Does alpha things.\n- beta\n- plug:gamma: Gamma things.\n- apps/web:deploy: Deploys.\n- ship-local (ship): Ships."}}
 {"type":"attachment","attachment":{"type":"instructions","files":[{"path":"/x/CLAUDE.md","content":"abc"},{"path":"/x/agents/rules.md","content":"abcdef"}]}}
 {"type":"api-request","params":{"output_config":{"effort":"high"}}}
 {"type":"assistant","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":10,"cache_creation_input_tokens":50000,"cache_read_input_tokens":0,"output_tokens":5},"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git push origin b"}}]}}
@@ -37,7 +37,7 @@ has '^peak context: median 250010 tokens' "setup reads the peak context"
 has '^effort, share of cost: high 75%, max 25%$' "an effort carries to the requests after its api-request"
 has '^UserPromptSubmit text: 1 injections, median 7 chars' "setup counts the text a hook adds to every prompt"
 OUT=$(cd "$WS2" && HOME=$T/home "$PY" "$M" listing 10)
-has 'skill listing [0-9]+ chars, 4 entries$' "listing counts the entries, a directory-scoped name too"
+has 'skill listing [0-9]+ chars, 5 entries$' "listing counts the entries, a directory-scoped name and a name with an alias too"
 has '^name only: beta$' "listing names a skill that lost its description"
 has '/x/agents/rules.md \(6 chars\)' "listing names each loaded instruction file"
 sleep 1; printf '%s\n' '{"type":"attachment","attachment":{"type":"skill_listing","content":"- delta: D."}}' > "$P2/e.jsonl"
@@ -103,15 +103,17 @@ printf -- '---\nname: idle\ndescription: Parks a topic.\n---\n' > "$R5/shared/id
 printf -- '---\nname: slashed\ndescription: Runs by its command.\n---\n' > "$WS5/.claude/skills/draft-x/SKILL.md"
 cp "$WS5/.claude/skills/draft-x/SKILL.md" "$WS5/.claude/skills/slashed/SKILL.md"
 printf -- '---\nname: subbed\ndescription: Loads in a subagent.\n---\n' > "$WS5/.claude/skills/subbed/SKILL.md"
+mkdir "$WS5/.claude/skills/byhand" && printf -- '---\nname: byhand\ndescription: Starts by hand.\ndisable-model-invocation: true\n---\n' > "$WS5/.claude/skills/byhand/SKILL.md"
 printf -- '---\ndescription: Shows the stats.\n---\n' > "$WS5/.claude/commands/stats.md"
+printf -- '---\ndescription: Typed only.\ndisable-model-invocation: true\n---\n' > "$WS5/.claude/commands/typed.md"
 printf '"""Checks the assignee."""\nimport helper\n' > "$WS5/.claude/skills/own/scripts/assign.py"; printf '# never run\n' > "$WS5/.claude/skills/own/scripts/dusty.sh"
 printf '"""Shared by assign."""\nimport base\n' > "$WS5/.claude/skills/own/scripts/helper.py"; printf '"""Under helper."""\n' > "$WS5/.claude/skills/own/scripts/base.py"
 printf '# after a newline\n' > "$WS5/.claude/skills/own/scripts/newline.sh"; printf '# through a variable\n' > "$WS5/.claude/skills/own/scripts/viavar.sh"; printf '# beside another\n' > "$WS5/.claude/skills/own/scripts/bydir.sh"; printf '// drives a page\n' > "$WS5/.claude/skills/own/scripts/deep/inner.mjs"
 printf '"""A twin nobody runs."""\n' > "$WS5/.claude/skills/slashed/scripts/assign.py"; printf '# caps the targets\n' > "$WS5/.claude/skills/own/scripts/wired.sh"
 printf -- '---\nname: tester\ndescription: Proves a change.\n---\n' > "$WS5/.claude/agents/tester.md"
 printf '"""Refuses a merge."""\n' > "$WS5/.claude/hooks/guard.py"; printf '"""States a rule."""\n' > "$WS5/.claude/hooks/quiet.py"
-printf '"""Answers in JSON."""\nprint("Refused once: this is a doc edit and no skill")\n' > "$WS5/.claude/hooks/json.py"; printf '"""Asks the person."""\n' > "$WS5/.claude/hooks/asks.py"
-printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"python3 \\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\\""},{"command":"python3 .claude/hooks/quiet.py"},{"command":"python3 .claude/hooks/json.py"},{"command":"python3 ${CLAUDE_PROJECT_DIR}/.claude/hooks/asks.py"}]}],"SessionStart":[{"hooks":[{"command":"sh .claude/skills/own/scripts/wired.sh"}]}]}}' > "$WS5/.claude/settings.json"
+printf '"""Answers in JSON."""\nprint("Refused once: this is a doc edit and no skill")\n' > "$WS5/.claude/hooks/json.py"; printf '"""Asks the person."""\n' > "$WS5/.claude/hooks/asks.py"; printf '"""Names a key."""\nreason = f"No board item holds {key} at in progress"\n' > "$WS5/.claude/hooks/keyed.py"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"python3 \\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\\""},{"command":"python3 .claude/hooks/quiet.py"},{"command":"python3 .claude/hooks/json.py"},{"command":"python3 ${CLAUDE_PROJECT_DIR}/.claude/hooks/asks.py"},{"command":"python3 .claude/hooks/keyed.py"}]}],"SessionStart":[{"hooks":[{"command":"sh .claude/skills/own/scripts/wired.sh"}]}]}}' > "$WS5/.claude/settings.json"
 printf '# Runbook\n' > "$WS5/.claude/docs/read.md"; printf '# After a cd\n' > "$WS5/.claude/docs/cded.md"; printf '# Old\n' > "$WS5/.claude/docs/unread.md"; printf '# Scoped\n' > "$WS5/.claude/rules/scoped.md"
 cat > "$P5/a.jsonl" <<'EOF'
 {"type":"attachment","attachment":{"type":"deferred_tools_delta","addedNames":["Monitor","mcp__jira__get","mcp__jira__search","mcp__timer__report"]}}
@@ -121,6 +123,7 @@ cat > "$P5/a.jsonl" <<'EOF'
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t4","is_error":true,"content":"PreToolUse:Write hook error: Refused once: this is a doc edit and no skill"}]}}
 {"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","stdout":"{\"permissionDecision\": \"ask\"}","command":"[ ! -f x ] || python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/asks.py\""}}
 {"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","stdout":"","command":"python3 .claude/hooks/quiet.py"}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t7","is_error":true,"content":"PreToolUse:Edit hook error: No board item holds DPT-12 at in progress"}]}}
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t8","content":"<command-name>/idle</command-name> PreToolUse:Bash hook error: [python3 .claude/hooks/quiet.py]: quoted"}]}}
 EOF
 printf '{"type":"attachment","attachment":{"type":"nested_memory","path":"%s/.claude/rules/scoped.md"}}\n' "$WS5" >> "$P5/a.jsonl"
@@ -133,11 +136,14 @@ has '^skill +slashed .*used +1/2 ' "parts counts a skill started by its slash co
 has '^skill +idle +4 lines +used +0/2 +last +never' "parts lists a symlinked skill no session loaded, a result that quotes its command aside"
 has '^skill +subbed .*used +1/2 ' "parts counts a skill only a subagent loaded"
 has '^skill +stats .*used +0/2 .*Shows the stats\.$' "parts lists a command file"
+has '^skill +byhand .*used +0/2 .* user-invoked: Starts by hand\.$' "parts marks a skill only the user can start"
+has '^skill +typed .*used +0/2 .* user-invoked: Typed only\.$' "parts marks a command file only the user can start"
 has '^agent +tester .*used +1/2 ' "parts counts a role card by the spawns that name it"
 has '^hook +guard\.py .*used +1/2 .*Refuses a merge\.$' "parts counts a hook by the sessions it refused in"
 has '^hook +quiet\.py .*used +0/2 ' "parts lists a wired hook that ran in silence as not used, a result that quotes its refusal aside"
 has '^hook +json\.py .*used +1/2 ' "parts counts a hook that refused in JSON by the words its source holds"
 has '^hook +asks\.py .*used +1/2 ' "parts counts a hook that asked, wired with a braced variable"
+has '^hook +keyed\.py .*used +1/2 ' "parts counts a hook that refused in JSON with words its source builds around a value"
 has '^hook +wired\.sh .*used +0/2 ' "parts lists a wired script under a skill as a hook"
 has '^script +own/assign\.py .*used +1/2 .*Checks the assignee\.$' "parts counts a script a command named behind a shell default"
 has '^script +slashed/assign\.py .*used +0/2 ' "parts keeps a script of the same name in another skill at no use"
@@ -156,7 +162,7 @@ has '^mcp +jira +2 tools +used +1/2 ' "parts counts an MCP server by the session
 has '^mcp +timer +1 tools +used +0/2 ' "parts lists a loaded MCP server no session called"
 N=$(printf '%s\n' "$OUT" | grep -Ev '^(mcp|#)' | grep -Ec 'used +0/2')
 has "^[0-9]+ parts of our own, .* $N with no use in 2 sessions; 2 MCP servers, 1 with no call\$" "parts totals its own parts apart from the MCP servers"
-OUT=$(cd "$WS5" && HOME=$T/home "$PY" "$M" parts 10 | grep -E 'draft-x|Monitor|^script +own/wired')
+OUT=$(cd "$WS5" && HOME=$T/home "$PY" "$M" parts 10 | grep -E 'draft-x|Monitor|^script +own/wired|^skill +(idle|own) .*user-invoked')
 [ -z "$OUT" ] && echo "ok   parts leaves out a draft folder and a built-in tool, and lists a wired script once" || { echo "FAIL parts listed what it should not: $OUT"; fail=1; }
 OUT=$(cd "$WS5" && HOME=$T/home "$PY" "$M" gates 10)
 has '^PreToolUse:guard\.py +1 refusals' "gates reads the hook from the command when the message names another file"

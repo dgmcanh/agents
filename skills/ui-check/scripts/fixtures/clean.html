@@ -33,6 +33,7 @@
   #switch { position: absolute; top: 24px; left: 700px; display: block; width: 32px; height: 18px; border-radius: 9px; background: #222 } #switch::after { content: ""; position: absolute; inset: -13px -6px }
   #head { display: flex; align-items: center; gap: 8px; padding-bottom: 20px; border-bottom: 1px solid #ddd }
 #srok{display:inline-block}#srok input{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}#srok label{display:inline-block;width:80px;height:48px;line-height:48px;text-align:center}
+  #lit > .row { padding-left: 8px } #lit > .row:first-child { background: #ddd }
 </style>
 <div id="cbox"><div></div></div>
 <div id="ibox"><div></div></div>
@@ -40,6 +41,7 @@
 <div id="gaps"><div class="box"></div><div class="box"></div><div class="box"></div><div class="box"></div></div>
 <div id="sizes"><div class="box"></div><div class="box"></div><div class="box"></div></div>
 <div id="edges"><div>row one</div><div>row two</div><div>row three</div></div>
+<div id="lit"><div class="row">Row one</div><div class="row">Row two</div><div class="row">Row three</div></div>
 <label id="centre"><input type="radio" name="d">3</label>
 <div id="nest"><div></div></div>
 <button id="fine">Save changes</button>

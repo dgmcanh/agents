@@ -251,7 +251,7 @@ def problems(msg):
 
 
 def deny(reason):
-    print(reason, file=sys.stderr)
+    print(f"{reason} Nothing in this call ran, the steps chained before it included.", file=sys.stderr)
     return 2
 
 

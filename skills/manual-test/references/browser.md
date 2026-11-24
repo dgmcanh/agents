@@ -68,7 +68,7 @@ Credentials on the command line land in shell history. For anything not a local 
 
 ## Unpacked MV3 extensions
 
-agent-browser has no extension commands. Load the extension at launch, then attach `scripts/cdp.mjs` to the same browser for what only CDP can do: reading back the id the browser gave a dist, and a real toolbar-icon click.
+Load the extension at launch through `--args`, never through agent-browser's own `--extension` flag, then attach `scripts/cdp.mjs` to the same browser for what only CDP can do: reading back the id the browser gave a dist, and a real toolbar-icon click.
 
 ```bash
 S=$(agent-browser session id --scope worktree --prefix ext)
@@ -80,6 +80,16 @@ node scripts/cdp.mjs $PORT action $EXT_ID     # real toolbar click; prints the p
 ```
 
 Every step verified working headless against agent-browser's Chrome 152. Never recompute an extension id locally: a manifest that pins a `key` gets an id derived from that key, one without gets a hash of its absolute dist path, so any formula is wrong half the time.
+
+Measured on agent-browser 0.42.0 with Chrome for Testing 157, 2026-11-25:
+
+- **`--extension <path>` launches Chrome headed.** Its command line held no `--headless` and Chrome for Testing became the frontmost app. `--args "--load-extension=<a>,<b>"` stays headless, and the commas inside the value keep several extensions in the one flag. The `AGENT_BROWSER_EXTENSIONS` variable and the config `extensions` key were not measured.
+- **A second Chrome profile comes from `Local State`, not from a relaunch.** Launch with `--profile <data dir>` so the data folder is yours to edit. Create each profile with one launch that carries `--profile-directory=<folder>`, close, set `profile.last_active_profiles` in `<data dir>/Local State` to the folders, then launch: every listed profile opens with the loaded extensions. A second run of the binary on the same data folder exits with `Failed to create a ProcessSingleton`, since headless Chrome takes no hand-off.
+- **`Target.createTarget` refuses a profile's `browserContextId`** with `Failed to find browser context with id`. Open a page in a profile with `chrome.tabs.create` from one of its extension workers, and tell the profiles apart by `#profile_path` on `chrome://version`.
+- **`Extensions.triggerAction` takes a `tab` target of that profile**, from `Target.getTargets` with `filter: [{ type: "tab" }]`; a `page` target answers `Action can only be triggered on a tab target`.
+- **`chrome.runtime.reload()` leaves an extension loaded with `--load-extension` unloaded** in the profile that called it: its worker and its toolbar action are gone.
+- **A window frame must sit at least half inside the headless screen**, or `chrome.windows.update` answers `Bounds must be at least 50% within visible screen space`.
+- **A profile closes with its last window.** Its extension workers and their native messaging hosts stop with it.
 
 `cdp.mjs` carries `targets`, `extid` and `action`; its `open`, `eval`, `click`, `type` and `shot` commands predate agent-browser and are the slower way to do what `agent-browser` now does. Reach for it only for the extension work above.
 

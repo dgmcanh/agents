@@ -12,33 +12,29 @@ description: >-
 
 # Clean up a workspace
 
-Run from the workspace root. The run is a `chore` item on the board (the `board` skill), and every count and size below goes in its `evidence/`.
+Run from the workspace root. The run is a `chore` item on the board (the `board` skill): `add` it, `mv` it to in progress, then run the pass as code, never step by step:
 
-## 1. Measure before
+```bash
+bash "$HOME"/workspace/agents/skills/workspace-cleanup/scripts/cleanup.sh <item-id> [--yes]
+```
 
-Save `board.py check`, `du -sh .workspace/board/artifacts` and `df -h .` as `evidence/before.txt`. A `check` that fails before the run is fixed first, so a failure after it is the run's own.
+It saves every measure and output in the item's `evidence/`, prints one summary line per pass, and moves the item to `done` with that summary as the log note. `sh scripts/test_cleanup.sh` is its self-check.
 
-## 2. Prune the board
-
-`board.py prune` lists, changing nothing, each file it would take from work done 7 days ago or more, with the totals, then each idle one-off topic. The `board` skill's command table says what it takes and what it keeps.
-
-- **Ask once before `--yes`**, naming the totals, unless the user's ask named this pass. `--yes` moves each entry into a new `~/.Trash/board-prune-<time>-<suffix>/` folder, so the user can put one back until they empty the Trash.
-- **Save the listing** as `evidence/prune.txt` before `--yes`.
-- **An idle topic** goes only on the user's word per topic: copy `board.db` into the item folder, `board.py rm <topic>`, then move its folder to the same Trash folder.
-
-## 3. Compress what stays
-
-`board.py compact` compresses the large files of work done 60 days ago or more.
-
-## 4. Hand the rest to its owner
-
-| What | Owner |
+| Pass | What the script does |
 | --- | --- |
-| Worktrees and branches whose pull request merged | `repos-sync`, phase 3: `bash ../agents/scripts/repos-sync/prune.sh` reports, `--yes` removes; `sh` fails on its bash syntax |
-| Rust and Tauri build trees | `tauri-builds`, its "Cleanup" section |
-| Docker images, volumes and build cache | the workspace's own Docker skill, when it has one |
-| uv's cache, `~/.cache/uv`, shared by every workspace | this run: `uv cache prune` drops the cached environments and unused packages, and the next `uv run` rebuilds what it needs from what stays; no ask. Save its output in `evidence/` |
+| Measure before | `board.py check`, the board's `artifacts/` size and the free disk, as `before.txt`; a `check` that fails stops the run with exit 1, so a failure after it is the run's own |
+| Board prune | `board.py prune` lists, as `prune.txt`, what work done 7 days ago or more would lose; the `board` skill's command table says what it takes and keeps. With entries and no `--yes` it stops with exit 3 and an `ASK:` line, changing nothing |
+| Board compact | `board.py compact` compresses the large files of work done 60 days ago or more |
+| Merged worktrees | `repos-sync` phase 3, `prune.sh --yes`, which removes only what its own safety rules allow |
+| Rust build trees | `stale-targets.sh`, report only; the `tauri-builds` "Cleanup" section owns a delete |
+| uv cache | `uv cache prune`, shared by every workspace; the next `uv run` rebuilds what it needs |
+| Docker | names whether it runs and the size of `Docker.raw`; the workspace's own Docker skill owns the delete |
+| Measure after | the same measures as `after.txt`; a `check` that fails, or a failed worktree remove, exits 1 and leaves the item in progress |
 
-## 5. Measure after
+## What stays yours
 
-Save the same measures as `evidence/after.txt`. `check` exits 0, or the run is not done: a done item that lost its only proof gets the file back from the Trash folder. Report the space freed and what was kept, then `mv <id> done`.
+- **Exit 3**: ask once, naming the totals from the `ASK:` line, then re-run with `--yes`. Pass `--yes` on the first run when the user's ask named this pass. `--yes` moves each entry into a new `~/.Trash/board-prune-<time>-<suffix>/` folder, so the user can put one back until they empty the Trash.
+- **Exit 1 after the run**: a done item lost its only proof; put the file back from that Trash folder, then re-run.
+- **An idle topic** on the summary goes only on the user's word per topic: copy `board.db` into the item folder, `board.py rm <topic>`, then move its folder to the same Trash folder, and `log` it on the item.
+- **Docker** that is running, or not running with a large `Docker.raw`: offer the Docker skill's pass.
+- **Report** the summary lines: the space freed, and what was kept.

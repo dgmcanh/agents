@@ -10,7 +10,7 @@ Fails open on any internal error: a bug here must never wedge a session.
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import CODE, added_lines, in_scope, is_comment, is_script_metadata, touched  # noqa: E402
+from _common import CODE, added_lines, generated, in_scope, is_comment, is_script_metadata, touched  # noqa: E402
 
 LIMIT = 2
 # One line can carry a paragraph, so cap its width too. Generous: a real one-liner fits.
@@ -121,6 +121,8 @@ def post(data):
         try:
             text = open(p, encoding="utf-8", errors="replace").read()
         except OSError:
+            continue
+        if generated(p, text):
             continue
         found = offences(text, added_lines(p), p)
         if found:

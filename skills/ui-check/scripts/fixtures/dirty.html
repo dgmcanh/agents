@@ -40,6 +40,7 @@
   #hang { position: relative; width: 20px; height: 12px; margin: 40px 0 0 200px; background: #ccc } #hang > i { position: absolute; left: 10px; width: 16px; height: 12px; background: #333 }
   #framed { display: flex; align-items: center; gap: 8px; padding-bottom: 20px; border-top: 1px solid #999; border-bottom: 1px solid #999 }
 #srsw{display:inline-block}#srsw input{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%)}#srsw label{display:inline-block;width:80px;height:40px;line-height:40px;text-align:center}
+  #stripe > .row { padding-left: 8px } #stripe > .row:nth-child(odd) { background: #ddd } #stripe > .row:nth-child(3) { margin-left: 6px; padding-left: 2px }
 </style>
 <div id="instep"></div>
 <div id="txtrow">Label<span id="txtx"></span></div>
@@ -50,6 +51,7 @@
 <div id="gaps"><div class="box"></div><div class="box"></div><div class="box"></div><div class="box"></div></div>
 <div id="sizes"><div class="box"></div><div class="box"></div><div class="box"></div></div>
 <div id="edges"><div>row one</div><div>row two</div><div>row three</div></div>
+<div id="stripe"><div class="row">Row one</div><div class="row">Row two</div><div class="row">Row three</div><div class="row">Row four</div></div>
 <div id="edges-img"><div>row one</div><img alt="" width="40" height="12" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><div>row three</div></div>
 <label id="centre"><input type="radio" name="d">3</label>
 <div id="nest"><div></div></div>

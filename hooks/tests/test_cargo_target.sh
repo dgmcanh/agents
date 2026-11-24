@@ -16,6 +16,7 @@ ok "$(code "cd $X/wt && CARGO_TARGET_DIR=$X/main/target claude -p 'go'")" 2 "a s
 ok "$(code "export CARGO_TARGET_DIR=$X/main/target; cargo test")" 2 "an export is refused"
 ok "$(code "cd $X/wt && env CARGO_TARGET_DIR=\"$X/main/target\" cargo test")" 2 "a quoted value under env is refused"
 ok "$(err "cd $X/wt && CARGO_TARGET_DIR=$X/main/target cargo test" | grep -c "cp -c -R $(cd "$X" && pwd -P)/main/target $(cd "$X" && pwd -P)/wt/target")" 1 "the refusal names the seed command"
+ok "$(err "cd $X/wt && CARGO_TARGET_DIR=$X/main/target cargo test" | grep -ci 'nothing in this call ran')" 1 "the refusal says the chained steps did not run"
 ok "$(code "cd $X/wt && CARGO_TARGET_DIR=$X/wt/target cargo test")" 0 "the checkout's own target/ passes"
 ok "$(code "cd $X/main && CARGO_TARGET_DIR=target cargo test" "$X")" 0 "a relative target/ of the checkout passes"
 ok "$(code "cd $X/wt && CARGO_TARGET_DIR=$X/scratch/target cargo test")" 0 "a target/ outside every checkout passes"

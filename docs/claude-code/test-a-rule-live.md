@@ -31,4 +31,6 @@ This page is the runbook for proving that a rule in `CLAUDE.md` or `../agents/ru
 - The rules file names skills, docs and a board the scratch folder does not have. The session reports them blocked, on every rules file under test alike.
 - `--allowedTools "Bash(python3:*)"` does not match `PYTHONPATH=. python3 …`; the session reports that call denied.
 - A check that skips edits under a scratch path, as `dod-gate.py` does, sees no edit in these runs.
+- A session whose skill reads the user's settings, as `harness-change` does, reads the real `~/.claude*/settings.json` from the scratch folder. Pick an ask those files neither hold nor ban, or the verdict is `exists` or `conflicts` on every version.
+- A write to the fixture's own `.claude/settings.json` is declined in a headless run at `--permission-mode acceptEdits`.
 - A run on Opus 5.5 at `high` took 18 to 46 seconds and $0.19 to $0.32 for a fixture of a few files.

@@ -79,6 +79,11 @@ write_good() {
   tab 'src/new.ts|read|constants only' >> "$AREA/coverage.tsv"
   tab 'id|class|severity|verdict|where|what|rule|who|proof|refuter|score' > "$AREA/issues.tsv"
   tab 'A-1|rule|high|valid-impact|src/pay.handler.ts:20|a second pay is booked twice|one booking per order (spec 3.1)|shop checkout|P02|reviewer run 1|96' >> "$AREA/issues.tsv"
+  tab 'id|rule|source|area' > "$HUNT/rules.tsv"
+  tab 'X1|one booking per order|spec 3.1|A' >> "$HUNT/rules.tsv"
+  tab 'id|where|outcome' > "$AREA/rule-answers.tsv"
+  tab 'X1|src/pay.handler.ts:20|' >> "$AREA/rule-answers.tsv"
+  rm -f "$AREA/callers.tsv"
 }
 check() { out=$(uv run "$H" check "$HUNT" --lenses rule,money "$@" 2>&1); code=$?; }
 
@@ -122,11 +127,55 @@ check
 if [ "$code" = 1 ] && has "$out" "folder of no area: hunt-svc-Z"; then ok "check fails an area folder no manifest row names"
 else bad "check fails an area folder no manifest row names: exit $code: $out"; fi
 
+tb=$(printf '\t')
+breaks "a lead that ended as a spec question with no issue row" "spec-question is no outcome: E1 rule" "s/${tb}A-1\$/${tb}spec-question/" hunt-svc-A/leads.tsv
+breaks "a rule-missing issue with no severity" "A-1 has no severity" "s/${tb}high${tb}valid-impact/${tb}${tb}rule-missing/" hunt-svc-A/issues.tsv
+breaks "a rule with no source" "rule with no source: X1" 's/spec 3.1//' hunt-svc/rules.tsv
+breaks "a rule with no area" "rule with no area: X1" "s/${tb}A\$/${tb}-/" hunt-svc/rules.tsv
+breaks "a rule the area never answered" "rule with no answer: X1" '/^X1/d' hunt-svc-A/rule-answers.tsv
+breaks "a rule answered with neither a path:line nor no branch" "rule with an unknown where 'none': X1" 's|src/pay.handler.ts:20|none|' hunt-svc-A/rule-answers.tsv
+breaks "a rule with no branch that names no issue" "rule with no branch names no issue: X1" 's|src/pay.handler.ts:20|no branch|' hunt-svc-A/rule-answers.tsv
+
 write_good
-sed -i.bak 's/	A-1$/	spec-question/' "$AREA/leads.tsv"
+rm "$HUNT/rules.tsv"
 check
-if [ "$code" = 0 ]; then ok "check passes a lead that ended as a spec question"
-else bad "check passes a lead that ended as a spec question: exit $code: $out"; fi
+if [ "$code" = 1 ] && has "$out" "no rules.tsv"; then ok "check fails a hunt with no rules.tsv"
+else bad "check fails a hunt with no rules.tsv: exit $code: $out"; fi
+
+write_good
+sed -i.bak 's/valid-impact/rule-missing/' "$AREA/issues.tsv"
+sed -i.bak "s|src/pay.handler.ts:20${tb}\$|no branch${tb}A-1|" "$AREA/rule-answers.tsv"
+check
+if [ "$code" = 0 ] && has "$out" "rule-missing 1"; then ok "check passes a rule-missing issue that a rule with no branch names"
+else bad "check passes a rule-missing issue that a rule with no branch names: exit $code: $out"; fi
+if has "$out" "WARN driven by one case: src/pay.controller.ts"; then ok "check warns on a file driven by one case"
+else bad "check warns on a file driven by one case: $out"; fi
+
+# the contract lens needs a caller row; the data lens is asked of records and config keys only
+write_more() {
+  write_good
+  tab 'K1|record|mandates collection|src/new.ts:1|Q01' >> "$AREA/entry-points.tsv"
+  tab 'E1|contract|none||||' >> "$AREA/leads.tsv"
+  tab 'K1|data|none||||' >> "$AREA/leads.tsv"
+  tab 'entry|caller|sends' > "$AREA/callers.tsv"
+  tab 'E1|shop/src/checkout.ts:40|amount, iban; omits: address' >> "$AREA/callers.tsv"
+}
+more() { out=$(uv run "$H" check "$HUNT" --lenses rule,money,contract,data 2>&1); code=$?; }
+write_more; more
+if [ "$code" = 0 ]; then ok "check passes a record asked only the data lens and an entry point with a caller row"
+else bad "check passes a record asked only the data lens and an entry point with a caller row: exit $code: $out"; fi
+write_more; sed -i.bak '/^E1/d' "$AREA/callers.tsv"; more
+if [ "$code" = 1 ] && has "$out" "no caller row: E1"; then ok "check fails a contract answer with no caller row"
+else bad "check fails a contract answer with no caller row: exit $code: $out"; fi
+write_more; sed -i.bak '/^E1/d' "$AREA/callers.tsv"; sed -i.bak "s/contract${tb}none/contract${tb}n\/a/" "$AREA/leads.tsv"; more
+if [ "$code" = 0 ]; then ok "check passes a contract answer of n/a with no caller row"
+else bad "check passes a contract answer of n/a with no caller row: exit $code: $out"; fi
+write_more; sed -i.bak '/^K1/d' "$AREA/leads.tsv"; more
+if [ "$code" = 1 ] && has "$out" "no answer: K1 data" && ! has "$out" "no answer: K1 rule" && ! has "$out" "no answer: E1 data"; then ok "check fails a record the data lens never answered"
+else bad "check fails a record the data lens never answered: exit $code: $out"; fi
+write_more; sed -i.bak "s/${tb}Q01\$/${tb}gap/" "$AREA/entry-points.tsv"; more
+if [ "$code" = 0 ] && has "$out" "WARN gap: no read of K1"; then ok "check lists a record with no read path as a gap and still passes"
+else bad "check lists a record with no read path as a gap and still passes: exit $code: $out"; fi
 
 write_good
 sed -i.bak 's/read	constants only/gap	no case reaches it/' "$AREA/coverage.tsv"

@@ -20,7 +20,8 @@ CODE_REPO = re.compile(r"/(?:source|\.workspace/\.wt)/")
 MANUAL_TEST = re.compile(r'"skill":\s*"manual-test"|<command-name>/?manual-test<')
 UNTESTED = (
     "Definition of Done, before a commit in a source repo: a manual run of the change comes before its commit, "
-    "and this session has not loaded the `manual-test` skill. Load it, run the change by it, then repeat the same call "
+    "and this session has not loaded the `manual-test` skill. Nothing in this call ran, the steps chained before it "
+    "included. Load it, run the change by it, then repeat the same call "
     "unchanged. A commit that holds no code change: repeat the same call unchanged."
 )
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf|kt|swift)$")
@@ -66,7 +67,7 @@ MOVES = {
     ("shutil", "move"),
 }
 CHECK = re.compile(
-    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+test|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)"
+    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+(?:test|run\s+(?:test|lint|typecheck|check|gate|build))|bunx\s+(?:tsc|eslint|vitest|prettier|playwright)|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)"
 )
 # ponytail's skipped/risk line names what was not done, so it carries no done claim
 TRAILER = re.compile(r"\s*\**\s*(skipped|risks?|not checked|unchecked)\b", re.I)
@@ -126,7 +127,10 @@ def refuse_once(data, keys, title, what):
     fresh = [once(data.get("session_id"), hashlib.sha1(k.encode()).hexdigest()) for k in keys]
     if not any(fresh):
         return 0
-    head = f"Definition of Done, before {what}: meet each item of `## {title}` in {DOC_PATH}, then repeat the same call unchanged."
+    head = (
+        f"Definition of Done, before {what}: nothing in this call ran, the steps chained before it included. "
+        f"Meet each item of `## {title}` in {DOC_PATH}, then repeat the same call unchanged."
+    )
     print("\n".join([head] + items(title)), file=sys.stderr)
     return 2
 

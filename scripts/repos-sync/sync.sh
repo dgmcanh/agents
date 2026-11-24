@@ -11,7 +11,8 @@ repos=(source/*/)
 
 sync_repo() {
   local repo=$1 name=${1%/} out cur dirty ff skip br up tgt
-  if ! out=$(git -C "$repo" fetch --all --prune --tags 2>&1); then
+  local owner; owner=$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]([^/]+)/.*#\1#')
+  if ! out=$(as_owner "$owner" git -C "$repo" fetch --all --prune --tags 2>&1); then
     echo "$name: FETCH FAILED: $out"
     return
   fi

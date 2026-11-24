@@ -243,24 +243,31 @@ ok = ok and d["statuses"][0] == "todo" and "in progress" in d["open"] and d["roo
 ok = ok and "__BOARD_" not in html and 'src="http' not in html
 sys.exit(0 if ok else 1)
 EOF2
-det() { # the item's detail file as one "E|A <path> <kind>" line per file, evidence first
-  uv run python -c 'import json, sys; t = open(sys.argv[1]).read(); d = json.loads(t[t.index(",") + 1:t.rindex(")")])
-for f in sorted(d["files"], key=lambda f: not f["evidence"]): print("E" if f["evidence"] else "A", f["path"], f["kind"])' "$W/.workspace/board-detail/$(printf 'item:%s' "$1" | shasum | cut -c1-16).js"; }
+det() { # the item's files as board.html lists them, one "E|A <path>" line per file, evidence first
+  uv run python -c 'import json, re, sys
+d = json.loads(re.search(r"<script id=\"board-data\" type=\"application/json\">(.*?)</script>", open(sys.argv[1]).read(), re.S).group(1))
+det = next(i for i in d["items"] if i["id"] == sys.argv[2])["detail"]
+far = d["linked"].get(det.get("linked"), [{}, 0])[0]
+for tag, groups in (("E", det.get("evidence", {})), ("E", far), ("A", det.get("artifacts", {}))):
+    for folder, fs in groups.items():
+        for name, _ in fs: print(tag, (folder + "/" if folder else "") + name)
+print("more", *det.get("more", [0, 0]))' "$W/board.html" "$1"; }
 HD=$WR/artifacts/t/b/H-1; echo secret > "$HD/locked.md"; chmod 000 "$HD/locked.md"; mkfifo "$HD/pipe"
 ( wb view > /dev/null 2>&1; echo $? > "$T/view-rc" ) & vp=$!; sleep 5; kill $vp 2> /dev/null
 ok "$(cat "$T/view-rc" 2> /dev/null)" "0" "an unreadable file and a FIFO in an item folder leave the page build alone"
-ok "$(det H-1 | grep -c 'locked.md unreadable')$(det H-1 | grep -c pipe)" "10" "an unreadable file is named as unreadable, a FIFO is not listed"
+ok "$(det H-1 | grep -c '^A locked.md')$(det H-1 | grep -c pipe)" "10" "an unreadable file is listed by its name, a FIFO is not listed"
 chmod 600 "$HD/locked.md"; rm "$HD/locked.md" "$HD/pipe"
-mkdir -p "$HD/bulk" "$HD/evidence"; for i in $(seq 1 401); do : > "$HD/bulk/f$i.txt"; done; echo proof > "$HD/evidence/run.md"; wb view > /dev/null 2>&1
-ok "$(det H-1 | grep -c '^E evidence/run.md')$(det H-1 | wc -l | tr -d ' ')" "1400" "evidence stays listed when the item folder holds more than the listed files"
+mkdir -p "$HD/bulk" "$HD/evidence"; for i in $(seq 1 101); do : > "$HD/bulk/f$i.txt"; done; echo proof > "$HD/evidence/run.md"; wb view > /dev/null 2>&1
+ok "$(det H-1 | grep -c '^E evidence/run.md')$(det H-1 | grep -c '^[EA] ') $(det H-1 | grep '^more')" "1100 more 0 2" "evidence stays listed when the item folder holds more than the listed files, and the unlisted rest is counted as artifacts"
 rm -r "$HD/bulk" "$HD/evidence"; mkdir -p "$WR/artifacts/t/b/H-2" "$W/proof"; echo p > "$W/proof/run.md"; echo card > "$W/t.prompt.md"; echo d > "$HD/draft-notes.md"
 wb add t b H-2 --title sibling --status in-progress --owner o > /dev/null; echo s > "$WR/artifacts/t/b/H-2/s.md"
-wb mv H-1 in-progress --evidence "../../../../../../proof/run.md#case-1" > /dev/null; ok "$(det H-1 | grep -c '^E proof/run.md text')" "1" "an evidence path with an anchor lists its file as evidence"
+wb mv H-1 in-progress --evidence "../../../../../../proof/run.md#case-1" > /dev/null; ok "$(det H-1 | grep -c '^E proof/run.md$')" "1" "an evidence path with an anchor lists its file as evidence"
 wb mv H-1 in-progress --evidence "../../../../../../t.prompt.md" > /dev/null; ok "$(det H-1 | grep -c 'prompt')" "0" "a park card named as the evidence path is not shown as evidence"
 wb mv H-1 in-progress --evidence ".." > /dev/null; ok "$(det H-1 | grep -c '^E')$(det H-1 | grep -c 's.md')" "00" "an evidence path above the item folder lists no sibling's files"
-ok "$(det H-1 | grep -c draft)" "0" "a draft-named file is never read into the detail"
+ok "$(det H-1 | grep -c draft)" "0" "a draft-named file is never listed"
+ok "$(ls -A "$W/.workspace" | tr '\n' ',')" "board," "a board write generates nothing under .workspace/ but the board itself"
 rm -r "$WR/artifacts/t/b/H-2" "$W/proof" "$W/t.prompt.md" "$HD/draft-notes.md"
-ok "$(grep -c '"items": \[\]' "$W0/board.html")" "1" "view on a board with no database embeds an empty row list"
+ok "$(grep -c '"items": *\[\]' "$W0/board.html")" "1" "view on a board with no database embeds an empty row list"
 ok "$(wb url t)" "file://$W/board.html?topic=t" "url prints board.html filtered to a topic"
 ok "$(wb url t --q 'a b' --defects --closed)" "file://$W/board.html?topic=t&q=a+b&defects=1&closed=1" "url carries the search and both switches"
 ok "$(wb url)" "file://$W/board.html" "url with no filter prints the bare page"
@@ -382,6 +389,7 @@ ok "$(f DPT-1 jira):$(f DPT-1 status):$(f DPT-1 owner)" "DPT-1:in progress:dev" 
 b show old > /dev/null 2>&1; ok $? 1 "the old id is gone after rename"
 ok "$(b show DPT-1 | grep -c 'added\|renamed from old')" "2" "rename keeps the log and adds a line naming the old id"
 ok "$(f D-9 fixes)" "DPT-1" "rename repoints a defect's fixes"
+b rename D-9 D-9 --jira DPT-7 > /dev/null; ok "$?:$(f D-9 jira):$(f D-9 fixes)" "0:DPT-7:DPT-1" "rename to the same id with --jira sets only the ticket"
 ok "$([ -f "$R/artifacts/t/c/DPT-1/evidence/a.png" ] && [ ! -d "$R/artifacts/t/c/old" ] && echo moved)" "moved" "rename moves the item folder"
 b add t c taken --title t > /dev/null; b rename DPT-1 taken > /dev/null 2>&1; ok $? 1 "rename onto a taken id is refused"
 ok "$(f DPT-1 status)" "in progress" "a refused rename leaves the item alone"

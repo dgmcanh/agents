@@ -104,7 +104,8 @@ def main():
                 f"Refused: CARGO_TARGET_DIR names the target/ of {owner}, another checkout than {mine}. Cargo names a "
                 "workspace member's build by its path inside the workspace, so the checkouts swap binaries and "
                 f"build-script runs (tauri-builds skill). Seed this checkout's own: cp -c -R {owner}/target "
-                f"{mine}/target, then build with no CARGO_TARGET_DIR.",
+                f"{mine}/target, then build with no CARGO_TARGET_DIR. Nothing in this call ran, the steps chained "
+                "before it included.",
                 file=sys.stderr,
             )
             return 2

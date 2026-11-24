@@ -1,37 +1,13 @@
-"""The detail files of the board page: per item its evidence and other artifacts, per doc its text, each a small script
-the page loads when a person opens the item, so board.html stays small and file:// needs no server."""
+"""The detail lists of the board page: per item its evidence, its other artifacts and its docs, as paths the page shows
+straight from the workspace, so a board write generates nothing but board.html."""
 
-import contextlib
-import hashlib
-import json
+import collections
 import os
 import re
 import stat
-import time
 
-TEXT_CAP = 200_000  # bytes of one file shown
-ITEM_CAP = 3_000_000  # bytes of text shown per item
-FILE_CAP = 400  # files listed per item
-MEDIA = {
-    ".png": "image",
-    ".jpg": "image",
-    ".jpeg": "image",
-    ".gif": "image",
-    ".webp": "image",
-    ".svg": "image",
-    ".pdf": "frame",
-    ".html": "frame",
-    ".htm": "frame",
-    ".webm": "video",
-    ".mp4": "video",
-    ".mov": "video",
-}
+FILE_CAP = 100  # files listed per item
 SKIP_DIRS = {".terraform", "Code Cache", "Cache_Data", "GPUCache", "node_modules", ".git"}
-VERSION = "1"
-
-
-def name(key):
-    return hashlib.sha1(key.encode()).hexdigest()[:16] + ".js"
 
 
 def skipped(n):
@@ -56,117 +32,33 @@ def files(top):
     return out
 
 
-def text(path, size, tail=False):
-    """The file's text, its last TEXT_CAP bytes for a log, or None for a binary."""
-    with open(path, "rb") as f:
-        if tail and size > TEXT_CAP:
-            f.seek(size - TEXT_CAP)
-        raw = f.read(TEXT_CAP)
-    return None if b"\0" in raw[:8192] else raw.decode("utf-8", "replace")
+def grouped(found, base):
+    """The files as {folder: [[name, size], ...]}, each folder relative to base and '' for base itself."""
+    out = collections.defaultdict(list)
+    for p, st in found:
+        rel = os.path.relpath(p, base)
+        out[os.path.dirname(rel)].append([os.path.basename(rel), st.st_size])
+    return out
 
 
-def entry(ws, path, st, budget):
-    ext = os.path.splitext(path)[1].lower()
-    e = dict(src=os.path.relpath(path, ws), size=st.st_size, kind=MEDIA.get(ext, "text"))
-    if ext == ".zst":
-        e["kind"] = "zst"
-    elif e["kind"] == "text":
-        if budget[0] <= 0:
-            e["kind"] = "over"
-            return e
-        try:
-            t = text(path, st.st_size, tail=ext == ".log")
-        except OSError:  # unreadable, or gone since the walk
-            e["kind"] = "unreadable"
-            return e
-        if t is None:
-            e["kind"] = "binary"
-        else:
-            e["text"], e["cut"] = t, st.st_size > TEXT_CAP
-            budget[0] -= len(t)
-    return e
-
-
-def section(body, anchor):
-    """The heading the GitHub anchor names, down to the next heading of its level or higher; the whole body for none."""
-    if not anchor:
-        return body
-    lines, fence, start, level = body.split("\n"), False, None, 0
-    for i, ln in enumerate(lines):
-        if ln.startswith("```"):
-            fence = not fence
-        m = not fence and re.match(r"(#{1,6})\s+(.*)", ln)
-        if not m:
-            continue
-        if start is not None and len(m[1]) <= level:
-            return "\n".join(lines[start:i])
-        if start is None and re.sub(r"[^\w\- ]", "", m[2].strip().lower()).replace(" ", "-") == anchor:
-            start, level = i, len(m[1])
-    return "\n".join(lines[start:]) if start is not None else body
-
-
-def doc(ws, ref):
-    """A docs reference (a file, a file#anchor or a folder) as {ref, src, text} or {ref, missing}."""
-    path, _, anchor = ref.partition("#")
+def doc_src(ws, ref):
+    """What a docs reference opens: the file, a folder's README.md or index.md, else the folder; None when missing."""
+    path = ref.partition("#")[0].rstrip("/")
     full = os.path.normpath(os.path.join(ws, path))
     if os.path.isdir(full):
-        readme = next(
-            (os.path.join(full, n) for n in ("README.md", "index.md") if os.path.isfile(os.path.join(full, n))), None
-        )
-        if not readme:
-            names = sorted(os.path.relpath(p, full) for p, _ in files(full) if p.endswith(".md"))
-            return dict(ref=ref, src=path, text="\n".join(f"- {n}" for n in names[:FILE_CAP]) or "(an empty folder)")
-        full, path = readme, os.path.relpath(readme, ws)
-    try:
-        size = os.path.getsize(full)
-        t = text(full, size) or "" if os.path.isfile(full) else None
-    except OSError:
-        t = None
-    if t is None:
-        return dict(ref=ref, missing=True)
-    return dict(ref=ref, src=path, text=section(t, anchor), cut=size > TEXT_CAP)
-
-
-def write(out, file, payload):
-    tmp = os.path.join(out, f"{file}.{os.getpid()}.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        body = json.dumps(payload).replace("</", "<\\/")
-        f.write(f"boardDetail({json.dumps(file)}, {body});\n")
-    os.replace(tmp, os.path.join(out, file))
+        names = (n for n in ("README.md", "index.md") if os.path.isfile(os.path.join(full, n)))
+        return os.path.join(path, next(names, ""))
+    return path if os.path.isfile(full) else None
 
 
 def build(root, conn, items, folder):
-    """Writes <root>/../board-detail/<hash>.js for each item and doc whose files changed, deletes the rest, and puts the
-    detail fields on each item: its file, its evidence and artifact counts, and its doc files."""
-    ws, out = os.path.dirname(os.path.dirname(root)), os.path.join(os.path.dirname(root), "board-detail")
-    os.makedirs(out, exist_ok=True)
-    start = time.time()
-    try:
-        index = json.load(open(os.path.join(out, "index.json"), encoding="utf-8"))
-    except OSError, ValueError:
-        index = {}
+    """Puts the detail on each item: its folder, its evidence and other artifacts as file lists, the count each list
+    leaves out, and its docs.
+    Returns the lists of the evidence paths outside an item folder, {path: [files, unlisted count]}, each kept once."""
+    ws = os.path.dirname(os.path.dirname(root))
     docs_of = {(None, r["id"]): r["docs"] for r in conn.execute("select id, docs from topic")}
     docs_of |= {(r["topic"], r["id"]): r["docs"] for r in conn.execute("select topic, id, docs from block")}
-    keep = {"index.json"}
-
-    def emit(key, parts, make):
-        file = name(key)
-        sig = hashlib.sha1(json.dumps([VERSION, parts]).encode()).hexdigest()
-        if index.get(file) != sig or not os.path.exists(os.path.join(out, file)):
-            write(out, file, make())
-            index[file] = sig
-        keep.add(file)
-        return file
-
-    done_docs = {}
-
-    def doc_file(ref):
-        if ref not in done_docs:
-            full = os.path.join(ws, ref.partition("#")[0])
-            stamp = [(p, s.st_mtime_ns) for p, s in files(full)] if os.path.exists(full) else None
-            done_docs[ref] = emit("doc:" + ref, [ref, stamp], lambda: doc(ws, ref))
-        return done_docs[ref]
-
+    srcs, shared = {}, {}
     for it in items:
         d = folder(root, it)
         linked = it["evidence"].partition("#")[0]  # resolved as has_evidence in board.py resolves it
@@ -174,49 +66,33 @@ def build(root, conn, items, folder):
         if ev and (linked.endswith(".prompt.md") or (d + os.sep).startswith(ev + os.sep)):
             ev = None
         found = files(d) if os.path.isdir(d) else []
-        if ev and not ev.startswith(d + os.sep):
-            found += files(ev)
+        outside = os.path.relpath(ev, ws) if ev and not ev.startswith(d + os.sep) else ""
+        if outside and outside not in shared:
+            far = files(ev)
+            shared[outside] = [grouped(far[:FILE_CAP], ws), max(len(far) - FILE_CAP, 0)]
         is_ev = lambda p: (
             p.startswith(os.path.join(d, "evidence") + os.sep) or (ev and (p == ev or p.startswith(ev + os.sep)))
         )
-        found = sorted(found, key=lambda f: not is_ev(f[0]))[:FILE_CAP]
-        parts = [(p, s.st_size, s.st_mtime_ns) for p, s in found]
-
-        def make():
-            budget = [ITEM_CAP]
-            fs = [
-                dict(
-                    entry(ws, p, s, budget),
-                    evidence=bool(is_ev(p)),
-                    path=os.path.relpath(p, d) if p.startswith(d + os.sep) else os.path.relpath(p, ws),
-                )
-                for p, s in found
-            ]
-            return dict(id=it["id"], folder=os.path.relpath(d, ws), files=sorted(fs, key=lambda f: f["path"]))
-
+        listed = sorted(found, key=lambda f: not is_ev(f[0]))[:FILE_CAP]
+        proofs, shown = (sum(1 for f in fs if is_ev(f[0])) for fs in (found, listed))
+        unlisted = [proofs - shown, len(found) - proofs - (len(listed) - shown)]
+        det = dict(
+            folder=os.path.relpath(d, ws),
+            evidence=grouped([f for f in listed if is_ev(f[0])], d),
+            artifacts=grouped([f for f in listed if not is_ev(f[0])], d),
+            linked=outside,
+            more=unlisted if any(unlisted) else None,
+            docs=[],
+        )
         refs = [
             ("Plan row", it["rows"]),
             ("Block doc", docs_of.get((it["topic"], it["block"]), "")),
             ("Topic doc", docs_of.get((None, it["topic"]), "")),
         ]
-        docs = []
         for label, ref in refs:
-            if ref and not re.match(r"\w+://", ref) and ref not in (x["ref"] for x in docs):
-                docs.append(dict(label=label, ref=ref, file=doc_file(ref)))
-        it["detail"] = dict(
-            file=emit("item:" + it["id"], [it["id"], d, ev, parts], make),
-            docs=docs,
-            evidence=sum(1 for p, _ in found if is_ev(p)),
-            artifacts=sum(1 for p, _ in found if not is_ev(p)),
-        )
-    for f in os.listdir(out):
-        gone = os.path.join(out, f)
-        # a file newer than this build is another session's, for an item this one has not read
-        with contextlib.suppress(FileNotFoundError):
-            if f not in keep and not f.endswith(".tmp") and os.path.getmtime(gone) < start:
-                os.remove(gone)
-                index.pop(f, None)
-    tmp = os.path.join(out, f"index.json.{os.getpid()}.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(index, f)
-    os.replace(tmp, os.path.join(out, "index.json"))
+            if ref and not re.match(r"\w+://", ref) and ref not in (x["ref"] for x in det["docs"]):
+                if ref not in srcs:
+                    srcs[ref] = doc_src(ws, ref)
+                det["docs"].append(dict(label=label, ref=ref, src=srcs[ref]))
+        it["detail"] = {k: v for k, v in det.items() if v}
+    return {k: v for k, v in shared.items() if v[0]}

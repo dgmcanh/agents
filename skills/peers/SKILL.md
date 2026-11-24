@@ -1,6 +1,6 @@
 ---
 name: peers
-description: Start, drive, watch and stop peer Claude Code sessions with peerctl, and find and message any live session on this machine, whichever Claude account it runs on. Load it before you start a peer, before you message another session, when `ListAgents` does not show a session the user names, and when the user says "start a peer", "say hello to session NAME", "message session NAME", "list the sessions" or "which sessions are running". Not for parking a topic: the `park` skill owns that.
+description: Start, drive, watch and stop peer Claude Code sessions with peerctl, and find and message any live session on this machine, whichever Claude account it runs on. Load it before you start a peer, before you message another session, when `ListAgents` does not show a session the user names, and when the user says "start a peer", "say hello to session NAME", "message session NAME", "list the sessions" or "which sessions are running". Not for parking a topic (the `park` skill), and not for handing a build to a peer and watching it (the `peer-build` skill).
 ---
 
 # Peers

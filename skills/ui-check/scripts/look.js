@@ -248,12 +248,16 @@
           if (spread(gaps) > 1) say('uneven-gaps', 'bad', el, { axis: 'y', gaps }, `the gaps between the ${kids.length} stacked children are ${gaps.join(', ')}px`)
         }
         if (column) {
-          const lead = (k) => { if (boxed(k)) return rect(k).left; const tb = textBox(k); const first = k.firstElementChild; return tb ? tb.rect.left : first && visible(first) ? rect(first).left : rect(k).left }
+          // rows of one kind where only some carry a fill or a border: a lit row's state, so each row is read by its text
+          const lit = sameKind(kids) && kids.some(boxed) && !kids.every(boxed)
+          const lead = (k) => { if (boxed(k) && !lit) return rect(k).left; const tb = textBox(k); const first = k.firstElementChild; return tb ? tb.rect.left : first && visible(first) ? rect(first).left : rect(k).left }
           // a bare child (no element, no text, no image, not a replaced element: a handle drawing a pill in ::before) has no edge to share
           const bare = (k) => !k.children.length && !textNodes(k).length && !k.matches('img, input, select, textarea, svg, video, canvas, iframe') && cs(k).backgroundImage === 'none'
           const lefts = kids.filter((k) => !bare(k)).map((k) => Math.round(lead(k) * 10) / 10)
           const s = spread(lefts)
           if (s > 1 && s < 12) say('misaligned-edges', 'bad', el, { lefts }, `the content of stacked children starts at ${[...new Set(lefts)].join(', ')}px, ${s}px apart, so the rows share no left edge`)
+          const fills = lit ? kids.filter(boxed).map((k) => Math.round(rect(k).left * 10) / 10) : []
+          if (spread(fills) > 1 && spread(fills) < 12) say('misaligned-edges', 'bad', el, { lefts: fills }, `the fills of stacked rows start at ${[...new Set(fills)].join(', ')}px, ${spread(fills)}px apart, so the rows share no left edge`)
         }
         if (/grid/.test(c.display) && c.gridTemplateColumns.split(' ').length >= 2 && kids.length >= 3 && sameKind(kids)) {
           const ws = rs.map((k) => Math.round(k.width)), hs = rs.map((k) => Math.round(k.height))

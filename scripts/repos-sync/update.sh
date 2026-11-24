@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Merge each open PR's own base into its head and push it back; the repos-sync skill, phase 2, says the rest.
-# Args: zero or more PR URLs; zero = every open PR the gh user opened.
+# Args: zero or more PR URLs; zero = every open PR any logged-in gh account opened.
 set -uo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 
@@ -30,13 +30,19 @@ done > "$map"
 if [ $# -gt 0 ]; then
   prs="$*"
 else
-  prs=$(gh search prs --author=@me --state=open --limit 50 --json url --jq '.[].url')
+  logins=$(gh auth status -h github.com --json hosts --jq '.hosts["github.com"][].login' 2>/dev/null)
+  prs=$(for u in ${logins:-@active}; do
+    as_owner "$u" gh search prs --author=@me --state=open --limit 50 --json url --jq ".[].url + \"|$u\""
+  done)
   [ -z "$prs" ] && { echo "no open PRs"; exit 0; }
 fi
 
 # --- collect what is actually updatable ---
 for pr in $prs; do
-  meta=$(gh pr view "$pr" --json number,state,headRefName,baseRefName,headRepositoryOwner,headRepository,isCrossRepository 2>/dev/null) || { echo "SKIP $pr: cannot read PR"; continue; }
+  # url|login from the search: the account that opened it reads and pushes it; a URL given by hand uses its owner
+  acct=${pr#*|}; pr=${pr%%|*}
+  [ "$acct" = "$pr" ] && acct=$(echo "$pr" | sed -E 's#.*github.com/([^/]+)/.*#\1#')
+  meta=$(as_owner "$acct" gh pr view "$pr" --json number,state,headRefName,baseRefName,headRepositoryOwner,headRepository,isCrossRepository 2>/dev/null) || { echo "SKIP $pr: cannot read PR"; continue; }
   num=$(echo "$meta"    | jq -r .number)
   state=$(echo "$meta"  | jq -r .state)
   head=$(echo "$meta"   | jq -r .headRefName)
@@ -54,7 +60,7 @@ for pr in $prs; do
 
   head_url="https://github.com/$slug.git"
   [ "$cross" = true ] && head_url="https://github.com/$howner/$hrepo.git"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pr" "$num" "$head" "$base" "$slug" "$head_url" "$repo" >> "$queue"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$pr" "$num" "$head" "$base" "$slug" "$head_url" "$repo" "$acct" >> "$queue"
 done
 [ -s "$queue" ] || { echo "nothing to update"; exit 0; }
 
@@ -68,9 +74,9 @@ while [ -s "$queue" ]; do
 done
 
 # --- update, in that order ---
-while IFS=$'\t' read -r pr num head base slug head_url repo; do
+while IFS=$'\t' read -r pr num head base slug head_url repo acct; do
   wt="$work/$(echo "$slug" | tr / -)-$num"
-  git -C "$repo" fetch -q "$head_url" "$head" || { echo "FAIL $pr: fetch head"; continue; }
+  as_owner "$acct" git -C "$repo" fetch -q "$head_url" "$head" || { echo "FAIL $pr: fetch head"; continue; }
   head_sha=$(git -C "$repo" rev-parse FETCH_HEAD)
 
   if [ -d "$wt" ]; then
@@ -82,12 +88,12 @@ while IFS=$'\t' read -r pr num head base slug head_url repo; do
 
   # push local commits the remote head lacks first, fast-forward only, so the PR carries them before the merge
   push_note=""
-  case $(push_local "$repo" "$head" "$head_url" "$head_sha") in
+  case $(as_owner "$acct" push_local "$repo" "$head" "$head_url" "$head_sha") in
     pushed)   head_sha=$(git -C "$repo" rev-parse "refs/heads/$head"); push_note=" + pushed local $head" ;;
     diverged) push_note=" (local $head diverged, not pushed)" ;;
     fail)     echo "FAIL $pr: pushing local $head rejected (remote moved?)"; continue ;;
   esac
-  git -C "$repo" fetch -q origin "$base" || { echo "FAIL $pr: fetch base"; continue; }
+  as_owner "$acct" git -C "$repo" fetch -q origin "$base" || { echo "FAIL $pr: fetch base"; continue; }
   base_sha=$(git -C "$repo" rev-parse FETCH_HEAD)
   base_note=$(ff_local "$repo" "$base" "$base_sha")
 
@@ -100,7 +106,7 @@ while IFS=$'\t' read -r pr num head base slug head_url repo; do
   git -C "$repo" worktree add -q --detach "$wt" "$head_sha" || { echo "FAIL $pr: worktree"; continue; }
 
   if git -C "$wt" merge --no-edit "$base_sha" >/dev/null 2>&1; then
-    if git -C "$wt" push -q "$head_url" "HEAD:refs/heads/$head"; then
+    if as_owner "$acct" git -C "$wt" push -q "$head_url" "HEAD:refs/heads/$head"; then
       merged=$(git -C "$wt" rev-parse HEAD)
       echo "OK   $pr: merged $base into $head, pushed$push_note$(ff_local "$repo" "$head" "$merged")$base_note"
       git -C "$repo" worktree remove --force "$wt"

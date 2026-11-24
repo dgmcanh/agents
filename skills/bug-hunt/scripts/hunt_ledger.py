@@ -4,15 +4,16 @@
 # ///
 """The ledger of a bug hunt: build the file manifest, and check that no file, entry point, lens or lead was left out."""
 
-import csv, fnmatch, glob, os, subprocess, sys
+import csv, fnmatch, glob, os, re, subprocess, sys
 from collections import Counter
 
-LENSES = ["rule", "money", "state", "race", "error", "access", "input", "perf"]
+LENSES = ["rule", "money", "state", "race", "error", "access", "input", "perf", "contract", "data"]
 EXCLUDE = ["*.spec.*", "*.test.*", "*__tests__/*", "*__mocks__/*"]
 STATUSES = {"driven", "read", "dead", "not-runnable", "gap"}
-VERDICTS = {"valid-impact", "valid-latent", "invalid", "duplicate", "unconfirmed"}
+VERDICTS = {"valid-impact", "valid-latent", "rule-missing", "invalid", "duplicate", "unconfirmed"}
 SEVERITIES = {"high", "med", "low"}
-KINDS = {"route", "webhook", "consumer", "job", "command", "migration", "screen", "action"}
+DATA_KINDS = {"record", "config"}
+KINDS = {"route", "webhook", "consumer", "job", "command", "migration", "screen", "action"} | DATA_KINDS
 USAGE = """usage: hunt_ledger.py <command> ...
   manifest <target dir> <hunt folder> [--exclude GLOB,GLOB] [--head]
         write manifest.tsv: every file tracked under the target, test files left out. The first run records HEAD;
@@ -69,7 +70,7 @@ def manifest(target, hunt, exclude, head):
     )
 
 
-def check_area(hunt, area, mine, paths, lenses, seen_ids, classes, fails, warns):
+def check_area(hunt, area, mine, paths, lenses, rules, seen_ids, classes, fails, warns):
     folder = f"{hunt}-{area}"
     if not os.path.isdir(folder):
         fails.append(f"area {area}: no folder {os.path.basename(folder)}")
@@ -77,6 +78,8 @@ def check_area(hunt, area, mine, paths, lenses, seen_ids, classes, fails, warns)
     cov = rows(os.path.join(folder, "coverage.tsv"))[1] or []
     leads = rows(os.path.join(folder, "leads.tsv"))[1] or []
     issues = rows(os.path.join(folder, "issues.tsv"))[1] or []
+    callers = {c["entry"] for c in rows(os.path.join(folder, "callers.tsv"))[1] or []}
+    ruled = {r["id"]: r for r in rows(os.path.join(folder, "rule-answers.tsv"))[1] or []}
 
     if not entries:
         fails.append(f"area with no entry point: {area}")
@@ -90,6 +93,8 @@ def check_area(hunt, area, mine, paths, lenses, seen_ids, classes, fails, warns)
             fails.append(f"entry point outside the manifest: {e['id']} {e['where']}")
         if not e["cases"]:
             fails.append(f"entry point with no case: {e['id']}")
+        if e["kind"] in DATA_KINDS and e["cases"] == "gap":
+            warns.append(f"gap: no read of {e['id']}")
 
     covered = Counter(c["path"] for c in cov)
     fails += [f"no coverage row: {p}" for p in mine if p not in covered]
@@ -103,6 +108,8 @@ def check_area(hunt, area, mine, paths, lenses, seen_ids, classes, fails, warns)
             fails.append(f"coverage row with no case or reason: {c['path']}")
         if c["status"] == "gap":
             warns.append(f"gap: {c['path']} ({c['by']})")
+        if c["status"] == "driven" and re.fullmatch(r"[\w:]+", c["by"]):
+            warns.append(f"driven by one case: {c['path']} ({c['by']})")
 
     ids = {i["id"] for i in issues}
     for i in issues:
@@ -111,15 +118,31 @@ def check_area(hunt, area, mine, paths, lenses, seen_ids, classes, fails, warns)
             fails.append(f"unknown verdict '{i['verdict']}': {i['id']}")
         if i["class"] not in [*lenses, "dead", "test"]:
             fails.append(f"unknown class '{i['class']}': {i['id']}")
-        if i["verdict"].startswith("valid"):
+        if i["verdict"].startswith("valid") or i["verdict"] == "rule-missing":
             missing = [k for k in ("severity", "where", "rule", "who", "proof", "refuter", "score") if not i.get(k)]
             fails += [f"{i['id']} has no {k}" for k in missing]
             if i.get("severity") and i["severity"] not in SEVERITIES:
                 fails.append(f"unknown severity '{i['severity']}': {i['id']}")
 
+    for r in rules:
+        where = ruled.get(r["id"], {}).get("where")
+        if not r.get("source"):
+            fails.append(f"rule with no source: {r['id']}")
+        if not where:
+            fails.append(f"rule with no answer: {r['id']}")
+        elif where == "no branch":
+            if ruled[r["id"]].get("outcome") not in ids:
+                fails.append(f"rule with no branch names no issue: {r['id']}")
+        elif not re.search(r":\d", where):
+            fails.append(f"rule with an unknown where '{where}': {r['id']}")
+
     entry_ids = {e["id"] for e in entries}
-    answered = {(lead["entry"], lead["lens"]) for lead in leads}
-    fails += [f"no answer: {e} {lens}" for e in sorted(entry_ids) for lens in lenses if (e, lens) not in answered]
+    answers = {(lead["entry"], lead["lens"]): lead["answer"] for lead in leads}
+    for e in sorted(entries, key=lambda e: e["id"]):
+        asked = [lens for lens in lenses if (lens == "data") == (e["kind"] in DATA_KINDS)]
+        fails += [f"no answer: {e['id']} {lens}" for lens in asked if (e["id"], lens) not in answers]
+        if answers.get((e["id"], "contract"), "n/a") != "n/a" and e["id"] not in callers:
+            fails.append(f"no caller row: {e['id']}")
     for lead in leads:
         name = f"{lead['entry']} {lead['lens']}"
         if lead["entry"] not in entry_ids:
@@ -129,7 +152,9 @@ def check_area(hunt, area, mine, paths, lenses, seen_ids, classes, fails, warns)
         if lead["answer"] != "lead":
             continue
         fails += [f"lead with no {k}: {name}" for k in ("where", "claim", "case", "outcome") if not lead.get(k)]
-        if lead.get("outcome") and lead["outcome"] not in ("no-bug", "spec-question") and lead["outcome"] not in ids:
+        if lead.get("outcome") == "spec-question":
+            fails.append(f"spec-question is no outcome: {name} takes a rule-missing issue row")
+        elif lead.get("outcome") and lead["outcome"] != "no-bug" and lead["outcome"] not in ids:
             fails.append(f"lead names a missing issue: {lead['outcome']}")
 
     status = ", ".join(f"{k} {n}" for k, n in sorted(Counter(c["status"] for c in cov).items()))
@@ -161,10 +186,16 @@ def check(hunt, lenses, only):
     if only and only not in areas:
         sys.exit(f"no area {only} in the manifest")
 
+    rules = rows(os.path.join(hunt, "rules.tsv"))[1]
+    if rules is None:
+        fails.append("no rules.tsv: write the outside rules, or the header alone with the reason in scope.md")
+    fails += [f"rule with no area: {r['id']}" for r in rules or [] if r["area"] not in areas]
+
     seen_ids, classes = set(), Counter()
     for area in [only] if only else areas:
         mine = [r["path"] for r in man if r["area"] == area]
-        check_area(hunt, area, mine, paths, lenses, seen_ids, classes, fails, warns)
+        mine_rules = [r for r in rules or [] if r["area"] == area]
+        check_area(hunt, area, mine, paths, lenses, mine_rules, seen_ids, classes, fails, warns)
 
     warns += [f"no issue under lens: {lens}" for lens in lenses if not classes[lens]]
     for w in warns:

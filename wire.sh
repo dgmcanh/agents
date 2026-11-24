@@ -39,7 +39,7 @@ else
 fi
 
 # Nothing in these is workspace-specific, so each is one directory link.
-for s in artifact-write park peers grind planning-work claim-verify board tauri-builds remove-project mac-uninstall workspace-cleanup test-design repos-sync harness-learn harness-sync harness-change intake ui-check bug-hunt backup; do
+for s in artifact-write park peers peer-build grind planning-work claim-verify board tauri-builds remove-project mac-uninstall workspace-cleanup test-design repos-sync harness-learn harness-sync harness-change intake ui-check bug-hunt backup; do
   link ".claude/skills/$s" "../../../agents/skills/$s"
 done
 
@@ -66,7 +66,7 @@ for f in .python-version ruff.toml; do
   fi
 done
 
-for f in confidence.md llm-confidence-reference.md mermaid-diagrams.md plain-english-example.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md ui-check-reference.md board-reference.md board opus-5-5-effort-medium-vs-high-2026-10-24.md; do
+for f in confidence.md llm-confidence-reference.md plain-english-example.md claude-code definition-of-done.md work-size.md subagent-reference.md test-case-reference.md ui-check-reference.md board-reference.md board opus-5-5-effort-medium-vs-high-2026-10-24.md; do
   link ".claude/docs/$f" "../../../agents/docs/$f"
 done
 
@@ -140,19 +140,6 @@ for g in pre:
         if not any(h.get("command") == GATE for h in g.get("hooks", [])):
             g["hooks"].append({"type": "command", "command": GATE})
         break
-# no (<person>, <date>) tag in a rule file: refused on Edit/Write, re-read after a Bash write
-ATTR = cmd("no-attribution.py")
-for g in pre:
-    if g.get("matcher") == "Edit|MultiEdit|Write|Read":
-        if not any(h.get("command") == ATTR for h in g.get("hooks", [])):
-            g["hooks"].append({"type": "command", "command": ATTR})
-        break
-if not any(h.get("command") == ATTR for g in post for h in g.get("hooks", [])):
-    group = next((g for g in post if g.get("matcher") == "Bash"), None)
-    if group is None:
-        group = {"matcher": "Bash", "hooks": []}
-        post.append(group)
-    group["hooks"].append({"type": "command", "command": ATTR})
 # the UI rules, stated on a session's first UI-file edit; the Bash group covers a shell write
 UIR = cmd("ui-rules.py")
 for g in pre:
@@ -179,20 +166,12 @@ for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "Pr
         groups.append(group)
     if not any(h.get("command") == DOD for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": DOD})
-# retired hooks an older wiring added; the spawn depth setting below does no-nested-agents' job
-RETIRED = ("confidence-gate.py", "context-watch.py", "no-nested-agents.py")
+# retired hooks an older wiring added; the spawn depth setting and the deny rules below do the agent hooks' jobs
+RETIRED = ("confidence-gate.py", "context-watch.py", "no-nested-agents.py", "subagent-scope.py", "no-attribution.py")
 for event, groups in list(d["hooks"].items()):
     for g in groups:
         g["hooks"] = [h for h in g.get("hooks", []) if not any(r in h.get("command", "") for r in RETIRED)]
     groups[:] = [g for g in groups if g["hooks"]]
-group = next((g for g in pre if g.get("matcher") == "Agent"), None)
-if group is None:
-    group = {"matcher": "Agent", "hooks": []}
-    pre.append(group)
-# a subagent runs only external research, a test pass or a review; the hook refuses the other agent types and forks
-SCOPE = cmd("subagent-scope.py")
-if not any(h.get("command") == SCOPE for h in group["hooks"]):
-    group["hooks"].append({"type": "command", "command": SCOPE})
 # a cargo target/ over the cap is cleaned at session start, in the background
 CAP = '"$CLAUDE_PROJECT_DIR/../agents/skills/tauri-builds/scripts/cap-targets.sh"'
 CAP = '[ ! -f %s ] || sh %s "$CLAUDE_PROJECT_DIR"' % (CAP, CAP)
@@ -210,12 +189,17 @@ if group is None:
     pre.append(group)
 if not any(h.get("command") == CT for h in group["hooks"]):
     group["hooks"].append({"type": "command", "command": CT})
+# a session the user asked to park at a weekly usage level hears it from this hook; every other session hears nothing
+UA = cmd("usage-alert.py")
+if not any(h.get("command") == UA for g in post for h in g.get("hooks", [])):
+    post.append({"hooks": [{"type": "command", "command": UA}]})
 # past the default 1% listing budget the least-invoked skills lose their descriptions
 d["skillListingBudgetFraction"] = 0.02
-# no fork and no nested spawn, by the documented settings; the hooks refuse the agent types
+# no fork, no agent built for local search or planning, and no nested spawn, by the documented settings
 deny = d.setdefault("permissions", {}).setdefault("deny", [])
-if "Agent(fork)" not in deny:
-    deny.append("Agent(fork)")
+for agent in ("Agent(fork)", "Agent(Explore)", "Agent(Plan)"):
+    if agent not in deny:
+        deny.append(agent)
 # peerctl starts, drives and closes peer sessions; without the rule auto mode refuses a session that may run it
 allow = d["permissions"].setdefault("allow", [])
 # peerctl moved from the park skill to its own
@@ -225,9 +209,11 @@ if "Bash(uv run ../agents/skills/peers/scripts/peerctl.py:*)" not in allow:
 d.setdefault("env", {})["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"] = "1"
 # the summary requests re-send each running subagent's whole context every 30 seconds
 d["env"]["CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES"] = "1"
+# a cd that carried over sent parallel calls to the wrong folder, or auto mode denied them with no verdict
+d["env"]["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR"] = "1"
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(d, indent=2) + "\n")
-print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, context watch, nested-agent, subagent-scope, Definition of Done, cargo target guard and cargo target cap hooks, Agent(fork) denied, no nested spawns, subagent progress summaries off, peerctl allowed, ../agents in additionalDirectories")
+print("  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, Definition of Done, cargo target guard, cargo target cap and usage alert hooks, Agent(fork), Agent(Explore) and Agent(Plan) denied, no nested spawns, subagent progress summaries off, Bash back at the root after each call, peerctl allowed, ../agents in additionalDirectories")
 PY
 
 echo "done. Real files still owned by this workspace:"

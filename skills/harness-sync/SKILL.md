@@ -51,7 +51,7 @@ Strip the workspace's names from what moves, and point its paths at `../agents` 
 
 - In each wired workspace: `claude -p "Reply with OK." --max-turns 1`, then `uv run "$HOME"/workspace/agents/scripts/harness-learn/mine.py listing 1` from there. Each moved skill is listed with its description, the listing stays under its budget, and `agents/rules.md` is among the instruction files.
 - `scan.py` again: every picked row is gone, and no new one appeared.
-- `sh "$HOME"/workspace/agents/scripts/harness-sync/test_scan.sh` and the self-tests of every script you touched.
+- `uv run "$HOME"/workspace/agents/scripts/harness-sync/test_scan.py` and the self-tests of every script you touched.
 - A fresh `reviewer` subagent on the whole diff, then the fixes.
 
 ## 6. Report and commit

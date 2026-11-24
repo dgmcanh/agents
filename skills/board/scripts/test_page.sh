@@ -41,16 +41,16 @@ dom "file://$W/board.html?topic=t&q=finished&defects=1&closed=1" > "$T/dom2.html
 ok "$(cols "$T/dom2.html")" "todo,on hold,in progress,in review,done," "closed=1 shows the done column"
 ok "$(grep -o 'class="id">[^<]*' "$T/dom2.html" | sed 's/.*>//' | tr '\n' ',')" "D-1," "topic, words and defects filter the cards"
 ok "$(grep -o 'class="id">[^<]*' "$T/dom.html" | sed 's/.*>//' | grep -c 'U-1')" "1" "with no topic filter the other topic's card shows"
-# the item detail: evidence, other artifacts and docs shown inline, by kind
+# the item detail: evidence, other artifacts and docs, each file shown straight from the workspace
 A=$R/artifacts/t/b/P-1; mkdir -p "$A/evidence/shots" "$W/docs/t"
 printf '# Test run\n\n| case | result |\n| --- | --- |\n| refuses a blank title | pass |\n' > "$A/evidence/test-run.md"
-printf '{"status":"ok","rows":2}' > "$A/evidence/payload.json"
+printf '{"status":"ok","rows":2}' > "$A/evidence/payload.json"; printf 'a: 1\n' > "$A/evidence/config.yaml"
 uv run python -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="))' "$A/evidence/shots/after.png"; cp "$A/evidence/shots/after.png" "$A/evidence/shots/hash#name.png"
-uv run python -c 'import sys; open(sys.argv[1],"w").write("x" * 300000 + "\nthe last line\n")' "$A/evidence/run.log"
-printf '# Build notes\n\nthe first fix\n' > "$A/notes.md"; printf 'a\0b' > "$A/tool.bin"
-printf '# Plan\n\n## A first row\n\nonly in row a\n\n## B second row\n\nonly in row b\n\n### B detail\n\nstill in row b\n\n## C third row\n\nonly in row c\n' > "$W/docs/t/plan.md"
+printf '# Build notes\n\nthe first fix\n' > "$A/notes.md"; printf 'a\0b' > "$A/tool.dat"; mkdir "$A/1"; echo a > "$A/1/a.txt"
+M=$R/artifacts/t/b/R-2; mkdir -p "$M/evidence" "$M/bulk"; echo proof > "$M/evidence/run.md"; for i in $(seq 1 101); do : > "$M/bulk/f$i.txt"; done
+printf '# Plan\n\n## A first row\n\nonly in row a\n' > "$W/docs/t/plan.md"
 printf -- '---\ntype: Topic\n---\n# Topic t\n\nwhat the topic is for\n' > "$W/docs/t/README.md"
-sqlite3 "$R/board.db" "update item set rows = 'docs/t/plan.md#b-second-row' where id = 'P-1'; update topic set docs = 'docs/t' where id = 't'"
+sqlite3 "$R/board.db" "update item set rows = 'docs/t/plan.md#a-first-row' where id = 'P-1'; update item set rows = 'docs/t/gone.md' where id = 'R-1'; update topic set docs = 'docs/t' where id = 't'"
 b view
 js() { agent-browser --session "$S" eval "$1" 2> /dev/null | uv run python -c 'import json, sys; v = json.load(sys.stdin); print(v if isinstance(v, str) else json.dumps(v))'; }
 until_() { agent-browser --session "$S" wait --fn "$1" > /dev/null 2>&1; }
@@ -60,39 +60,40 @@ detail() { # opens the item's detail on a fresh page and picks a tab
   [ -n "$2" ] && js "[...document.querySelectorAll('.tabs button')].find(b => b.textContent.startsWith('$2')).click()" > /dev/null
 }
 pick() { js "[...document.querySelectorAll('.file-list button')].find(b => b.querySelector('.name').textContent === '$1').click()" > /dev/null; }
-viewer='document.querySelector(".viewer")?.innerText || document.querySelector(".panel")?.innerText'
+frame() { # the text the frame in the viewer shows, read from the browser's own frame tree
+  until_ "document.querySelector('.viewer iframe')"; agent-browser --session "$S" wait 300 > /dev/null 2>&1
+  agent-browser --session "$S" snapshot 2> /dev/null | tr '\n' ' '; }
+shown() { js "(f => f ? decodeURIComponent(f.getAttribute('src')) + (f.hasAttribute('sandbox') ? ' sandboxed' : ' open') : 'no frame')(document.querySelector('.viewer iframe'))"; }
 detail P-1
-ok "$(js "[...document.querySelectorAll('.tabs button')].map(b => b.innerText.replace(/\\s+/g, ' ')).join(',')")" "Overview,Evidence 5,Artifacts 2,Docs 2" "the detail has a tab per kind with its file count"
+ok "$(js "[...document.querySelectorAll('.tabs button')].map(b => b.innerText.replace(/\\s+/g, ' ')).join(',')")" "Overview,Evidence 5,Artifacts 3,Docs 2" "the detail has a tab per kind with its file count"
 ok "$(js "document.querySelector('.log li') ? 'log' : 'none'")" "log" "the overview tab keeps the log"
-detail P-1 Evidence; until_ "document.querySelector('.viewer table')"
-ok "$(js "[...document.querySelectorAll('.file-list h4, .file-list .name')].map(n => n.textContent).join(',')")" "payload.json,run.log,test-run.md,shots/,after.png,hash#name.png" "the evidence lists every file under evidence/, grouped by folder"
-pick test-run.md; until_ "document.querySelector('.viewer td')"
-ok "$(js "[...document.querySelectorAll('.viewer h1, .viewer th, .viewer td')].map(n => n.textContent).join('|')")" "Test run|case|result|refuses a blank title|pass" "a markdown file shows as headings and a table, not as source"
-pick payload.json
-ok "$(js "document.querySelector('.viewer pre').textContent")" '{
-  "status": "ok",
-  "rows": 2
-}' "a JSON file shows indented"
+detail P-1 Evidence
+ok "$(js "[...document.querySelectorAll('.file-list h4, .file-list .name')].map(n => n.textContent).join(',')")" "config.yaml,payload.json,test-run.md,shots/,after.png,hash#name.png" "the evidence lists every file under evidence/, grouped by folder"
+pick test-run.md
+ok "$(shown)" ".workspace/board/artifacts/t/b/P-1/evidence/test-run.md sandboxed" "a text file shows in a frame on the file itself, which cannot download"
+ok "$(frame | grep -c 'refuses a blank title | pass')" "1" "the frame shows the file's text"
 pick after.png; until_ "document.querySelector('.viewer img')?.complete"
 ok "$(js "document.querySelector('.viewer img').naturalWidth")" "1" "an image shows inline from its file"
 pick 'hash#name.png'; until_ "document.querySelector('.viewer img')?.complete"
 ok "$(js "document.querySelector('.viewer img').naturalWidth")" "1" "an image whose name holds a # shows too"
-pick run.log
-ok "$(js "document.querySelector('.viewer pre').textContent.trim().endsWith('the last line') && /last .* shown/.test(document.querySelector('.viewer-head').innerText)")" "true" "a log past the cap shows its tail and says it is cut"
-detail P-1 Artifacts; until_ "document.querySelector('.viewer h1')"
-ok "$(js "$viewer" | tr '\n' ' ' | sed 's/  */ /g; s/ $//')" "notes.md 29 B Build notes the first fix" "another artifact shows inline with its name and size"
-pick tool.bin
-ok "$(js "document.querySelector('.viewer .note').textContent")" "A binary file; nothing to show as text." "a binary file is named, not dumped"
-detail P-1 Docs; until_ "document.querySelector('.viewer .md')"
-ok "$(js "document.querySelector('.viewer .md').innerText.replace(/\\s+/g, ' ').trim()")" "B second row only in row b B detail still in row b" "the plan row shows only its own section of the plan doc"
-pick 'Topic doc'; until_ "document.querySelector('.viewer .md h1')"
-ok "$(js "document.querySelector('.viewer .md').innerText.replace(/\\s+/g, ' ').trim()")" "Topic t what the topic is for" "the topic's docs folder shows its README, front matter left out"
+pick config.yaml
+ok "$(js "document.querySelector('.viewer .note').textContent")$(shown)" "The browser cannot show a .yaml file in the page. Open .workspace/board/artifacts/t/b/P-1/evidence/config.yamlno frame" "a type the browser would download is named with its path, not framed"
+detail P-1 Artifacts
+ok "$(js "[...document.querySelectorAll('.file-list h4, .file-list .name')].map(n => n.textContent).join(',')")" "notes.md,tool.dat,1/,a.txt" "a file of the item folder lists before a sub-folder's heading, whatever the folder is named"
+ok "$(js "document.querySelector('.viewer-head').innerText.replace(/\\s+/g, ' ')")|$(frame | grep -c 'the first fix')" "notes.md 29 B|1" "another artifact shows with its name, its size and its text"
+printf '# Build notes\n\nthe second fix\n' > "$A/notes.md"; pick tool.dat; pick notes.md
+ok "$(frame | grep -c 'the second fix')" "1" "a file changed after the board write shows its new text, with no rebuild"
+detail P-1 Docs
+ok "$(shown)|$(frame | grep -c 'only in row a')" "docs/t/plan.md sandboxed|1" "the plan row opens its plan doc"
+pick 'Topic doc'
+ok "$(shown)|$(frame | grep -c 'what the topic is for')" "docs/t/README.md sandboxed|1" "the topic's docs folder opens its README"
+detail R-1 Docs
+ok "$(js "document.querySelector('.viewer .note').textContent")" "docs/t/gone.md is not on this machine, or cannot be read." "a plan row whose doc is gone says so"
+detail R-2 Evidence
+ok "$(js "document.querySelector('.file-list .name').textContent + '|' + (document.querySelector('.file-list .note')?.textContent || 'no note')")" "run.md|no note" "evidence listed in full shows no unlisted note"
+detail R-2 Artifacts
+ok "$(js "document.querySelector('.file-list .note').textContent")" "2 more not listed, in the item folder" "artifacts past the listed files are counted on the artifacts tab"
 detail T-1 Evidence; until_ "document.querySelector('.panel .note')"
 ok "$(js "document.querySelector('.panel .note').textContent")" "No evidence yet: nothing under evidence/ and no evidence path." "an item with no folder says it has no evidence"
-printf '# Build notes\n\nthe second fix\n' > "$A/notes.md"; touch -t 203001010000 "$A/notes.md"; b view
-detail P-1 Artifacts; until_ "document.querySelector('.viewer h1')"
-ok "$(js "document.querySelector('.viewer p').textContent")" "the second fix" "a changed file shows its new text after the next board write"
-ok "$(grep -c 'src="http' "$T/dom.html")$(grep -rc 'http' "$W/.workspace/board-detail" | grep -vc ':0$')" "00" "the detail files load nothing from the network"
-n=$(ls "$W/.workspace/board-detail" | wc -l); b rm u > /dev/null; b view
-ok "$(( n - $(ls "$W/.workspace/board-detail" | wc -l) ))" "2" "a removed topic's items lose their detail files"
+ok "$(grep -c 'src="http' "$T/dom.html")$(ls -A "$W/.workspace" | tr '\n' ',')" "0board," "the page loads nothing from the network, and nothing but the board is generated"
 agent-browser --session "$S" close > /dev/null 2>&1; rm -rf "$T"; exit $fail

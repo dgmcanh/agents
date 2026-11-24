@@ -40,3 +40,11 @@ The table below shows which entries every account shares with `~/.claude` and wh
 **Linking an entry that is already a real file or folder.** The launcher moves it to `<config dir>/shared-backups/<entry>.<epoch>` and puts the link in its place. When `~/.claude` lacks the entry, the moved copy goes there. When both are folders, the content merges into `~/.claude`, where the existing file wins a clash. Nothing is deleted. The folder is not `backups/`, which Claude Code uses for its own files.
 
 **The launcher links only when no session of that account runs**, since a running session keeps writing into the real folders. While one runs, it starts `claude` with the folders as they are and links on a later start. A lock folder, `<config dir>/.link-lock`, keeps two starts from linking at once.
+
+## Turn an MCP server off for one workspace
+
+**Add its name to `projects["<workspace path>"].disabledMcpServers` in the account's `.claude.json`**, the list `/mcp` writes when a server is disabled there. The list is keyed by the folder a session starts in, so every other workspace keeps the server. A session reads it at start.
+
+- **Each account has its own list**, so make the same change in every account's `.claude.json`.
+- **Use the name that account's `claude mcp list` prints.** The same claude.ai connector can carry another name on another account: `claude.ai Atlassian` on one, `claude.ai Atlassian MCP` on the other.
+- **Check it with `claude mcp list` from each workspace**, once per account (`CLAUDE_CONFIG_DIR` picks it). A disabled server shows `Disabled for this project`.

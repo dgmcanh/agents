@@ -33,7 +33,7 @@ PRICE = {"opus": 5, "sonnet": 3, "haiku": 1}  # relative input price per model f
 COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>")
 TOOL_HOOK = re.compile(r"(PreToolUse|PostToolUse):\w+ hook error: \[[^\]]*?([\w-]+\.(?:py|sh|mjs|js))")
 HOOK_FILE = re.compile(r"([\w-]+\.(?:py|sh|mjs|js))")
-LISTED = re.compile(r"^- ((?:[\w./-]+:)?[\w./-]+)(:?)", re.M)
+LISTED = re.compile(r"^- ((?:[\w./-]+:)?[\w./-]+)(?: \([^)\n]*\))?(:?)", re.M)
 NAMED_FILE = re.compile(r"[\w./$~-]+\.(?:py|sh|mjs|js|md)\b")
 PROJECT_DIR = re.compile(r"\$\{?CLAUDE_PROJECT_DIR\}?")
 ASSIGN = re.compile(r"(?:^|[\s;&(])([A-Za-z_]\w*)=([^\s;&)]+)")
@@ -488,6 +488,11 @@ def purpose(path):
     return first_sentence(m.group(1)) if m else ""
 
 
+def skill_purpose(meta):
+    by_hand = "user-invoked: " if meta.get("disable-model-invocation") == "true" else ""
+    return by_hand + first_sentence(meta.get("description"))
+
+
 def harness_parts():
     """(kind, name, path, use key, purpose) for every wired hook, skill, command, role card, script and doc here."""
     out, seen = [], set()
@@ -521,10 +526,10 @@ def harness_parts():
         if os.path.basename(d) == "draft" or os.path.basename(d).startswith("draft-"):
             continue
         meta = frontmatter(p) or {}
-        add("skill", meta.get("name") or os.path.basename(d), p, first_sentence(meta.get("description")))
+        add("skill", meta.get("name") or os.path.basename(d), p, skill_purpose(meta))
         scripts(os.path.join(d, "scripts"), os.path.basename(d))
     for p in sorted(glob.glob(".claude/commands/*.md")):
-        add("skill", os.path.basename(p)[:-3], p, first_sentence((frontmatter(p) or {}).get("description")))
+        add("skill", os.path.basename(p)[:-3], p, skill_purpose(frontmatter(p) or {}))
     for p in sorted(glob.glob(".claude/agents/*.md")):
         meta = frontmatter(p) or {}
         add("agent", meta.get("name") or os.path.basename(p)[:-3], p, first_sentence(meta.get("description")))
@@ -600,6 +605,15 @@ def session_uses(path):
     return used, tools
 
 
+def holders(sources, said):
+    """The hooks whose source holds the words a refusal opened with."""
+    for cut in (len(said), 16):
+        found = {k for k in sources if k[0] == "hook" and said[:cut] in sources[k]}
+        if found:
+            return found
+    return set()
+
+
 def commits(path, days=30):
     real = os.path.realpath(path)
     r = subprocess.run(
@@ -636,7 +650,8 @@ def cmd_parts(n):
             tools |= loaded
         said = [text for kind, text in used if kind == "said"]
         # a hook that refuses in JSON leaves no script name, only its words: match them to the source that holds them
-        keys = {k for k in sources if k[0] == "hook" and any(t in sources[k] for t in said)}
+        # shorter when no source holds them whole: the words stop at a value the source builds in
+        keys = set().union(*(holders(sources, t) for t in said))
         for kind, name in used:
             if kind == "named":
                 owners[name] = owners[name] if name in owners else owner(name)

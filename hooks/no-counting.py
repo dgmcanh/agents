@@ -10,7 +10,7 @@ added. States the rule once per session. Fails open on any internal error.
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import CODE, added_lines, comment_text, in_scope, touched  # noqa: E402
+from _common import CODE, added_lines, generated, comment_text, in_scope, touched  # noqa: E402
 
 WORDS = (
     "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
@@ -192,6 +192,8 @@ def post(data):
         try:
             text = open(p, encoding="utf-8", errors="replace").read()
         except OSError:
+            continue
+        if generated(p, text):
             continue
         found = hits(scanned(p, text), added_lines(p))
         if found:

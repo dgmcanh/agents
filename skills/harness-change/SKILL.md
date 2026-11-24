@@ -33,7 +33,7 @@ Then read, for the same words:
 | Runbook or reference doc | `../agents/docs/` | `.claude/docs/` |
 | Subagent role card | `../agents/agents/` | none |
 | A fact about the user or project | none | the memory folder |
-| The user's own settings and `CLAUDE.md` | none | the Claude account folder; read it, and leave a change there to the user |
+| The user's own settings and `CLAUDE.md` | none | the Claude account folder; read it, and hand a change there to the user as one bash command: it edits the file in each account folder (`~/.claude*`), keeps a `.bak` copy and checks the JSON still parses. Print it in a code block and `pbcopy` it in the same turn, never as text to paste into the file |
 
 ## 2. Rule on what you found
 

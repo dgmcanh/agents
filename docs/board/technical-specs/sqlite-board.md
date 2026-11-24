@@ -64,7 +64,7 @@ A status has an optional reason from a fixed list. `mv` refuses a status outside
 - **`done` with no reason needs evidence**: files under the item's `evidence/`, or an `evidence:` path to proof outside the item's folder that is not a park card. `done` with a reason needs none.
 - **`ls` hides `done`** unless `--all` or `--status done`; the log note of a reasoned `done` carries the ruling's text.
 - **`land` sets `in review` with reason `testing`** unless the item is `done`. `prs` lands each `in review` item with no reason whose pull requests all merged.
-- **Mapping from the retired statuses**, applied once by `migrate`:
+- **Mapping from the retired statuses**, applied once by the migration:
 
 | Retired | New status | Reason |
 | --- | --- | --- |
@@ -97,7 +97,6 @@ A status has an optional reason from a fixed list. `mv` refuses a status outside
 | `json` | every item with its log, as a JSON list |
 | `check` | exit 1 on a status or reason outside the table, a `done` with no reason and no evidence, an `evidence:` path at a park card, a folder at the board root other than `artifacts/`, a topic folder with no topic row, or an `artifacts/` folder under `artifacts/`; `warn` on a `fixes` target not on the board, and on a folder under a topic or block with no row |
 | `rm <topic>` | deletes the topic's rows and prints the folder left for the person to remove |
-| `migrate` | reads an `item.md`, `block.md` and `topic.md` board under the root into `board.db`, with the mapping above; an id held by more than one item becomes `<topic>.<id>` on each of them, their folders are renamed to match, and an `evidence:` path through a renamed folder, relative or absolute, follows it; a `- ` log line with a date but no time maps its status word like any other; one with no date, or whose word is no status, is kept whole in its note; refuses to run on a root that already holds `board.db` |
 
 ## The board page
 
@@ -117,7 +116,7 @@ A status has an optional reason from a fixed list. `mv` refuses a status outside
 
 ## Migration
 
-`migrate` runs once per board, then the markdown board is removed.
+The `migrate` command ran once per board on 2026-11-04, and was then removed from `board.py` with the markdown board script; git history holds them. The run took these steps.
 
 1. `board.py migrate` reads every `topic.md`, `block.md` and `item.md`, renames each id held by more than one item to `<topic>.<id>` with its folder, inserts the rows, parses each log line `- <date time> <status> (<owner>): <note>` into a log row with the mapped status and reason, and prints the counts of topics, blocks, items and log rows.
 2. The old script's `json` output, mapped by the table above and by the renamed ids, is diffed against the new `json` output: every item, every field, every log line.

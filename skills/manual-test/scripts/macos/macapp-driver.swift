@@ -132,7 +132,9 @@ case "scroll":
     let p = point(2), lines = Int32(args[4])!
     last = p; CGWarpMouseCursorPosition(p); usleep(100_000); move(p); usleep(100_000)
     for _ in 0..<abs(lines) {
-        CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: lines > 0 ? -1 : 1, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+        let e = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: lines > 0 ? -1 : 1, wheel2: 0, wheel3: 0)
+        e?.location = p
+        e?.post(tap: .cghidEventTap)
         usleep(16_000)
     }
     print("scrolled \(lines) at \(p)")

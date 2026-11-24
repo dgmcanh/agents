@@ -1,6 +1,6 @@
 # The lenses
 
-Every entry point gets every lens under "The questions". The `id` is the value of the `lens` column in `leads.tsv` and of the `class` column in `issues.tsv`. The input shapes to try under each lens are in the `test-design` skill, `references/edge-cases.md`, "The error list".
+Every entry point gets every lens under "The questions", except a stored record and a config key, which get the `data` lens alone. The `id` is the value of the `lens` column in `leads.tsv` and of the `class` column in `issues.tsv`. The input shapes to try under each lens are in the `test-design` skill, `references/edge-cases.md`, "The error list".
 
 ## The questions
 
@@ -14,6 +14,15 @@ Every entry point gets every lens under "The questions". The `id` is the value o
 | `access` | Who may call it, and where is that enforced? Can a caller reach another owner's record by changing an id? Which personal data or secret reaches a log, a URL or a response? | A route with no guard where its sibling has one; an id taken from the request with no owner check; a body, a query string or an outside response written to a log |
 | `input` | What does it accept that the rule does not allow? Which field does it trust from the caller that the server owns? | A body with no validation; a number or a list with no bound; a caller field that overwrites a server field |
 | `perf` | What grows with the data: a query with no index or limit, a call per row, a read with no bound? | A query inside a loop; a list read with no limit; a filter on an unindexed or JSON column |
+| `contract` | What does each caller in `callers.tsv` send, and what does the handler do with a field a caller leaves out? Does every reader of what it stores or publishes, a mail, a consumer or an outside call, carry the value the record holds? `n/a` for an entry point that only reads. | A write that replaces a whole object from the request; an optional field an outbound call needs; a caller that fills a field from another owner's data; one thing under two ids, one sent out and the other shown to the customer; a field only some callers send |
+
+## A stored record or a config key
+
+Asked of each entry point of kind `record` or `config`.
+
+| id | Ask | How |
+| --- | --- | --- |
+| `data` | Of a record: which stored shapes would today's code refuse or never write? An empty field an outbound call needs, a value today's validation rejects, more active rows than the rule allows, rows a one-off task or a migration wrote. Of a config key: does the deployed value equal the default, the value of the other environments and the one the docs and the customer texts name? | A read through the workspace's deployed read path that returns counts and no personal data, rehearsed on the local env first. With no read path, the entry point's `cases` is `gap` and the report names it |
 
 ## On request
 

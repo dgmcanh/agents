@@ -1,6 +1,6 @@
 #!/usr/bin/env -S uv run --script
 """The work board: <root>/board.db holds every topic, block, item and log line; the folders hold only run files.
-Usage: board.py [--root DIR] ls|find|show|topic|add|mv|log|land|prs|view|url|json|check|compact|rm|migrate ... (board.py -h for the arguments)"""
+Usage: board.py [--root DIR] ls|find|show|topic|add|mv|log|land|prs|view|url|json|check|compact|rm ... (board.py -h for the arguments)"""
 
 import argparse
 import datetime
@@ -361,6 +361,18 @@ def cmd_rename(root, conn, args):
         sys.exit(f"{args.new}: a reserved folder name")
     conn.execute("begin immediate")
     it = find(conn, args.id)
+    if args.new == it["id"] and args.jira is not None:  # the same id: only the ticket is set
+        with conn:
+            conn.execute(
+                "update item set jira = ? where topic = ? and block = ? and id = ?",
+                (args.jira, it["topic"], it["block"], it["id"]),
+            )
+            add_log(
+                conn, it, it["status"], it["reason"], args.owner or session() or it["owner"], f"jira set to {args.jira}"
+            )
+        print("/".join(x for x in (it["topic"], it["block_folder"], it["id"]) if x))
+        page(root, conn)
+        return
     if taken := conn.execute("select topic, block from item where id = ?", (args.new,)).fetchone():
         sys.exit(f"{args.new} exists on {'/'.join(x for x in taken if x)}; an id is unique across the board")
     old_dir = folder(root, it)
@@ -475,9 +487,9 @@ def page(root, conn):
         open=OPEN,
         items=boardq.dump(conn),
     )
-    boarddetail.build(root, conn, data["items"], folder)
+    data["linked"] = boarddetail.build(root, conn, data["items"], folder)
     template = open(os.path.join(here, "..", "assets", "board.html"), encoding="utf-8").read()
-    html = template.replace("__BOARD_DATA__", json.dumps(data).replace("</", "<\\/"))
+    html = template.replace("__BOARD_DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
     out = os.path.join(os.path.dirname(os.path.dirname(root)), "board.html")
     if os.path.exists(out) and open(out, encoding="utf-8").read() == html:
         return
@@ -835,188 +847,6 @@ def cmd_rm(root, conn, args):
     page(root, conn)
 
 
-MAP = {
-    "backlog": ("todo", ""),
-    "specified": ("todo", "specified"),
-    "building": ("in progress", ""),
-    "built": ("in review", ""),
-    "testing": ("in review", "testing"),
-    "blocked": ("on hold", "blocked"),
-    "done": ("done", ""),
-    "dropped": ("done", None),
-}
-LOG = re.compile(r"^- (?:(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?) )?(.*)$")
-
-
-def ruling(note):
-    """The done reason of a dropped item, from the words of its dropped log line."""
-    n = note.lower()
-    for reason, words in (
-        ("wont do", ("wontfix", "wont do", "won't do")),
-        ("duplicate", ("duplicate",)),
-        ("spec", ("spec",)),
-        ("known", ("known",)),
-    ):
-        if any(re.search(r"\b" + re.escape(w) + r"\b", n) for w in words):
-            return reason
-    return "wont do"
-
-
-def mapped(word, note):
-    """(status, reason) of a markdown log line's status word, or None when the word was no status."""
-    if word not in MAP:
-        return None
-    status, reason = MAP[word]
-    return status, ruling(note) if reason is None else reason
-
-
-def read_md(path):
-    """Splits a markdown board file into (meta, body): meta is the key: value lines between the first two --- lines."""
-    text = open(path, encoding="utf-8").read()
-    meta, body = {}, text
-    if text.startswith("---\n"):
-        head, _, body = text[4:].partition("\n---\n")
-        for line_ in head.splitlines():
-            key, sep, value = line_.partition(":")
-            if sep:
-                meta[key.strip()] = value.strip()
-    return meta, body
-
-
-WORD = re.compile(r"^(\S+?)(?: \(([^)]*)\))?(?::\s*(.*))?$")
-
-
-def parse_log(body):
-    """Each `- ` line as (at, status, reason, owner, note); a line with no date, or a word that is no status, keeps its text in the note."""
-    out = []
-    for line_ in body.splitlines():
-        m = LOG.match(line_)
-        if not m:
-            continue
-        at, rest = m.group(1) or "", m.group(2)
-        w = WORD.match(rest)
-        sr = mapped(w.group(1), w.group(3) or "") if at and w else None
-        out.append((at, sr[0], sr[1], w.group(2) or "", w.group(3) or "") if sr else (at, "", "", "", rest))
-    return out
-
-
-def moved_evidence(ev, old_dir, new_dir, moves):
-    """The `evidence:` path of an item after the renames: the same target, relative to the item's new folder."""
-    rel, _, anchor = ev.partition("#")
-    if not rel:
-        return ev
-    target = os.path.normpath(os.path.join(old_dir, rel))
-    for a, b in moves.items():
-        if target == a or target.startswith(a + os.sep):
-            target = b + target[len(a) :]
-    out = target if os.path.isabs(rel) else os.path.relpath(target, new_dir)
-    return ev if out == os.path.normpath(rel) else out + ("#" + anchor if anchor else "")
-
-
-def cmd_migrate(root, conn, args):
-    db_path = os.path.join(root, "board.db")
-    if os.path.exists(db_path):
-        sys.exit(f"{db_path} exists; migrate runs once, on a markdown board with no database")
-    tmp = f"{db_path}.{os.getpid()}.tmp"
-    conn = boardq.connect(tmp, create=True)
-    found = []  # (topic, block folder, id, meta, body, item dir)
-    paths = glob.glob(os.path.join(root, "*", "*", "item.md")) + glob.glob(os.path.join(root, "*", "*", "*", "item.md"))
-    for path in sorted(paths):
-        rel = os.path.relpath(path, root).split(os.sep)
-        if any(x in RESERVED for x in rel[:-1]):
-            continue
-        meta, body = read_md(path)
-        found.append(
-            (rel[0], rel[1] if len(rel) == 4 else "", meta.get("id", rel[-2]), meta, body, os.path.dirname(path))
-        )
-    counts = {}
-    for topic, bf, iid, *_ in found:
-        counts[iid] = counts.get(iid, 0) + 1
-    renamed = {(topic, bf, iid): f"{topic}.{iid}" for topic, bf, iid, *_ in found if counts[iid] > 1}
-    again = {}
-    for new in renamed.values():
-        again[new] = again.get(new, 0) + 1
-    for key, new in list(renamed.items()):
-        if again[new] > 1:
-            renamed[key] = f"{key[0]}.{key[1]}.{key[2]}"
-    moves = {
-        d: os.path.join(os.path.dirname(d), new)
-        for topic, bf, iid, _, _, d in found
-        for new in [renamed.get((topic, bf, iid))]
-        if new
-    }
-    blocks = {}
-    with conn:
-        for path in glob.glob(os.path.join(root, "*", "topic.md")):
-            meta = read_md(path)[0]
-            topic = os.path.basename(os.path.dirname(path))
-            conn.execute(
-                "insert or replace into topic (id, title, docs, jira) values (?, ?, ?, ?)",
-                (topic, meta.get("title", topic), meta.get("docs", ""), meta.get("jira", "")),
-            )
-        for path in glob.glob(os.path.join(root, "*", "*", "block.md")):
-            meta = read_md(path)[0]
-            topic, folder_ = path.split(os.sep)[-3], os.path.basename(os.path.dirname(path))
-            if folder_ in RESERVED or topic in RESERVED:
-                continue
-            bid = meta.get("id") or folder_
-            blocks[(topic, folder_)] = bid
-            conn.execute("insert or ignore into topic (id, title) values (?, ?)", (topic, topic))
-            conn.execute(
-                "insert or replace into block (topic, id, title, docs, jira, folder) values (?, ?, ?, ?, ?, ?)",
-                (topic, bid, meta.get("title", bid), meta.get("docs", ""), meta.get("jira", ""), folder_),
-            )
-        logs = 0
-        for topic, bf, iid, meta, body, d in found:
-            conn.execute("insert or ignore into topic (id, title) values (?, ?)", (topic, topic))
-            if bf and (topic, bf) not in blocks:
-                blocks[(topic, bf)] = bf
-                conn.execute(
-                    "insert or ignore into block (topic, id, title, folder) values (?, ?, ?, ?)", (topic, bf, bf, bf)
-                )
-            block = blocks[(topic, bf)] if bf else ""
-            new = renamed.get((topic, bf, iid), iid)
-            status, reason = mapped(meta.get("status", "backlog"), "") or ("todo", "")
-            lines = parse_log(body)
-            if meta.get("status") == "dropped":
-                reason = ruling(next((n for a, s, r, o, n in reversed(lines) if s == "done" and r), ""))
-            fixes = meta.get("fixes", "")
-            fixes = renamed.get(next((k for k in renamed if k[0] == topic and k[2] == fixes), None), fixes)
-            evidence = moved_evidence(meta.get("evidence", ""), d, moves.get(d, d), moves)
-            it = {k: meta.get(k, "") for k in ITEM_KEYS} | dict(
-                id=new, status=status, reason=reason, fixes=fixes, evidence=evidence, kind=meta.get("kind") or "item"
-            )
-            conn.execute(
-                f"insert into item (topic, block, {', '.join(ITEM_KEYS)}) values ({', '.join('?' * (len(ITEM_KEYS) + 2))})",
-                (topic, block, *(it[k] for k in ITEM_KEYS)),
-            )
-            for at, s, r, o, n in lines:
-                conn.execute(
-                    "insert into log (topic, block, item, at, status, reason, owner, note) values (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (topic, block, new, at, s, r, o, n),
-                )
-                logs += 1
-            kept = [
-                x for x in body.splitlines() if x.strip() and not x.startswith("- ") and not x.startswith("Links: ")
-            ]
-            if kept:
-                print(
-                    f"warn {os.path.relpath(d, root)}: {len(kept)} body line(s) that are no log line stay only in git history"
-                )
-    conn.close()
-    os.replace(tmp, db_path)
-    for topic, bf, iid, _, _, d in found:
-        new = renamed.get((topic, bf, iid))
-        if new and os.path.isdir(d):
-            os.rename(d, os.path.join(os.path.dirname(d), new))
-            print(f"{os.path.relpath(d, root)}: id {iid} is held by {counts[iid]} items, renamed to {new}")
-    conn = boardq.connect(db_path)
-    t = conn.execute("select count(*) from topic").fetchone()[0]
-    b = conn.execute("select count(*) from block").fetchone()[0]
-    print(f"migrated {t} topics, {b} blocks, {len(found)} items, {logs} log lines into {db_path}")
-    page(root, conn)
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", help="the board folder; default $BOARD, else .workspace/board above the cwd")
@@ -1100,7 +930,6 @@ def main():
     )
     s.add_argument("--days", type=int, default=7)
     s.add_argument("--yes", action="store_true", help="move them; with no flag only list")
-    sub.add_parser("migrate", help="read a markdown board under the root into board.db, once")
     s = sub.add_parser("rm", help="delete a topic's rows; its folder is left for you")
     s.add_argument("topic")
     args = p.parse_args()
@@ -1108,9 +937,7 @@ def main():
     gone = os.path.join(r, "dropped-statuses")
     if os.path.exists(gone):
         boardq.drop(open(gone, encoding="utf-8").read().split("\n"))
-    conn = (
-        db(r, write=args.cmd in ("add", "mv", "log", "rename", "land", "prs", "rm")) if args.cmd != "migrate" else None
-    )
+    conn = db(r, write=args.cmd in ("add", "mv", "log", "rename", "land", "prs", "rm"))
     globals()["cmd_" + args.cmd](r, conn, args)
 
 

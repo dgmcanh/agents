@@ -12,16 +12,18 @@ esac
 # true when the commit is the head of any merged PR, whatever its branch was called
 merged_head() { awk -v t="$1" '$2==t{f=1} END{exit !f}' <<< "$merged"; }
 
-# true when the branch tip is a merged PR's head, or an ancestor of the head of one of its
-# own merged PRs (an ancestor check against every merged PR would cost one call per PR)
+# true when the branch tip is a merged PR's head, or for one of its own merged PRs an ancestor of
+# the head or held whole by the merge commit (checking every merged PR would cost one call per PR)
 landed() {
-  local tip oid
+  local tip oid mc
   tip=$(git -C "$1" rev-parse -q --verify "refs/heads/$2") || return 1
   merged_head "$tip" && return 0
-  for oid in $(awk -v b="$2" '$1==b{print $2}' <<< "$merged"); do
+  for oid in $(awk -v b="$2" '$1==b{print $2 "/" $3}' <<< "$merged"); do
+    mc=${oid#*/}; oid=${oid%/*}
     [ "$tip" = "$oid" ] && return 0
     git -C "$1" cat-file -e "$oid^{commit}" 2>/dev/null &&
       git -C "$1" merge-base --is-ancestor "$tip" "$oid" && return 0
+    contained "$1" "$tip" "$mc" && return 0
   done
   return 1
 }
@@ -36,12 +38,12 @@ prune_repo() {
   slug=$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##')
   [ -z "$slug" ] && return
   # one call: --state closed holds the merged PRs too, told apart by mergedAt
-  prs=$(gh pr list --repo "$slug" --state closed --limit 1000 --json headRefName,headRefOid,number,mergedAt \
-    --jq '.[] | "\(.headRefName) \(.headRefOid) \(.number) \(.mergedAt != null)"' 2>/dev/null) ||
+  prs=$(as_owner "${slug%%/*}" gh pr list --repo "$slug" --state closed --limit 1000 --json headRefName,headRefOid,number,mergedAt,mergeCommit \
+    --jq '.[] | "\(.headRefName) \(.headRefOid) \(.number) \(.mergedAt != null) \(.mergeCommit.oid // "-")"' 2>/dev/null) ||
     { echo "$repo: gh pr list failed, skipped"; return; }
-  merged=$(awk '$4=="true"{print $1, $2}' <<< "$prs")
+  merged=$(awk '$4=="true"{print $1, $2, $5}' <<< "$prs")
   closed=$(awk '$4=="false"{print $1, $2, $3}' <<< "$prs")
-  open=" $(gh pr list --repo "$slug" --state open --limit 1000 \
+  open=" $(as_owner "${slug%%/*}" gh pr list --repo "$slug" --state open --limit 1000 \
     --json headRefName --jq '.[].headRefName' 2>/dev/null | tr '\n' ' ')"
 
   main=$(cd "$repo" && pwd)

@@ -17,6 +17,7 @@ clean
 err=$(printf '{"session_id":"t1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push -u origin b"}}' | python3.14 "$HOOK" 2>&1 >/dev/null); got=$?
 printf '%s\n' "$err" | grep -q "Anything that leaves the machine" && echo "ok   push names the leaves-the-machine section" || { echo "FAIL push misses the leaves-the-machine section"; fail=1; }
 printf '%s\n' "$err" | grep -q '^- ' && echo "ok   push refusal lists the section's items" || { echo "FAIL push refusal lists no items"; fail=1; }
+printf '%s\n' "$err" | grep -q "nothing in this call ran" && echo "ok   push refusal says the chained steps did not run" || { echo "FAIL push refusal hides that the chained steps did not run"; fail=1; }
 commitcase() { # commitcase <label> <session> <cwd> <command> <transcript line or empty for none> <expected exit>
   t=$(mktemp); [ -n "$5" ] && printf '%s\n' "$5" > "$t"; [ -n "$5" ] || t=/nonexistent/transcript.jsonl
   python3.14 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[2],"transcript_path":sys.argv[3],"tool_input":{"command":sys.argv[4]}}))' "$2" "$3" "$t" "$4" | python3.14 "$HOOK" > /dev/null 2>&1; got=$?
@@ -40,6 +41,9 @@ commitcase "the second of two commits in a source repo" t-c11 /Users/x/alteos "g
 commitcase "after chained cds into a source repo" t-c12 /Users/x/alteos "cd source && cd pay && git commit -m a" "$NOMT" 2
 commitcase "in a worktree named by a variable" t-c13 /Users/x/alteos "W=/Users/x/alteos/.workspace/.wt/sm-1; git -C \$W commit -m a" "$NOMT" 2
 commitcase "with no transcript to read" t-c9 /Users/x/alteos "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'" "" 0
+t=$(mktemp); printf '%s\n' "$NOMT" > "$t"
+err=$(python3.14 -c 'import json,sys; print(json.dumps({"session_id":"t-c14","hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"/Users/x/alteos","transcript_path":sys.argv[1],"tool_input":{"command":"cd source/pay && git add a.ts && git commit -m a"}}))' "$t" | python3.14 "$HOOK" 2>&1 >/dev/null); rm -f "$t"
+printf '%s\n' "$err" | grep -qi "nothing in this call ran" && echo "ok   commit refusal says the chained steps did not run" || { echo "FAIL commit refusal hides that the chained steps did not run"; fail=1; }
 stopcase() { # stopcase <label> <bash command> <block|pass>
   n=$((n+1)); t=$(mktemp)
   printf '%s\n' '{"type":"user","message":{"role":"user","content":"look"}}' > "$t"
@@ -64,6 +68,11 @@ replycase() { # replycase <label> <reply text> <block|pass>: the reply after a c
 replycase "a done claim in the answer line under the size line" "$(printf '**Size S** · item x\n\nThe parser is fixed.\n\n**Why:** a\n\n**Tested:** b\n\n1. Keep c?')" block
 replycase "a done word only in the closing ask" "$(printf '**Size S** · item x\n\nThe parser still drops the header.\n\n**Why:** a\n\n**Tested:** b\n\n1. Is the old ticket done?')" pass
 replycase "a risk line in the head that names a done word" "$(printf '**Size S** · item x\n\nThe parser still drops the header.\n\n**Risk:** the migration is not verified.')" pass
+stopcase "bun run test" "echo x > src/a.ts; bun run lint && bun run check && bun run test" pass
+stopcase "bun run test:browser" "echo x > src/a.ts; bun run test:browser" pass
+stopcase "bun run gate" "echo x > src/a.ts; bun run gate" pass
+stopcase "bunx tsc" "echo x > src/a.ts; bunx tsc --noEmit" pass
+stopcase "bun run dev" "echo x > src/a.ts; bun run dev" block
 stopcase "a hook test script" "echo x > src/a.ts; sh hooks/tests/test_confidence_gate.sh" pass
 stopcase "a hook test runner" "echo x > src/a.ts; sh hooks/tests/dod-gate/run.sh" pass
 stopcase "a hook test script run by path" "echo x > src/a.ts; ./hooks/tests/test_confidence_gate.sh" pass

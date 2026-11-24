@@ -13,7 +13,7 @@ A set viewport 800 600 1 >/dev/null
 A eval "$(cat "$D/look.js")" >/dev/null
 A eval "JSON.stringify(look({ coarse: true }))" | decode > $T/dirty.json
 has() { uv run python -c 'import json,sys; d=json.load(open(sys.argv[3])); k,w=sys.argv[1],sys.argv[2]; sys.exit(0 if any(f["kind"]==k and f["where"]==w for f in d["findings"]) else 1)' "$1" "$2" "$T/dirty.json"; }
-for pair in "page-overflow:html" "clipped:#clip" "uneven-gaps:#gaps" "uneven-sizes:#sizes" "misaligned-edges:#edges" "misaligned-edges:#edges-img" "off-centre:#centre" "radius-nesting:#nest > div:nth-child(1)" "tap-target:#small" "wrapped:#wrap" "lowercase-label:#lower" "all-caps:#caps" "covered-tabbable:#under" "boundary-contrast:#faint" "tap-target:#crowd > button:nth-child(1)" "tap-target:#deco" "tap-target:#tip" "tap-target:#srlab" "tap-target:#clipfx" "tap-target:#xf" "off-centre:#framed" "off-centre:#fill > span:nth-child(1)"; do
+for pair in "page-overflow:html" "clipped:#clip" "uneven-gaps:#gaps" "uneven-sizes:#sizes" "misaligned-edges:#edges" "misaligned-edges:#edges-img" "misaligned-edges:#stripe" "off-centre:#centre" "radius-nesting:#nest > div:nth-child(1)" "tap-target:#small" "wrapped:#wrap" "lowercase-label:#lower" "all-caps:#caps" "covered-tabbable:#under" "boundary-contrast:#faint" "tap-target:#crowd > button:nth-child(1)" "tap-target:#deco" "tap-target:#tip" "tap-target:#srlab" "tap-target:#clipfx" "tap-target:#xf" "off-centre:#framed" "off-centre:#fill > span:nth-child(1)"; do
   k=${pair%%:*}; w=${pair#*:}
   if has "$k" "$w"; then ok "dirty: $k at $w"; else bad "dirty: $k at $w"; fi
 done

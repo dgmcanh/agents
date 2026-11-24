@@ -80,4 +80,4 @@ Measured on 2026-10-24 over the unit and integration suites in the alteos `sourc
 | Titles carrying a `DPT-` ticket key | 270 |
 | Assertions on a constant's own value: `expect(SOME_CONSTANT).toBe(…)`, `toEqual`, `toStrictEqual` | 96 |
 
-Real examples: `should call "InvoiceHelper.getInvoice"` and `should call the LineItemDescription "validate" method` in the invoice service; `rejects a blank description (DPT-11443)` and `should still accept Germany and France IBANs (regression)` in the javascripts validation library; `expect(MAX_CONCURRENT_UPLOADS).toBe(3)` in the studio BFF, where the behaviour it stands for is an upload past the limit refused with 503.
+Real examples: `should call "InvoiceHelper.getInvoice"` and `should call the LineItemDescription "validate" method` in the invoice service; `rejects a blank description (DPT-11443)` and `should still accept Germany and France IBANs (regression)` in the shared validation library; `expect(MAX_CONCURRENT_UPLOADS).toBe(3)` in the studio BFF, where the behaviour it stands for is an upload past the limit refused with 503.

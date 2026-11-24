@@ -9,6 +9,7 @@ artifacts/<topic>/investigation/
   <hunt id>/
     scope.md              the target, the commit, what is out of scope, the lenses, where the known issues are
     manifest.tsv          written by `hunt_ledger.py manifest`; the mapping session sets the area column
+    rules.tsv             the rules that bind the target from outside it; the mapping session sets the area column
     issues-master.tsv     the root issues of every area, same columns as issues.tsv plus `sources`
     evidence/
       check-<n>.txt       the output of each `check` over the whole hunt
@@ -16,6 +17,8 @@ artifacts/<topic>/investigation/
     entry-points.tsv      written by the mapping session
     test-plan.md          the contract cheat-sheet, the rules, the assumptions per entry point, the cases
     leads.tsv
+    rule-answers.tsv      where the code applies each rule of the area
+    callers.tsv           who calls each writing entry point and who reads what it writes
     coverage.tsv
     issues.tsv
     handoff.tsv           sibling matches that belong to another area
@@ -38,15 +41,44 @@ Its first line is a `#` line holding the repo, the target, the commit and the ex
 | `area` | The area's letter. `-` until you set it. |
 | `path` | The file, relative to the target. |
 
+### rules.tsv
+
+| Column | Holds |
+| --- | --- |
+| `id` | A short id, unique in the hunt: `X4`. |
+| `rule` | The rule as one sentence. |
+| `source` | The document, its section and its date. |
+| `area` | The area whose entry point has to apply it. `-` until the map sets it. |
+
+### rule-answers.tsv
+
+One row per rule of the area.
+
+| Column | Holds |
+| --- | --- |
+| `id` | The rule's `id` in `rules.tsv`. |
+| `where` | The `path:line` of the branch that applies it, or `no branch`. |
+| `outcome` | For `no branch`, the issue `id` it became. |
+
 ### entry-points.tsv
 
 | Column | Holds |
 | --- | --- |
 | `id` | A short id, unique in the hunt: `E12`. |
-| `kind` | `route`, `webhook`, `consumer`, `job`, `command`, `migration`, `screen`, `action`. |
+| `kind` | `route`, `webhook`, `consumer`, `job`, `command`, `migration`, `screen`, `action`, and `record` or `config` for a stored record type or a config key. |
 | `entry` | What a caller sees: `POST /v1/payment/initialize`, the topic and event, the job name, the screen and the button. |
 | `where` | The `path:line` that declares it, the path as in the manifest. The file may belong to another area. |
-| `cases` | The case ids that drive it. |
+| `cases` | The case ids that drive it. For a `record` or a `config` with no read path, `gap`. |
+
+### callers.tsv
+
+One row per caller and per reader of an entry point that writes.
+
+| Column | Holds |
+| --- | --- |
+| `entry` | The entry point's `id`. |
+| `caller` | The `path:line` of the call or the read, in any repository of the workspace, or `none` when the search found no caller. |
+| `sends` | The fields the caller sends, then `omits:` and the ones it leaves out. For a reader, the fields it reads and passes on. |
 
 ### leads.tsv
 
@@ -60,7 +92,7 @@ One row per entry point and lens, and one more per extra lead under the same len
 | `where` | For a lead, its `path:line`. |
 | `claim` | For a lead, the claim as a sentence that can fail. |
 | `case` | For a lead, the case ids that test it, or `trace`. |
-| `outcome` | For a lead, the issue `id` it became, `no-bug`, or `spec-question` where no rule decides the outcome. |
+| `outcome` | For a lead, the issue `id` it became, or `no-bug`. |
 
 ### coverage.tsv
 
@@ -86,11 +118,11 @@ One row per entry point and lens, and one more per extra lead under the same len
 | `id` | `<area>-<n>`: `A-3`. In the master list, the root id, and a `sources` column lists the area ids it absorbs. |
 | `class` | The lens `id`, or `dead`, or `test`. |
 | `severity` | `high`, `med` or `low`. |
-| `verdict` | `valid-impact`, `valid-latent`, `invalid`, `duplicate` or `unconfirmed`, as the gate in `SKILL.md` gives it. |
+| `verdict` | `valid-impact`, `valid-latent`, `rule-missing`, `invalid`, `duplicate` or `unconfirmed`, as the gate in `SKILL.md` gives it. |
 | `where` | The `path:line`. |
 | `what` | What is wrong, observed against expected. For `invalid`, why it looked like a bug. |
-| `rule` | The rule it breaks and the rule's source. |
-| `who` | The consumer or the user action that reaches it. For `valid-latent`, why nothing reaches it today. |
+| `rule` | The rule it breaks and the rule's source. For `rule-missing`, the sources searched and the owner to ask. |
+| `who` | The consumer or the user action that reaches it. For `valid-latent`, why nothing reaches it today. For `rule-missing`, who is harmed if the owner rules it a bug. |
 | `proof` | The case ids, or `trace` with the path read. |
 | `refuter` | Who tried to refute it and where their report is. |
 | `score` | The confidence score and the check behind it, as `confidence.md` gives the bands. |
