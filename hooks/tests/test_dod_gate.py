@@ -221,10 +221,28 @@ class Stop(unittest.TestCase):
     def test_a_check_or_a_tester_after_the_edit_passes(self):
         for label, call in (
             ("test run", use("Bash", command="cargo test > t.log 2>&1")),
+            ("python test file under uv", use("Bash", command="uv run hooks/tests/test_wire.py 2>&1 | tail -3")),
+            ("python test file on the pinned interpreter", use("Bash", command='python3.14 "$HOME"/x/test_targets.py')),
+            ("python test file with a package", use("Bash", command="uv run --with requests x/test_y.py")),
+            ("unittest module", use("Bash", command="python3.14 -m unittest discover hooks/tests")),
             ("tester", use("Agent", subagent_type="tester", prompt="run the cases")),
         ):
             with self.subTest(label):
                 self.assertEqual(stop([USER, self.EDIT, RESULT, call, say("It is done.")]), "pass")
+
+    def test_running_a_python_script_that_is_not_a_test_is_no_check(self):
+        for command in (
+            "uv run scripts/repos-sync/repos_sync.py prune",
+            "python3.14 wire.py ../alteos",
+            "uv run test-notes.md",
+            "python3.14 -c 'print(1)' test_x.py",
+            "python3.14 x/test_x.py.bak",
+            "python3.14 -m unittest.mock",
+        ):
+            with self.subTest(command):
+                self.assertEqual(
+                    stop([USER, self.EDIT, RESULT, use("Bash", command=command), say("It is done.")]), "block"
+                )
 
     def test_a_doc_edit_or_a_claim_outside_the_head_passes(self):
         asks = say(

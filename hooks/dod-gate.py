@@ -67,7 +67,7 @@ MOVES = {
     ("shutil", "move"),
 }
 CHECK = re.compile(
-    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+(?:test|run\s+(?:test|lint|typecheck|check|gate|build))|bunx\s+(?:tsc|eslint|vitest|prettier|playwright)|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)"
+    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+(?:test|run\s+(?:test|lint|typecheck|check|gate|build))|bunx\s+(?:tsc|eslint|vitest|prettier|playwright)|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)|\bpython[\d.]*\s+(?:-\S+\s+)*-m\s+unittest(?![\w.])|\b(?:uv\s+run|python[\d.]*)\s+(?:(?:--with|--python|--project|--directory|-W|-X)\s+\S+\s+|-\S+\s+)*(?:[^\s;&|]*/)?test_[\w-]+\.py(?![\w.-])"
 )
 # ponytail's skipped/risk line names what was not done, so it carries no done claim
 TRAILER = re.compile(r"\s*\**\s*(skipped|risks?|not checked|unchecked)\b", re.I)
