@@ -287,7 +287,9 @@ dialog.wide .detail { height: 100%; grid-template-rows: auto auto minmax(0, 1fr)
   $('topic-prompt').addEventListener('click', () => write(topicPrompt(state.topic), `Prompt for topic ${state.topic} copied`));
 
   const state = { q: '', topic: '', defects: false, closed: false };
-  try { Object.assign(state, JSON.parse(localStorage.getItem('board-filters') || '{}')); } catch {}
+  // every file:// page shares one localStorage, so the key names the board
+  const filtersKey = 'board-filters:' + data.root;
+  try { Object.assign(state, JSON.parse(localStorage.getItem(filtersKey) || '{}')); } catch {}
   const params = new URLSearchParams(location.search);
   if (params.size) Object.assign(state, { q: params.get('q') || '', topic: params.get('topic') || '', defects: params.get('defects') === '1', closed: params.get('closed') === '1' });
   if (state.topic && !topics.includes(state.topic)) state.topic = '';
@@ -323,7 +325,7 @@ dialog.wide .detail { height: 100%; grid-template-rows: auto auto minmax(0, 1fr)
   };
 
   const render = () => {
-    try { localStorage.setItem('board-filters', JSON.stringify(state)); } catch {}
+    try { localStorage.setItem(filtersKey, JSON.stringify(state)); } catch {}
     markTopic();
     const tp = $('topic-prompt'), n = active.filter((i) => i.topic === state.topic).length;
     tp.disabled = !state.topic || !n;

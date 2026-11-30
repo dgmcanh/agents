@@ -2,9 +2,7 @@
 
 The `manual-test` skill's `SKILL.md` routes here and may hold the workspace's own additions on top: whether the case list needs the user's sign-off, its local env and how a run is claimed on it, its suite commands, and the evidence kinds its stacks produce.
 
-This page is the standing runbook an agent follows to prove a change, feature, or task actually works before calling it done. It runs in order: write the test cases from the real sources, run them and capture evidence, then write the run record and evidence to the board item and the durable learnings to `docs/` (Phase 3).
-
-The rule behind all three: nothing is "done" until you ran it and the evidence is written down. Reproduce ambiguous behaviour before you assert it (the "when uncertain, run it" rule in `../agents/rules.md`).
+This page is the standing runbook an agent follows to prove a change, feature, or task actually works before calling it done.
 
 **The gate — no coding work is handed back untested.** "Handed back" is every kind of hand-off: reporting the change done, committing it, opening or updating a pull request, asking for a review. Before any of those, you must have run the change by hand and seen it do the job the task asked for. A change nobody drove is not a change that works, whatever the diff reads like and however green the suites are. When you truly cannot run it, say so plainly and name what is unverified — never hand it back as done.
 
@@ -12,7 +10,7 @@ The rule behind all three: nothing is "done" until you ran it and the evidence i
 
 **What "tested" means, everywhere in this workspace.** Run manually against the real thing: start the app, hit the real endpoint or click the real UI, flash the real board, and observe the real response. **Evidence only ever comes from a manual run** — it is what you drove by hand and what the running system gave back.
 
-**Write the test first.** Test-driven development is the default for a feature or a bugfix: the cases covering the expected logic and business rules land as code before the implementation, and they fail before they pass. A change with no behaviour change needs no test; a one-line fix that changes behaviour gets its case like any other.
+**Write the test first**, as `../agents/rules.md` says: the cases fail before they pass. A change with no behaviour change needs no test; a one-line fix that changes behaviour gets its case like any other.
 
 **Automated suites are a gate, not evidence.** Unit, integration and E2E suites must all pass before a manual run counts, and that is their whole role here. A suite result never fills an `Evidence` cell, never gets a row in the case table, and never stands in for a manual run — it exercises the code in isolation against mocks and synthetic data.
 
@@ -20,7 +18,7 @@ The rule behind all three: nothing is "done" until you ran it and the evidence i
 
 ## Whether a check proves anything
 
-A green check and a proved change are different claims. Each rule below was learned from a check that reported success while proving nothing. They are ordered: the first is the one to apply before you trust any of the others.
+A green check and a proved change are different claims. The rules below are ordered: the first is the one to apply before you trust any of the others.
 
 **Prove the check fails before you trust it passing.** Positive-only evidence from a tool you have just written is not evidence. A broken check and a clean codebase produce identical output, so silence tells you nothing about which you have. Show it failing once against something known dirty — **an expected-fail case in every harness** is the cheap version. A failed `cd` that short-circuits an `&&` so the script never runs reports clean; so does a hook harness where `echo` expands the escapes in a JSON payload, the input turns invalid, and the hook's fail-open passes every case without exercising the hook. A fail-open check makes this worse rather than better: the property that stops a bug wedging every session is the same property that makes silence indistinguishable from success.
 
@@ -34,11 +32,11 @@ A green check and a proved change are different claims. Each rule below was lear
 
 **An assertion that runs over nothing is not a check.** The bar is that the assertion cannot pass without the thing it asserts on — a fixture that actually carries the field, rows present before an order claim, a mutation that bites. The usual shapes: a test named "returns every node and edge field" whose fixture lacks the field under test; optional response fields in no fixture anywhere, so breaking the schema leaves the suite green; and an order assertion walking an empty answer, vacuously true while the call underneath answered 422.
 
-**Proving a mechanism works is not proving it is load-bearing.** Two different mutations. "Break it, does the check bite" proves a guard is **present**. "Remove the layer, does the system fail" is the only thing that proves it is **necessary**. A schema strip was reported as the control enforcing a security boundary after being proved to strip; making every schema permissive showed the value still arriving correctly, because an assignment five lines away decided it. After proving a mechanism acts, ask what else acts on the same thing.
+**Proving a mechanism works is not proving it is load-bearing.** Two different mutations. "Break it, does the check bite" proves a guard is **present**. "Remove the layer, does the system fail" is the only thing that proves it is **necessary**. After proving a mechanism acts, ask what else acts on the same thing.
 
 **A type does not strip a value; trace runtime, not declarations.** A missing type declaration does not remove a field at runtime — `JSON.parse` yields whatever the server sent, and code reading the property structurally still finds it. What the missing declaration costs is that nobody can read the field in typed code without a cast, and a field nobody can see is one nobody maintains, tests or notices breaking. Reasoning from a declaration to a runtime value is the usual way this goes wrong. **Where executing is cheap, execute rather than trace.**
 
-**A run beats a reading for whether something works; a reading beats a run for whether something should still be there.** No test and no type check fails on a dead thing. Reviewing a diff by eye before committing found three: a constant left behind after its last reader went, a locale key dead in every language file, and a hook returning a flag whose value was right in every case except the one nobody had. **All three are one mistake — changing what reads a thing and leaving the thing.** Grep your own diff for that shape: a deleted reader, a renamed caller, a prop that replaced a constant. A dead locale key survives for years because nothing has an opinion about it.
+**A run beats a reading for whether something works; a reading beats a run for whether something should still be there.** No test and no type check fails on a dead thing: a constant left after its last reader went, a locale key dead in every language file. **It is one mistake — changing what reads a thing and leaving the thing.** Grep your own diff for that shape: a deleted reader, a renamed caller, a prop that replaced a constant.
 
 ## Phase 1 — Write the test cases
 
@@ -49,7 +47,6 @@ Derive the cases with the `test-design` skill and list them before you run anyth
 Run each case on the list against the running system and capture proof matched to what the change is.
 
 - **Bring up only what you need**, and tear down anything you started once you are done, per the tear-down rule in `../agents/rules.md`.
-- **Run every case on the list** against the running system — do not simulate, do not reason about what "should" happen. Actually drive the code path, hit the endpoint, query the DB, press the button.
 - **Capture before and after for anything that changes state.** Snapshot the baseline — the rows, links, and statuses the case will touch — before you act, then the post-state after. The diff is the proof: an end-state on its own does not show the change produced it, and the pair lets the next agent see exactly what moved. For a cross-cutting change, capture before/after for every entry in the related-data matrix, not just the primary record.
 - **Grade each verdict, do not force pass/fail.** Use PASS, PASS-with-note (passed but with a surprising detail worth flagging), PARTIAL (only part verified this pass), or FAIL.
 - **Every code path gets driven by hand.** No HTTP route or UI reaching it is not an excuse: drive it directly — a CLI command, an injected event, a seeded DB row, a direct function call from a REPL — and capture that run like any other. A path nobody drove is not tested; report it unconfirmed, never as a pass.
@@ -78,8 +75,7 @@ Part of a feature may live on an unmerged branch with a different contract, need
   3. **The findings from the run**, kept in their own section separate from the results table. These are behaviours the run surfaced beyond plain pass/fail: where reality differed from the plan or the spec but the outcome was still correct; a dead or unreachable branch; a status code that differed from the plan; a feature hidden behind a flag. Flag each for follow-up. A gotcha is a thing to know to run the test; a finding is a thing the system actually did.
   4. **The state you left behind.** The disposable test data you created or mutated (which records, which IDs, which status), and any temporary change you applied and then reverted, so the next agent knows the starting state.
   The record stays local, per the no-local-reference ban in the workspace `CLAUDE.md`.
-- **Keep the durable docs pure and current.** Product rules go in a business doc; implementation dumps and setup steps go to `technical-specs` / `how-to`; standing test plans go to `testing`. Edit the existing doc in place so it reflects current truth rather than appending an "update" section.
-- **Update the index.** If you added a topic or changed a topic's entry point, update the tables in `docs/README.md`.
+- **Durable learnings and the index** follow `.claude/docs/doc-rules.md`: edit the existing doc in place, and update `docs/README.md` when a topic or its entry point changes.
 
 ## Quick checklist
 

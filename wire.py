@@ -160,7 +160,16 @@ def settings(V):
         post.append(group)
     if not any(h.get("command") == UIR for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": UIR})
-    # the Definition of Done: at a first push, a PR create, ready or body edit, a status cell, and a done claim
+    # the skill lint: a skill file's description length and script paths, refused before the write
+    SKL = cmd("skill-lint.py")
+    for g in pre:
+        if g.get("matcher") == "Edit|MultiEdit|Write|Read":
+            if not any(h.get("command") == SKL for h in g.get("hooks", [])):
+                g["hooks"].append({"type": "command", "command": SKL})
+            break
+    if not any(h.get("command") == SKL for h in group["hooks"]):
+        group["hooks"].append({"type": "command", "command": SKL})
+    # the Definition of Done: a first push, a PR create, ready or body edit, a reviewer or tester spawn, a status cell, a done claim
     DOD = cmd("dod-gate.py")
     # a tracker transition is no longer gated: an older wiring's group for it is dropped
     pre[:] = [
@@ -171,7 +180,13 @@ def settings(V):
             and all("dod-gate.py" in h.get("command", "") for h in g.get("hooks", []))
         )
     ]
-    for matcher, event in (("Bash", "PreToolUse"), ("Edit|MultiEdit|Write|Read", "PreToolUse"), (None, "Stop")):
+    hooked = (
+        ("Bash", "PreToolUse"),
+        ("Agent", "PreToolUse"),
+        ("Edit|MultiEdit|Write|Read", "PreToolUse"),
+        (None, "Stop"),
+    )
+    for matcher, event in hooked:
         groups = d["hooks"].setdefault(event, [])
         group = next((g for g in groups if g.get("matcher") == matcher), None)
         if group is None:
@@ -206,6 +221,13 @@ def settings(V):
         cap = {"type": "command", "command": CAP}
         starts.append({"hooks": [cap]})
     cap.update({"async": True, "timeout": 600})
+    # a bare python3 in a Bash call starts the pinned uv Python: bin/ goes first on the PATH Claude Code's Bash reads
+    PYP = (
+        '[ -z "$CLAUDE_ENV_FILE" ] || printf \'export PATH="%s/../agents/bin:$PATH"\\n\' '
+        '"$CLAUDE_PROJECT_DIR" >> "$CLAUDE_ENV_FILE"'
+    )
+    if not any(h.get("command") == PYP for g in starts for h in g.get("hooks", [])):
+        starts.append({"hooks": [{"type": "command", "command": PYP}]})
     # a CARGO_TARGET_DIR naming another checkout's target/ is refused: the checkouts would swap builds (tauri-builds)
     CT = cmd("cargo-target.py")
     group = next((g for g in pre if g.get("matcher") == "Bash"), None)
@@ -214,6 +236,10 @@ def settings(V):
         pre.append(group)
     if not any(h.get("command") == CT for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": CT})
+    # a wildcard or age pick in a shared temp folder lands on another run's files
+    TR = cmd("tmp-rm.py")
+    if not any(h.get("command") == TR for h in group["hooks"]):
+        group["hooks"].append({"type": "command", "command": TR})
     # a session the user asked to park at a weekly usage level hears it from this hook; every other session hears nothing
     UA = cmd("usage-alert.py")
     if not any(h.get("command") == UA for g in post for h in g.get("hooks", [])):
@@ -239,7 +265,7 @@ def settings(V):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(d, indent=2) + "\n")
     print(
-        "  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, Definition of Done, cargo target guard, cargo target cap and usage alert hooks, Agent(fork), Agent(Explore) and Agent(Plan) denied, no nested spawns, subagent progress summaries off, Bash back at the root after each call, peerctl allowed, ../agents in additionalDirectories"
+        "  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, Definition of Done, cargo target guard, temp pick guard, cargo target cap and usage alert hooks, Agent(fork), Agent(Explore) and Agent(Plan) denied, no nested spawns, subagent progress summaries off, Bash back at the root after each call, peerctl allowed, ../agents in additionalDirectories"
     )
 
 

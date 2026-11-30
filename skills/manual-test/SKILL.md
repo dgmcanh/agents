@@ -1,16 +1,16 @@
 ---
 name: manual-test
-description: The gate every coding change passes before it is handed back — run it by hand, prove it does the task's job, prove it broke none of the features around it, write the run record and evidence where the runbook says. Load it the moment you finish writing or changing code and before you report the work done, commit it, open or update a pull request, or ask for a review. Also load it when planning how to test a change, when asked whether a change you made works, when a check needs a real browser, and when the user says "test properly", "make sure all works", "do the manual test", or "run the related e2e suites". Not for choosing the cases — the `test-design` skill owns that — and not for proving a claim someone else handed you — the `claim-verify` skill owns that.
+description: >-
+  The gate every code change passes before hand-back: run it by hand, prove it does the job and broke no
+  neighbour, and write the run record. Load it when you finish changing code, before you report done, commit,
+  open or update a PR, when planning a test run, when a check needs a real browser, and on "test properly",
+  "make sure all works", "do the manual test", "run the related e2e suites". Not for choosing cases
+  (`test-design`) or checking someone else's claim (`claim-verify`).
 ---
 
 # Manual test
 
-**No coding change is handed back untested.** A diff that compiles and a suite that is green say nothing about whether the change does the job the task asked for. You drive it yourself, on the running system, and you drive the features around it as well.
-
-The run has to answer these questions, every time:
-
-1. **Does the change do what the task asked?** The pass path and the reject path, both against the running system.
-2. **Did it break anything next to it?** Every feature that shares the function, endpoint, component, query, table, event, config key or shared package you touched.
+**No coding change is handed back untested.** You drive it yourself, on the running system, and you drive the features around it as well; the runbook owns the gate and what the run must answer.
 
 ## Where the rules live
 

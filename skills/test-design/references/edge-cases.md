@@ -24,10 +24,11 @@ Keep only the rows the rule touches.
 | --- | --- |
 | Money | Rounding per step and of the total, the currency's smallest unit, zero, a negative amount (a refund, a credit), the parts summing to the total, no adding across currencies. |
 | Dates and times | The rule's time zone, a 23-hour or 25-hour day at a DST change, month-end arithmetic such as 31 March plus one month, 29 February and that date in a non-leap year, a period's first and last day, midnight. |
-| Empty and size | Missing, null, an empty string or list, a single space, one item, many, the maximum, one over. |
+| Empty and size | Missing, null, an empty string or list, a single space, one item, many, the maximum, one over. An input no rule bounds, such as a list length, a duration or a page size: a huge value is a case, and its limit a spec question. |
 | Records | Read or update before create, act after delete, delete a parent with 0, 1 and many children. |
 | Repeats | The same request or event twice: same result, no second effect. The same idempotency key with a different body: refused. A redelivered event: no change. |
-| Order and concurrency | Events out of order, a crash after processing and before the offset commit, two updates to one record at once. |
+| Order and concurrency | Events out of order, a crash after processing and before the offset commit, two updates to one record at once. In a UI: an action while a read or a write is still pending, the dialog or page closed before the call answers, a disabled action reached by the keyboard, state left over when a prop changes. |
+| Paging and limits | A filter applied after the page limit, so a page comes back short or empty with a cursor; an item repeated or skipped across pages; the sort order of the store, such as DynamoDB's UTF-8 byte order; one request that fans out into more reads than its budget. |
 | Roles and ownership | Each role the rule names, a role it does not, a write with no role, another customer's record reached by changing its id. |
-| Errors from dependencies | A dependency down, slow or answering an error; a timeout where the caller cannot know whether the work happened; a retry with the same and with a changed payload; what is left half written. Most severe failures hide here. |
+| Errors from dependencies | A dependency down, slow or answering an error; a success answer whose body is empty, not JSON or the wrong shape; a call with no deadline of its own; a timeout where the caller cannot know whether the work happened; a retry with the same and with a changed payload; what is left half written. Most severe failures hide here. |
 | Text and formats | Special characters, encoding, case, leading and trailing spaces, country formats such as IBAN and postcode. |

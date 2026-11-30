@@ -1,6 +1,10 @@
 ---
 name: test-design
-description: "Design the test cases of a change — which behaviours and edge cases to test, the expected values, and the cases never written, such as a case that only checks a fix is present. Load it before writing any test or test plan, at any layer: unit, integration, E2E or a run by hand, for a feature or a bug fix. Also load it when the user says \"write tests for\", \"add a regression test\", \"what should we test\", \"which edge cases\" or \"design the test cases\". Not for running the cases or recording evidence — the `manual-test` skill owns that."
+description: >-
+  Design the test cases of a change: the behaviours and edge cases, the expected values, and the cases never
+  written. Load it before writing any test or test plan at any layer, and on "write tests for", "add a
+  regression test", "what should we test" or "which edge cases". Not for running the cases or recording evidence
+  (`manual-test`).
 ---
 
 # Test design
@@ -28,7 +32,7 @@ This skill is the rule set for choosing the cases that test a change, at every l
 
 ## Finding the edge cases
 
-Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick the technique by the shape of the rule — partitions, boundaries, decision tables, state transitions, pairwise, properties, scenarios — then walk the error list: money, dates and times, empty and size, records, repeats, order and concurrency, roles and ownership, errors from dependencies, text and formats. High risk takes each technique's stricter column.
+Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick the technique by the shape of the rule — partitions, boundaries, decision tables, state transitions, pairwise, properties, scenarios — then walk the error list: money, dates and times, empty and size, records, repeats, order and concurrency, paging and limits, roles and ownership, errors from dependencies, text and formats. High risk takes each technique's stricter column.
 
 ## The expected result
 
@@ -60,6 +64,7 @@ Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick t
 | Checks the framework, a library, the language or a type | Nothing of ours can break it | Nothing |
 | A private function the public behaviour already covers | A refactor turns it red | The public behaviour |
 | A second case for one partition, combination or transition | It proves again what another case proves | Nothing |
+| Leans on timing or on another case: asserts an index, a queue or a read model before it settles, or leaves an environment variable, a setting or a record changed | It fails at random, or passes only in one order | Wait for the condition the store or the test library offers; set and restore shared state inside the case |
 
 ## A bug fix
 

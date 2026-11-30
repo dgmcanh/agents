@@ -12,7 +12,6 @@ An item is workable: clear input, clear work, clear output somebody else can tes
 
 - Everything carried on one subject is **one item**, not several: the same resource, the same repository, the same review. Five changes to one Lambda are one item. A spike that proves a thing and the work that builds it are one item. A layer and the calls that drive it are one item.
 - A strict chain nothing outside it waits on is **one item**. Schemas, then writes, then reads: nobody can take the second without the first, so splitting buys nothing.
-- Two pieces that do not wait on each other still go in **one item** when they are the last step on the same thing.
 - Never cross the not-code line. Copy, and a written answer, are their own items whatever they sit beside.
 - **The ceiling is the topic, not a number.** An item is too big when it spans two subjects that a reader of the specs would name separately, or when two people could carry it at the same time without tripping over each other. It is not too big because its `Done when` lists six checks or because it touches nine files.
 - **The floor matters more.** An item is too small when its output is not demonstrable on its own, when its `Done when` can only be proved by also doing the next item, or when its title names a step — declare, wire, add, register, extend — rather than a thing that now works.

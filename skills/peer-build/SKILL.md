@@ -1,6 +1,10 @@
 ---
 name: peer-build
-description: "Hand a planned change to a peer session on another model to build, and watch it — when the split pays, what the brief holds, the timed looks, when the watcher types into the peer, and the watch list it checks before it reports the work done. Load it when the user says \"spawn a peer to do the work, you watch\", \"let opus build it, you watch\", \"hand the build to a peer\", \"plan here, build in a peer\", \"watch the peer\", or names another model to implement a plan this session made. Not for the peer commands themselves (`peers`), not for a review peer (the workspace's PR workflow), not for a subagent's test or review pass, and not for working a queue alone (`grind`)."
+description: >-
+  Hand a planned change to a peer session on another model to build, and watch it: the brief, the timed looks,
+  when to type into the peer, and the watch list checked before done. Load it on "spawn a peer to do the work,
+  you watch", "let opus build it", "hand the build to a peer", "plan here, build in a peer". Not for peerctl
+  commands (`peers`), a review peer, or a subagent pass.
 argument-hint: "<board item id> [model]"
 ---
 
@@ -43,7 +47,7 @@ Run `uv run $P watch <name> <report path> 10` as a background Bash call and re-a
 
 | The return or the look shows | Do |
 | --- | --- |
-| A prompt for a write that leaves the machine, or one the user's ask covers | Leave it and tell the user what it asks. `watch` now returns at once, so wait on the report file in a bounded background loop |
+| A prompt for a write that leaves the machine, or one the user's ask covers | Leave it and tell the user what it asks |
 | The peer needs the user's word for a step, such as an approval or a step on the user's screen | Ask the user to type it in the peer's own window, never relay it with `type`: the peer's permission check reads a relayed word as the watcher's and refuses it |
 | A prompt the brief did not plan | `uv run $P key <name> esc`, then type the form that needs no prompt. Never approve |
 | The turn ended on a question | Answer from the brief and the rulings. A fork they do not settle goes to the user |

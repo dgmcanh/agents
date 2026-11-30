@@ -14,6 +14,7 @@ Do not open a PR on an untested change.
 - **If the change has not been tested by hand, test it now.** Load the `manual-test` skill and follow it end to end. It owns what "tested" means and which paths a run covers.
 - **Keep the evidence and repro steps.** Save them while testing, where the `manual-test` skill's Phase 3 puts them.
 - **A fresh prover and a fresh reviewer, neither the builder, have passed it**: fresh subagents, never forks; the board item's log line names them. `definition-of-done.md` owns the rule.
+- **Re-read every sentence the change writes about the code against the final diff**: a README, a doc comment, a docs page, the PR description. Each one says what the code does at the head you push, no more: a claim the code holds only in part is scoped to that part, and a stale line goes.
 - **Only open the PR once the cases pass.** If a case fails or could not be run, fix it or say so — do not open the PR and hope.
 
 ## Opening the PR
@@ -34,6 +35,7 @@ An open PR is not handed back until the review bots and CI are settled. **Start 
 
 - **Every bot comment gets checked, not trusted** — a claim is a lead until you verify it against the code, and against a run when the behaviour is ambiguous. A wrong or stale claim is dropped.
 - **Apply the fix where the claim is valid**, then push it to the branch once the person has said yes to that push, per `## Anything that leaves the machine` in `.claude/docs/definition-of-done.md`.
+- **Learn from each valid review claim you fix, a bot's or a person's.** Log it in the workspace's `.workspace/self-review/defect-log.md` through `../agents/scripts/defect-log.py`, with the step of the build that should have caught it: a checklist row, a case the `test-design` skill's lists would give, a path the `manual-test` run would take, or the review before the PR. A claim no checklist row covers gets a new row, one general question, never the PR or the incident. Where the step is a skill or a rule that lacks the class, also run the pass in `../agents/docs/harness-lesson.md` on it, where the fixed claim counts as a miss a run reproduced.
 - **Resolve every thread you handled** — the valid ones you fixed and the wrong ones you dropped. Do not reply; resolving is the answer. A reply is a comment on an external system, so it still needs approval first.
 - **CI goes green.** Fix failures until every required check passes. A red check is never explained away and never left for the reviewer.
 - **Say what you did** in your reply: which bot claims were valid and fixed, which were wrong and why, and the final check status.
@@ -42,12 +44,3 @@ An open PR is not handed back until the review bots and CI are settled. **Start 
 
 - **Record the proof**: the PR link, the case list with its results, the evidence captured while testing, and the reproducible steps. The workspace page says where it goes.
 - **Anything you want on the PR itself is a draft** until the user approves it, comment by comment.
-
-## Quick checklist
-
-- [ ] Change tested by hand per the `manual-test` skill, and the evidence written back where that skill's Phase 3 puts it (do it now if not already done)
-- [ ] Agreed cases pass; evidence and repro steps saved per the `manual-test` skill's Phase 3
-- [ ] PR description self-contained (no local references)
-- [ ] Proof recorded where the workspace page says
-- [ ] Every bot comment checked; valid ones fixed and pushed; every handled thread resolved without a reply
-- [ ] CI green — all required checks pass

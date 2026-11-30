@@ -50,6 +50,12 @@ mkdir -p "$T/home/.claude-shared" && ln -s "$T/home/.claude/projects" "$T/home/.
 OUT=$(cd "$WS2" && HOME=$T/home CLAUDE_CONFIG_DIR= "$PY" "$M" setup 10)
 has '^sessions: 1, requests: 4, compactions: 1$' "a projects folder two accounts share counts each session once"
 rm "$T/home/.claude-shared/projects"
+sleep 1; printf '%s\n' '{"type":"attachment","entrypoint":"sdk-cli","attachment":{"type":"skill_listing","content":"- probe: P."}}' '{"type":"assistant","entrypoint":"sdk-cli","message":{"id":"p1","model":"claude-opus-5-5","usage":{"input_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":5},"content":[{"type":"text","text":"OK"}]}}' > "$P2/g.jsonl"
+OUT=$(cd "$WS2" && HOME=$T/home CLAUDE_CODE_SESSION_ID=d "$PY" "$M" setup 10)
+has '^sessions: 1, requests: 4, compactions: 1$' "a headless claude -p session is not mined"
+OUT=$(cd "$WS2" && HOME=$T/home CLAUDE_CODE_SESSION_ID=d "$PY" "$M" listing 1)
+has 'skill listing [0-9]+ chars, 1 entries$' "listing still reads a headless probe session"
+rm "$P2/g.jsonl"
 W2=$T/home/.claude-work/projects/$(cd "$WS2" && pwd -P | sed 's#[/.]#-#g'); mkdir -p "$W2"
 sleep 1; printf '%s\n' '{"type":"attachment","attachment":{"type":"skill_listing","content":"- omega: O."}}' > "$W2/f.jsonl"
 OUT=$(cd "$WS2" && HOME=$T/home CLAUDE_CONFIG_DIR= CLAUDE_CODE_SESSION_ID=elsewhere "$PY" "$M" listing 1)

@@ -11,4 +11,4 @@ This page is the size class of a unit of work: a feature, a fix, a refactor or a
 | **M** | Changes an interface, a data shape or a stored format, or touches more than one module, inside the existing design. |
 | **L** | Adds a module, a dependency or a surface, or changes the design. |
 
-An item that touches a write path, a secret path or a module boundary is M at least, whatever else it changes. In doubt, take the larger size. A size is written as `S`, `M` or `L` next to the item it classes, in its board item, its brief or its design note.
+In doubt, take the larger size. A size is written as `S`, `M` or `L` next to the item it classes, in its board item, its brief or its design note.

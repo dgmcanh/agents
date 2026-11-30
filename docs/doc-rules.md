@@ -24,7 +24,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 | `testing/` | — | Test plans and run records — case table (# / Action / Expected / Source / Result / Evidence) plus pass/fail. | Its whole purpose is proving one change works. |
 | `artifacts/` | — | Non-md assets a doc needs to make its point (SQL, XML, a diagram source, a prompt, a script) — per-kind subfolder when many. Never run evidence: that lives in the board item's `evidence/`. | Not a markdown file. |
 
-- **Testing results record an outcome** — not a spec, not a reference, not a finding. They are the one exception to one-question-per-kind. The run record goes in the topic's `testing/`; the evidence it cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `evidence/` folder (`.workspace/board/artifacts/<topic>/…/<id>/evidence/`, the item folder of the `board` skill's layout, the run-files rule in `rules.md`), and the record links it there. Never under `docs/`: a `docs/` artifact is a thing a doc needs to make its point, not the proof of a run. They belong to whoever proved the run.
+- **Testing results record an outcome**, the one exception to one-question-per-kind. The evidence a record cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `evidence/` folder (the run-files rule in `rules.md`), and the record links it there. They belong to whoever proved the run.
 - **Every kind carries only what is settled.** Anything undecided is a row in the topic's `open-questions.md` and appears in no doc of any kind — never hedged prose ("probably", "seems to", "TBD"), never a link to the register. Rule in "Open questions" below.
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
@@ -33,7 +33,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 
 ## Frontmatter — Open Knowledge Format
 
-Every `.md` file under `docs/` opens with a YAML frontmatter block. The format is the Open Knowledge Format (OKF) version 0.2, specified at <https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md>. It gives an agent the kind of a doc before it reads a line of the body.
+Every `.md` file under `docs/` opens with a YAML frontmatter block. The format is the Open Knowledge Format (OKF) version 0.2, specified at <https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md>.
 
 One key:
 
@@ -44,7 +44,7 @@ type: Finding
 ```
 
 - **`type` is required and comes from the table below.** It names the doc's kind. A doc with no `type`, or an empty one, is not a valid OKF document, and `type` is the whole of what OKF requires.
-- **No other keys.** Not a title, not a description, not a date, not a ticket key, not a status, not a tag list. OKF recommends `title` and `description`, and a consumer must not reject a doc that omits them, so here they are omitted: the `# ` heading is the title and the opening `This page is a ...` line is the description, both already in the body, and a copy of either in the frontmatter is a second place to edit that nothing keeps in step. The same test kills every other key — name the body section or the register that owns the value, and stop.
+- **No other keys.** Not a title, not a description, not a date, not a ticket key, not a status, not a tag list: the `# ` heading is the title and the opening `This page is a ...` line is the description, and a copy in the frontmatter is a second place to edit. Name the body section or the register that owns any other value, and stop.
 - **A value with a space in it needs no quotes**, and a `type` value never contains a colon or a `#`, so none of them are quoted.
 
 | Folder or file name | `type` |
@@ -102,7 +102,7 @@ A doc states what is true. It never argues for what it states. Applies to every 
 - **No metaphor, no inverted word order.** The test: if the meaning of a phrase does not follow from the plain dictionary meaning of its words, replace it with the plain thing. Phrases to kill, as an example set: `falls out of the keys`, `the only way in`, `a visible resting place`, `one lap of the loop`, `before anything real meets it`, `the parts stop composing`. This is about the prose around the terms; it is never a licence to drop a term.
 - **Same word for the same thing, every time.** Domain vocabulary is shared across a topic's docs: if a spec says `parked`, do not switch to `on hold` mid-doc to sound simpler.
 - **Banned word: `author`, in every form.** `author` and `authors` become `whoever writes it` or the role that writes it; `authored` becomes `written`; `authoring` becomes `writing`; `author-time` becomes `creation-time`, which pairs with `load-time`, and `load-time` is unchanged. The grep is `\bauthor` case-insensitive, minus these carve-outs, which stay exactly as they are: any word starting `authoris`, `authoriz` or `authorit`, and any identifier the system already spells that way — a vendor field, a database column, a config key, a state name — which the "never paraphrase a term away" rule above keeps.
-- **Do not count the things you are about to name.** Write `the routes`, not `the five routes`; `the items`, not `the 6 items`; `bugs found so far`, not `15 bugs found`. The reader counts the list; the number in the sentence only goes stale. It goes stale the moment anybody adds a route, and then the doc is wrong about something it did not need to say. Same for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line. A hook refuses a markdown write that does it and re-reads a file a shell command wrote, so the phrase has to go, not the tool: `hooks/no-counting.py` in the shared agents folder holds the pattern, a number word or `the <digits>` before a noun a doc lists things by, and a figure written in digits with its unit passes.
+- **Do not count the things you are about to name.** Write `the routes`, not `the five routes`; `the items`, not `the 6 items`; `bugs found so far`, not `15 bugs found`. The number goes stale the moment anybody adds one. Same for `both`, `a pair of`, `a handful of`, and for a count in a heading or a summary line. `hooks/no-counting.py` refuses it; a figure written in digits with its unit passes.
 - **The number stays when it is the fact itself.** A measured figure (`0.5 RCU`, `66s cold start`, `2,677 policies`), a version, a limit, a port, an id, a quantity a reader acts on. The test: if the number came from a measurement, a spec or a system, keep it; if you got it by counting your own bullets, drop it.
 - **A count you do keep must match what follows it.** After any edit, re-check every `four kinds`, `three steps`, `both services` still standing against the list under it.
 - **Do not weaken or strengthen a claim while simplifying.** `cannot infer` is not `cannot work out`; `no simulator is needed` is not `no simulator exists`; `partitions the topics` is not `decides the topic partition`. When the simpler wording changes the claim, keep the harder wording.
@@ -117,15 +117,13 @@ A doc states what is true. It never argues for what it states. Applies to every 
 **A doc is as short as its facts allow, and no shorter.** A reader finishes a runbook in one sitting and finds a fact in a spec without reading the spec; a fact in a doc nobody finishes is a fact nobody has. This section holds the full rule. A workspace that applies it to everything else it writes carries the one-line version in its own `CLAUDE.md`.
 
 - **Every fact once.** State a fact in the doc that owns it, once, and link to it from everywhere else: never restated in another section, another doc, a summary or a gotcha list. A gotcha list holds the traps alone, one line each.
-- **Fewer words, never fewer facts.** Cut rationale, narrative, hedges, repeated glosses and meta text (`as described above`, `the following`, `note that`). Keep every qualifier that changes the claim: `only`, `always`, `at the top level`, `on success`, a type, a default, a unit, a scope. A rewrite that shortens a doc runs the `writing` skill's `references/rewriting-for-plainness.md` recipe, whose fidelity pass is what finds a dropped qualifier.
+- **Fewer words, never fewer facts.** Cut rationale, narrative, hedges, repeated glosses and meta text (`as described above`, `the following`, `note that`). Keep every qualifier that changes the claim: `only`, `always`, `at the top level`, `on success`, a type, a default, a unit, a scope.
 - **The picture before the detail.** A doc for a reader new to the topic opens with the whole path in one code-fenced diagram or one short list, then the parts, then the steps, then the checks before shipping.
 - **A table for things that share attributes.** Fields, filters, variables, contexts, commands, status codes, env variables: one row per thing, one column per attribute the reader looks up (`name | does | example`; `root | holds | present on`). Prose is for the one-off claim.
 - **One example per idea, taken from a real file.** A config, a message, a command, as the system holds it and trimmed to the point. Never invented.
 - **The runbook and the lookup are separate docs.** The steps a newcomer follows go in a how-to; what they look up while following them (every field, every filter, every variable root) goes in the spec the how-to links. That split is what keeps each one short.
 - **A sentence carries one claim, and a bullet stays short, with a bold lead.** The layout rules below give the shape; this rule caps the length.
 - **Size.** A how-to or a topic index fits on a few screens. A spec past about 200 lines splits by the question each part answers, per the one-purpose rule.
-
-**A worked example sits in [plain-english-example.md](plain-english-example.md)**, beside the Plain English one: the same section written long and concise.
 
 ## How a doc is laid out
 
@@ -194,7 +192,7 @@ The same test runs when an existing topic grows a group of docs about one part o
 One file per topic, at the topic root. A reader who opened one doc without reading the rest of the topic looks a term up here.
 
 - **One row per term this topic defines**: the term, the same one-sentence gloss its owning doc gives it, and a link to that doc.
-- **Only what is ours.** A term is standard, and gets no row, if a reader can look it up in vendor or language documentation — Kafka, partition, Lambda, DynamoDB, HTTP, DLQ, idempotency. If the only place it is defined is our code, our config or this design, it is ours.
+- **Only what is ours.** A standard term gets no row; the test is in "Standard terms need no explanation" above.
 - **The owning doc keeps its inline gloss and its full definition.** The glossary carries the one sentence and nothing more.
 - **A definition changes in the owning doc, then in the glossary row.** Same pass.
 
@@ -203,10 +201,10 @@ One file per topic, at the topic root. A reader who opened one doc without readi
 A finding was true when written; code moves on. A stale one wastes the next agent's time.
 
 - **Every finding gets a Validity check section** — the smallest copy-pasteable step showing whether it still holds: exact command, query, endpoint, `file:line` or grep, with the expected output for "still broken" vs "fixed". If it has a Reproduction section, point at that.
-- **Write the Validity check against what the fix does not change.** Its reader has usually already applied the fix, so a check that inverts the moment somebody acts on the page is worse than none — it tells the one person who followed the advice that the finding is stale. A check against your own working copy is the common way to get this wrong: `ls <the file the fix creates>` fails before the fix and passes after, so it reports "fixed" to everyone including the people who never touched it. Ask the shared source of truth instead — what the repository tracks, what the remote holds, what the service answers — and say in the page that a local copy proves nothing once the fix is applied.
+- **Write the Validity check against what the fix does not change**: the shared source of truth — what the repository tracks, what the remote holds, what the service answers — never a file the fix creates, which reports "fixed" to everyone once one person applies it. Say in the page that a local copy proves nothing once the fix is applied.
 - **Run the Validity check before acting on a finding** — writing code, opening a PR, quoting it, telling the user. Treat a finding as a lead, not a fact, same as bot output.
 - **Every finding carries a Status line** directly under its `# ` heading, `Status: Open` by default. A page with no Status line is a page nobody has checked.
-- **Fixed or gone: delete the page.** A finding earns its place by describing something that can still happen. Once the fix is in, or the subject is gone, it is noise in the folder and noise in the index — it makes the next agent read a page to learn it does not apply. `git rm` it, drop its row from the topic index, and repair every inbound link before you finish. The git history keeps what happened, and the commit that fixed it is the real record.
+- **Fixed or gone: delete the page**, since a finding earns its place only by describing something that can still happen. `git rm` it, drop its row from the topic index, and repair every inbound link before you finish. The git history keeps what happened, and the commit that fixed it is the real record.
 - **Carry the lesson out before you delete the page.** Some fixed findings hold something the fix does not: how a tool actually behaves, a check that lies, a name that misleads. That belongs in the runbook or the technical spec it applies to, written as a plain statement — move it there first, then delete. Deleting is for the incident; the lesson survives it.
 - **Repairing an inbound link means removing the dependency, not repointing it.** Fold the fact the sentence needed into the sentence, so the page that pointed at the finding stands on its own. A link left dangling is worse than the page you deleted.
 - **Say what you deleted.** Name the pages in your reply, so the user can object to one.
@@ -231,7 +229,7 @@ An undecided thing is not documentation. Ask, and park only what nobody can answ
 - **Ids are stable** — never renumbered, never reused after a question leaves.
 - **No doc carries an open question, a pointer to one, or any mention of one.** Every kind, no exception. Not the question, not the id, not a link to the register, not a working assumption, not a hedge. Where nothing is settled the doc stays silent. Only the topic index and `sync-log.md` may name the register at all, and this holds for answered questions too: write the answer as the flat rule, never `(settled question 4)`.
 - **A development doc plans around the gap without naming it.** Write the working assumption as the plan's own decision (`phase 2 builds the retry effect with a fixed 3-attempt cap`) and put the question behind it in the register.
-- **A spec states only what is fully clear.** Every sentence in a spec is a claim you verified. A rule you inferred, a behaviour you could not reproduce, a gap in the source: none of it goes in as prose. Say what you could not confirm in your reply instead.
+- **A spec states only what is fully clear.** Every sentence is a claim you verified; what you could not confirm goes in your reply, not the doc.
 - **Answering is one pass**: delete the entry, write the answer as a dated line in `development/decision-log.md`, then work down the `Affected once answered` list and make every change it names. The log is unnumbered, created by the first answer, and records the decision and its date — never the question, the options weighed or the argument.
 - **Check before you finish**: grep the topic for `open-questions`, `TBD`, `to be confirmed`, `still open` and any question id pattern. A hit outside the register, the topic index or `sync-log.md` is a rule break.
 

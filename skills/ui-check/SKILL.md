@@ -1,11 +1,16 @@
 ---
 name: ui-check
-description: "Prove the look and the motion of a rendered UI before a person sees it — the composition rule, the geometry probe (uneven gaps, rows off a shared edge, off-centre text, a corner not concentric, clipped content, a small target, a wrapped control, a state change with no transition, a bar whose controls differ in edge, fill or height, rounded boxes that touch, a joined control that lost a corner), the frame capture of every transition, the matrix of modes, the screenshot read, and what only a real phone can prove. Load it before you build or change anything a person will look at — a component, a page, a style, a transition — and run its pass before you hand it back; also when a tester takes a UI item, and when the user says \"make the ui perfect\", \"the ui looks bad\", \"does it look right\", \"check the look\", \"center it\", \"make these gaps even\", \"it just jumps\", \"not smooth\" or \"broken on mobile\". Not for choosing a look — the `frontend-design` skill — and not for the gate around it — the `manual-test` skill."
+description: >-
+  Prove a rendered UI's look and motion before a person sees it: the composition rule, the geometry probe, the
+  frame capture of each transition, the mode matrix and the screenshot read. Load it before you build or change
+  a component, page, style or transition, when a tester takes a UI item, and on "make the ui perfect", "check
+  the look", "center it", "it just jumps" or "broken on mobile". Not for choosing a look (`frontend-design`) or
+  the test gate (`manual-test`).
 ---
 
 # UI check
 
-A build whose tests compare computed styles with tokens still reaches the user with the look wrong: the user then rules from the page, several rounds per component, on every model and effort. A model reviewing a screenshot detects a UI issue about a third of the time, and a 1 to 2px miss falls inside one of its image patches, so the pass below measures first and looks second. `.claude/docs/ui-check-reference.md` holds the sources and the figures.
+A model reading a screenshot misses most UI faults, so the pass below measures first and looks second; `.claude/docs/ui-check-reference.md` holds the sources and the figures.
 
 ## The transition rule
 
@@ -48,14 +53,14 @@ A build whose tests compare computed styles with tokens still reaches the user w
    uv run "$P"/frames.py <out dir>
    ```
 
-   `frames.py` also writes `contact.png`, every frame of the crop under its `+ms`, read in step 5: a blank frame between an exit and an entrance, a hop on the way in and a mover sliced by a hard edge show there and in no number.
+   `frames.py` also writes `contact.png`: a blank frame between an exit and an entrance, a hop on the way in and a mover sliced by a hard edge show there and in no number.
 
-   The capture runs over CDP, with no window and no ffmpeg. The read says when the picture starts and stops changing, whether the whole change landed in one frame (a jump cut), where it stood still inside the motion (a pause, then a jump) and whether it moved back toward where it started (an overshoot or a bounce: a mover whose centre reverses along its travel, or a shape whose ink grows past both ends; two shapes cross-fading on one centre are named as a cross-fade, not a bounce). `--crop` cuts the read to that box in its end state, so it names the box the whole travel sits in (a mover's own end box reads only the last part of a move); without it a ground that changes under an opaque mover (a scrim fading under a sheet) reads as a small move back, which a per-frame sample of the property itself settles. The transition rule above says what the curve and the start must be; the length is the token's.
+   The capture runs over CDP, with no window and no ffmpeg. The read says when the picture starts and stops changing, whether the whole change landed in one frame (a jump cut), where it stood still inside the motion (a pause, then a jump) and whether it moved back toward where it started (an overshoot or a bounce: a mover whose centre reverses along its travel, or a shape whose ink grows past both ends; two shapes cross-fading on one centre are named as a cross-fade, not a bounce). `--crop` cuts the read to that box in its end state, so it names the box the whole travel sits in (a mover's own end box reads only the last part of a move); without it a ground that changes under an opaque mover (a scrim fading under a sheet) reads as a small move back, which a per-frame sample of the property itself settles.
 4. **axe**: `agent-browser --session "$S" a11y --tags wcag2a,wcag2aa,wcag22aa` with each overlay open; text contrast, the viewport meta and the 24px target are its; a border or a ring has no axe rule, so the probe's `boundary-contrast` and `border-contrast` lines and the screenshot stand for them.
 5. **The screenshot read**, after the numbers: one shot per cell of the matrix at device scale 1, under 2,576px on the long edge, and one crop per changed region, and the `contact.png` of every transition; read them in pairs, before against after, light against dark, desktop against phone, with the checklist below, and report only what no number covered (a fill missing, a corner poking out, a hierarchy that reads wrong). Never draw a grid on the shot: it makes the read worse. A tester reads them at `model: "opus"`.
 6. **The phone.** Headless proves nothing about the soft keyboard (iOS Safari leaves the layout viewport alone and covers a fixed sheet), the rubber-band scroll, or Safari's paint. Name these in the reply as the checks the user runs on the phone, never as passes.
 
-The probe output and the frame reads go in the item's `evidence/`, and the test-run rows cite them. A tester's brief hands over the matrix, the commands and the pages, never the builder's counts or conclusions.
+A tester's brief hands over the matrix, the commands and the pages, never the builder's counts or conclusions.
 
 ## The kit: WebKit, Gecko and the bite check
 
@@ -121,4 +126,4 @@ The look rules the spec does not carry are the rounds the user spends from the p
 | An input under 16px on the phone | computed `font-size` at 390px | 16px | bad |
 | Sentence case or title case; exit easing; a sheet's inset and corner; the scrim's alpha; the dark border step; the ring width; the spacing grid | the spec | one style per element kind | taste |
 
-`sh scripts/test_look.sh` proves every probe check bites on the dirty fixtures, the `d-` rows of `fixtures/compose.html` among them, and stays quiet on its `c-` rows and on `clean.html`, which holds the ordinary patterns a probe must not flag (prose links, a clamped paragraph, an icon beside a label, a pill, a spacer, a growing panel, a mounted row); `uv run scripts/test_frames.py` proves the motion read and the contact sheet on synthetic frames and on `fixtures/crossfade`, a toggle's two icons cross-fading; `test_look.sh` also runs `fixtures/motion.html` through `cell.mjs` for `snap`, `pop` and `anchor-drift`.
+`uv run "$P"/test_look.py` proves on the dirty fixtures, the `d-` rows of `fixtures/compose.html` among them, that the probe finds each kind of problem, that `look.diff` names a change with no transition, and that `cell.mjs` and `look.motion` name a `snap`, a `pop` and an `anchor-drift`; `uv run "$P"/test_frames.py` proves the motion read and the contact sheet on synthetic frames and on `fixtures/crossfade`, a toggle's two icons cross-fading.

@@ -88,9 +88,9 @@ Then `AskUserQuestion`, multi-select, one option per `pick` row named by its num
 ## 5. Write it
 
 - **Place each rule** with the "Where a new rule goes" test in `../agents/rules.md`.
-- **Only what the model would not do on its own.** Keep workspace facts, ids, gotchas that cost a session, and the user's decisions. Cut generic advice, restated `CLAUDE.md` rules, narration of what a script already does, and the story behind a rule — it keeps at most one short reason clause, per `../agents/rules.md`.
+- **Only what the model would not do on its own.** Keep workspace facts, ids, gotchas that cost a session, and the user's decisions. Cut generic advice, restated `CLAUDE.md` rules, narration of what a script already does, and the story behind a rule — it keeps at most one short reason clause, per the `writing` skill's `references/rules-for-agents.md`.
 - **Trigger phrases in the description**, taken from the user's own words in the prompts. Write the description as a quoted YAML string or a `>-` folded block; a bare `#` or `: ` in it can cut it short. Run `mine.py lint` over the skills folder after editing.
-- **A ban that keeps being broken gets a gate**, in `../agents/hooks/`, wired in the workspace `.claude/settings.json`. Gate before the write or send (`PreToolUse`), cover Bash writes with a `PostToolUse` check over the touched files, match only command positions with heredoc bodies blanked, fail open, and make every refusal name the compliant form.
+- **A ban that keeps being broken gets a gate**, in `../agents/hooks/`, wired in the workspace `.claude/settings.json`, built by the hook rules in `references/rules-for-agents.md` of the `writing` skill. Match only command positions, with heredoc bodies blanked.
 - **Test a hook the way `../agents/hooks/tests/` does**, with a test script there. A hook change is live on the next tool call.
 
 ## 6. Prove it

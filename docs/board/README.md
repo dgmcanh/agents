@@ -7,7 +7,7 @@ This page indexes the docs about the work board of a wired workspace, `.workspac
 
 | Doc | What it covers |
 | --- | --- |
-| [technical-specs/sqlite-board.md](technical-specs/sqlite-board.md) | The design: the layout on disk, the schema, the statuses and their reasons, the commands, the PyScript page, git, the migration, and every file that reads the board. |
+| [technical-specs/sqlite-board.md](technical-specs/sqlite-board.md) | The design choices the `board` skill does not state: the journal mode, the page, git, the migration, and every file that reads the board. |
 | [development/1-acceptance-checklist.md](development/1-acceptance-checklist.md) | What the build makes demonstrable, line by line. |
 | [development/2-work-blocks.md](development/2-work-blocks.md) | The work blocks, the seams between them, and their coverage of the checklist. |
 | [development/3-work-items.md](development/3-work-items.md) | Each item's input, work, done check and order inside its block. |

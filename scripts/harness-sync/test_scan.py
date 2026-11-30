@@ -40,6 +40,12 @@ class Scan(unittest.TestCase):
         put(r / "self/.claude/skills/shared-copy/SKILL.md", "own copy of a shared skill")
         put(r / "agents/skills/shared-copy/SKILL.md", "the shared one")
         put(r / "agents/docs/base.md", "the shared base")
+        put(r / "agents/docs/at-path.md", "read at its path")
+        put(r / "agents/docs/folder/inner.md", "one file of a shared doc folder")
+        put(
+            r / "agents/rules.md",
+            "Run the pass in `../agents/docs/at-path.md` and `../agents/docs/folder/inner.md` yourself. Start one with `../agents/skills/unwired/run.py`.",
+        )
         put(r / "self/.claude/docs/base.md", "Read ../agents/docs/base.md first; this adds the deltas.")
         put(r / "alpha/.claude/skills/names-ticket/SKILL.md", "Branch as DPT-1234.")
         put(r / "alpha/.claude/skills/drafting-mail/SKILL.md", "Not a draft.")
@@ -107,6 +113,13 @@ class Scan(unittest.TestCase):
         self.assertIn(("alpha", "stale link", "gone"), r)
         self.assertIn(("self", "not wired", "unwired"), r)
         self.assertNotIn(("alpha", "not wired", "unwired"), r)
+
+    def test_doc_rules_md_reads_at_its_path_is_not_unwired(self):
+        r = self.scan()
+        self.assertIn(("alpha", "not wired", "base.md"), r)
+        self.assertFalse([k for k in r if k[2] == "at-path.md"])
+        self.assertIn(("self", "not wired", "folder"), r)
+        self.assertIn(("self", "not wired", "unwired"), r)
 
     def test_shadow_listed_and_delta_not(self):
         r = self.scan()

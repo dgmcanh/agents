@@ -13,7 +13,7 @@ mine.py rules [floor]          pairs of rule lines across CLAUDE.md, its imports
 mine.py parts [N]              every skill, command, role card, wired hook, script, doc and MCP server: size, sessions that used it, commits in 30 days
 """
 
-import collections, glob, json, os, re, subprocess, sys, time
+import collections, glob, itertools, json, os, re, subprocess, sys, time
 
 HITS = {
     "hook refusal": r"hook (?:error|blocking error)",
@@ -53,14 +53,26 @@ def project_dirs():
     return [os.path.join(h, "projects", slug) for h in homes if h]
 
 
-def sessions(n):
-    """The workspace's transcripts from every Claude account, newest first."""
+def headless(path):
+    """A `claude -p` session, such as a trigger or proof run."""
+    for i, line in enumerate(open(path, encoding="utf-8", errors="replace")):
+        if '"entrypoint"' in line:
+            return '"entrypoint":"sdk-cli"' in line
+        if i > 50:
+            return False
+    return False
+
+
+def sessions(n, probes=False):
+    """The workspace's transcripts from every Claude account, newest first; headless runs only when `probes`."""
     found = {os.path.realpath(p) for d in project_dirs() for p in glob.glob(os.path.join(d, "*.jsonl"))}
     files = sorted(found, key=os.path.getmtime, reverse=True)
     me = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if me:
-        return [f for f in files if os.path.basename(f) != me + ".jsonl"][:n]
-    return files[1 : n + 1]  # the newest is this session
+        files = [f for f in files if os.path.basename(f) != me + ".jsonl"]
+    else:
+        files = files[1:]  # the newest is this session
+    return list(itertools.islice((f for f in files if probes or not headless(f)), n))
 
 
 def rows(path):
@@ -231,7 +243,7 @@ def cmd_setup(n):
 
 
 def cmd_listing(n):
-    for f in sessions(n):
+    for f in sessions(n, probes=True):
         listing, files = None, []
         for d in records(f):
             a = d.get("attachment") or {}

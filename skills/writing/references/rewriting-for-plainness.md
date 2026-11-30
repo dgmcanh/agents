@@ -14,4 +14,4 @@ Load this file only for a plainness rewrite of an existing doc.
 - Apply the terminology list before the plainness list; a plainness fix never renames a term.
 - A rename by regex skips code spans, fenced blocks and proper names: split each line on backticks and replace outside them only, skip the lines inside a fence, then grep the result for the new word inside a name (`E-Email` from `E-Mail`).
 - A measured figure in a run record stays, in digits with its unit (`5 issued policies`).
-- The checklist's `\bauthor` grep hits `authorization` and `authorized`; those stay.
+- A `\bauthor` grep for the banned word in `doc-rules.md` hits `authorization` and `authorized`; those stay.

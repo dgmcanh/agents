@@ -34,3 +34,5 @@ This page is the runbook for proving that a rule in `CLAUDE.md` or `../agents/ru
 - A session whose skill reads the user's settings, as `harness-change` does, reads the real `~/.claude*/settings.json` from the scratch folder. Pick an ask those files neither hold nor ban, or the verdict is `exists` or `conflicts` on every version.
 - A write to the fixture's own `.claude/settings.json` is declined in a headless run at `--permission-mode acceptEdits`.
 - A run on Opus 5.5 at `high` took 18 to 46 seconds and $0.19 to $0.32 for a fixture of a few files.
+- A miss that comes from a large diff does not show on a small fixture: a reviewer finds every planted gap in a 14-line change. Build the fixture from the real diff, the tree and the spec at the commit the miss happened on, and score it on what was found later, such as the bot's review comments. A review of a 7,491-line diff took 200 to 290 seconds and $1.33 to $1.99 per run.
+- A wording written from one fixture's answers scores high on that fixture and proves little. Name the shapes of a class, not the planted findings.

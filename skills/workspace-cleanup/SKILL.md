@@ -1,13 +1,10 @@
 ---
 name: workspace-cleanup
 description: >-
-  Free disk in a workspace without losing what someone still reads: prune the work board's
-  artifacts (screenshots, large binaries and scratch folders under done work, idle one-off
-  topics), compress what stays, prune uv's cache, then hand the merged worktrees, the build trees
-  and Docker to the skills that own them. Load it when the user says "cleanup the workspace", "clean up the
-  board", "board artifacts are too big", "free disk in the workspace", "prune the board", or
-  "do the same cleanup as in the other workspace". Not for one named project (`remove-project`),
-  a Mac app (`mac-uninstall`), or a branch or worktree you made in this session (the shared rules).
+  Free disk in a workspace without losing what someone reads: prune and compress the board's artifacts, prune
+  uv's cache, and hand worktrees, build trees and Docker to their owners. Load it on "cleanup the workspace",
+  "clean up the board", "prune the board", "board artifacts are too big", "free disk in the workspace". Not for
+  one project (`remove-project`), a Mac app (`mac-uninstall`), or this session's own branches.
 ---
 
 # Clean up a workspace
@@ -18,7 +15,7 @@ Run from the workspace root. The run is a `chore` item on the board (the `board`
 bash "$HOME"/workspace/agents/skills/workspace-cleanup/scripts/cleanup.sh <item-id> [--yes]
 ```
 
-It saves every measure and output in the item's `evidence/`, prints one summary line per pass, and moves the item to `done` with that summary as the log note. `sh scripts/test_cleanup.sh` is its self-check.
+It saves every measure and output in the item's `evidence/`, prints one summary line per pass, and moves the item to `done` with that summary as the log note. `sh "$HOME"/workspace/agents/skills/workspace-cleanup/scripts/test_cleanup.sh` is its self-check.
 
 | Pass | What the script does |
 | --- | --- |

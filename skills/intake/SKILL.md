@@ -12,22 +12,18 @@ The argument is the board topic the items go on, such as `prok`. Load the `board
 ## Each filing
 
 1. **Pick the kind and the block.** Something that works wrong is a `--kind defect` in the block of the area it breaks (`ui`, `engine`, `cli`). A new behaviour is an `item` in the `epic` block, named by a short kebab-case id (`tree-collapse-expand`).
-2. **Take the next free defect id from the whole board.** `ls` sorts ids as text, so `D-99` shows after `D-216`, and an id taken in another block makes `show` fail:
+2. **Take the next free defect id from the whole board.** `ls` sorts ids as text, so `D-99` shows after `D-216`, and `add` refuses a taken id:
 
    ```bash
    uv run "$HOME"/workspace/agents/skills/board/scripts/board.py json | uv run python -c "import json,sys,re; print(max(int(m[1]) for i in json.load(sys.stdin) if (m:=re.fullmatch(r'D-(\d+)',i['id']))) + 1)"
    ```
-3. **Add it at `todo`** with `board.py add <topic> <block> <id> [--kind defect] --size S --title "<what is wrong, and what it should do>"`.
-4. **Append the log line by hand.** `add` drops `--note` unless `--status` is given. Write what the user showed and said, the expected behaviour, and any rule the user gave that reaches past the screenshot (`in every tree, at every level`):
-
-   `- <yyyy-mm-dd hh:mm> backlog: from user screenshot — <what happens>. Expected: <what should>. Recorded only; not investigated.`
-5. **Copy each pasted image into the item's `evidence/`.** The image path follows `source:` in the message, in the session scratchpad, which goes with the session. Name it `report.png`, or `report-actual.png` and `report-expected.png` when the user shows what should happen.
-6. **Run `board.py view`, then `board.py check`.**
+3. **Add it at `todo`** with `board.py add <topic> <block> <id> [--kind defect] --size S --title "<what is wrong, and what it should do>" --note "from user screenshot — <what happens>. Expected: <what should>. Recorded only; not investigated."`. The note holds what the user showed and said, the expected behaviour, and any rule the user gave that reaches past the screenshot (`in every tree, at every level`).
+4. **Copy each pasted image into the item's `evidence/`.** The image path follows `source:` in the message, in the session scratchpad, which goes with the session. Name it `report.png`, or `report-actual.png` and `report-expected.png` when the user shows what should happen.
+5. **Run `board.py check`.**
 
 ## What an item holds
 
 - **Only what the user showed or said.** No cause, no guessed fix, no source path you went looking for: each is a claim nobody checked, and the session that works the item checks it.
-- **No count of the things it names** (`wraps onto a second line`, not `wraps onto two lines`); the workspace's counting hook refuses it.
 
 ## The reply
 

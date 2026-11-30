@@ -1,6 +1,8 @@
 #!/usr/bin/env -S uv run --script
 """Definition of Done gate: a first push, a pull request create, ready or body edit is refused once with its section's items;
-a status cell is checked; a done claim after a code edit with no check run is sent back once per cooldown."""
+a status cell is checked; a done claim after a code edit with no check run is sent back once per cooldown;
+a source-repo commit before manual-test, and a test-file write before test-design, are refused once;
+a closing ask a rule already settles is sent back once."""
 
 import ast, hashlib, json, os, re, shlex, sys, tempfile, time, warnings
 
@@ -17,12 +19,31 @@ PR = re.compile(AT + r"(?:\w+=\S+\s+)*gh\s+pr\s+(?:create|ready)\b", re.M)
 COMMIT = re.compile(AT + r"(?:\w+=\S+\s+)*git\s+(?:(?:-C\s+(\S+)|-c\s+\S+)\s+)*commit\b", re.M)
 CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\S+)")
 CODE_REPO = re.compile(r"/(?:source|\.workspace/\.wt)/")
-MANUAL_TEST = re.compile(r'"skill":\s*"manual-test"|<command-name>/?manual-test<')
+TEST_FILE = re.compile(r"[.-](?:spec|test)\.[cm]?[jt]sx?$|(?:^|/)test_[\w-]+\.(?:py|sh)$|_test\.(?:py|go)$")
+UNDESIGNED = (
+    "Rule `Write the test first, its cases chosen with the test-design skill`: this is a test file, and this session "
+    "has not loaded the `test-design` skill. Nothing was written. Load it and check the case against it: a change "
+    "with no behaviour change, such as a log line, a refactor or a renamed internal, takes no new case. Then repeat "
+    "the same call unchanged if the case still stands. An edit that adds no case: repeat the same call unchanged."
+)
 UNTESTED = (
     "Definition of Done, before a commit in a source repo: a manual run of the change comes before its commit, "
     "and this session has not loaded the `manual-test` skill. Nothing in this call ran, the steps chained before it "
     "included. Load it, run the change by it, then repeat the same call "
     "unchanged. A commit that holds no code change: repeat the same call unchanged."
+)
+SELF_REVIEW = ".workspace/self-review/checklist.md"
+DEFECT_LOG = ".workspace/self-review/defect-log.md"
+DEFECT_LOG_DIRECT = (
+    f"Nothing written: {DEFECT_LOG} takes one row per kind of mistake, so every add goes through "
+    '`uv run "$HOME"/workspace/agents/scripts/defect-log.py add --class <checklist row> --where <repo#PR> '
+    '--found-by <who> --step <step that should have caught it> "<the mistake>"`. It lists the rows the mistake '
+    "may repeat; rerun with --same N to update one, or --new."
+)
+SELF_REVIEW_DUE = (
+    f"Definition of Done, self-review: this session edited code after its last walk of {SELF_REVIEW}. "
+    "Nothing in this call ran. Walk every row over the whole diff, fix what it finds, log each find in "
+    "the defect log beside it, then repeat the same call unchanged."
 )
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf|kt|swift)$")
 STATUS = re.compile(r"^(pass|verified|built|fixed|done)\b", re.I)
@@ -117,10 +138,36 @@ def commit_untested(data, live):
         hit = hit or bool(CODE_REPO.search(os.path.abspath(where) + "/"))
     if not hit:
         return False
+    return not loaded(data, "manual-test")
+
+
+def loaded(data, skill):
+    """A Skill call or the user's slash command loaded the skill; an unreadable transcript counts as loaded."""
     try:
-        return not MANUAL_TEST.search(open(data.get("transcript_path") or "", errors="replace").read())
+        f = open(data.get("transcript_path") or "", errors="replace")
     except OSError:
-        return False
+        return True
+    typed = f"<command-name>/{skill}</command-name>"
+    with f:
+        for line in f:
+            if skill not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            content = (d.get("message") or {}).get("content")
+            if d.get("type") == "user" and isinstance(content, str) and typed in content:
+                return True
+            if d.get("type") == "assistant" and isinstance(content, list):
+                for b in content:
+                    if (
+                        isinstance(b, dict)
+                        and b.get("name") == "Skill"
+                        and (b.get("input") or {}).get("skill") == skill
+                    ):
+                        return True
+    return False
 
 
 def refuse_once(data, keys, title, what):
@@ -167,9 +214,62 @@ def check_rows(new_text, old_text=""):
     return problems, kinds
 
 
+def session_calls(path):
+    """Every tool call in the transcript's last 4 MB, oldest first."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 4_000_000))
+            lines = f.read().decode("utf-8", "replace").split("\n")
+    except OSError:
+        return []
+    calls = []
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("type") == "assistant":
+            for b in d.get("message", {}).get("content") or []:
+                if isinstance(b, dict) and b.get("type") == "tool_use":
+                    calls.append((b.get("name"), b.get("input") or {}))
+    return calls
+
+
+def self_review_due(data):
+    """The workspace keeps a self-review checklist, and the session edited code after its last walk of it."""
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ""
+    if not os.path.isfile(os.path.join(root, SELF_REVIEW)):
+        return False
+    due = False
+    for name, ti in session_calls(data.get("transcript_path", "")):
+        cmd = str(ti.get("command", ""))
+        if SELF_REVIEW in str(ti.get("file_path", "")) or (name == "Bash" and SELF_REVIEW in cmd):
+            due = False
+        elif (name in ("Edit", "MultiEdit", "Write") and product(str(ti.get("file_path", "")))) or (
+            name == "Bash" and shell_edits_code(cmd)
+        ):
+            due = True
+    return due
+
+
+def refuse_self_review(data, kind):
+    try:
+        due = self_review_due(data)
+    except Exception:
+        return 0  # a broken check never switches off the push and PR refusal after it
+    if not due or not once(data.get("session_id"), "self-review:" + kind):
+        return 0
+    print(SELF_REVIEW_DUE, file=sys.stderr)
+    return 2
+
+
 def pre(data):
     tool = data.get("tool_name", "")
     ti = data.get("tool_input", {}) or {}
+    if tool == "Agent":
+        kind = ti.get("subagent_type")
+        return refuse_self_review(data, kind) if kind in ("reviewer", "tester") else 0
     if tool == "Bash":
         command = ti.get("command", "") or ""
         live = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
@@ -182,9 +282,23 @@ def pre(data):
         if not found:
             return 0
         pr = any(k == "pr" for k, _ in found)
+        if refuse_self_review(data, "pr" if pr else "push"):
+            return 2
         # a target with no repo or branch of its own is told apart by where it runs
         keys = [f"{k}:{t}" + (f"@{data.get('cwd', '')}" if "@" in t else "") for k, t in found]
         return refuse_once(data, keys, LEAVES, "this pull request" if pr else "this push")
+    path = str(ti.get("file_path", ""))
+    if tool in ("Edit", "MultiEdit", "Write") and TEST_FILE.search(path) and not SCRATCH.search(path):
+        if (
+            not data.get("agent_id")
+            and not loaded(data, "test-design")
+            and once(data.get("session_id"), "write:test-design", DAY_S)
+        ):
+            print(UNDESIGNED, file=sys.stderr)
+            return 2
+    if tool in ("Edit", "MultiEdit", "Write") and str(ti.get("file_path", "")).endswith(DEFECT_LOG):
+        print(DEFECT_LOG_DIRECT, file=sys.stderr)
+        return 2
     if tool in ("Edit", "MultiEdit", "Write") and str(ti.get("file_path", "")).endswith(".md"):
         if tool == "Write":
             new, old = ti.get("content", "") or "", ""
@@ -560,11 +674,42 @@ def shell_edits_code(command):
     return any(py_writes_code(s) for s in python_c_scripts(live))
 
 
+# a closing ask the user, a rule or the harness already settled (rules.md, "Inside the ask")
+ASK_LINE = re.compile(r"^\s*\d+[.)]\s+(.*)$", re.M)
+SETTLED_ASK = re.compile(
+    r"follow-?up\s+(?:jira\s+)?(?:ticket|pr|pull request|story)"
+    r"|\b(?:(?:shall|should|may|can)\s+I|want me to|ready to)\s+(?:go ahead and\s+)?(?:open|raise|create)\b"
+    r"[^?\n]*\b(?:pr|pull request|ticket)s?\b"
+    r"|\b(?:stay|keep (?:it )?|leave (?:it )?)open\b|\bwon.t do\b|\bfor your review\b",
+    re.I,
+)
+# an offer of an extra; a choice ("a cap of 3 or 5?") or an outward write keeps its ask
+EXTRA = re.compile(r"\bdo you want (?:me to|a|an)\b", re.I)
+EXTRA_KEEPS = re.compile(r"\bor\b|\b(?:push|post|comment|send|publish|merge|deploy|reply|message)", re.I)
+SETTLED_REASON = (
+    "Rule `Inside the ask` in ../agents/rules.md: this closing ask is one the user, a rule or the harness "
+    "already settled: «{}». Do what the ask implies, or make it one `**Could do:**` or `**Filed:**` line with "
+    "no question mark, then end the turn. A design fork with a business trade-off, a fact only the user holds, "
+    "or the one ask before a write that leaves the machine stays: end the turn with it unchanged."
+)
+
+
+def settled_ask(text):
+    """The first numbered closing line holding an ask a rule already settles."""
+    for m in ASK_LINE.finditer(text or ""):
+        line = m.group(1)
+        if "?" in line and (SETTLED_ASK.search(line) or (EXTRA.search(line) and not EXTRA_KEEPS.search(line))):
+            return line.strip()
+    return None
+
+
 def stop(data):
     if data.get("stop_hook_active") or data.get("hook_event_name") == "SubagentStop":
         return 0
     calls, text = last_turn(data.get("transcript_path", ""))
     text = data.get("last_assistant_message") or text  # the transcript can lag the final reply at Stop
+    session = data.get("session_id")
+    reasons = []
     worked = checked = False
     for name, ti in calls:
         path = str(ti.get("file_path", ""))
@@ -581,15 +726,16 @@ def stop(data):
     # the size and answer lines carry a done claim; a word in the asks or the confidence line does not
     lines = [line for line in (text or "").splitlines() if line.strip() and not TRAILER.match(line)]
     head = "\n".join(lines[:3])
-    if not worked or checked or not CLAIM.search(head):
-        return 0
-    if not once(data.get("session_id"), "stop", STOP_COOLDOWN_S):
-        return 0
-    reason = (
-        f"This turn edited code, ran no check and reports done: meet `## A code change` in {DOC_PATH} yourself, "
-        f"then report only the items not met, one line each."
-    )
-    print(json.dumps({"decision": "block", "reason": reason}))
+    if worked and not checked and CLAIM.search(head) and once(session, "stop", STOP_COOLDOWN_S):
+        reasons.append(
+            f"This turn edited code, ran no check and reports done: meet `## A code change` in {DOC_PATH} "
+            f"yourself, then report only the items not met, one line each."
+        )
+    ask = settled_ask(text)
+    if ask and once(session, "ask:" + hashlib.sha1(ask.encode()).hexdigest()[:12], STOP_COOLDOWN_S):
+        reasons.append(SETTLED_REASON.format(ask[:200]))
+    if reasons:
+        print(json.dumps({"decision": "block", "reason": "\n\n".join(reasons)}))
     return 0
 
 

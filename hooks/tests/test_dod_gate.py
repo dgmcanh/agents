@@ -193,6 +193,79 @@ class Commit(unittest.TestCase):
         self.assertEqual(self.commit("git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'")[0], 0)
 
 
+class TestFileWrite(unittest.TestCase):
+    """A test file is written only after the session loaded test-design, which chooses its cases."""
+
+    SPEC = "/Users/x/alteos/.workspace/.wt/sm-1/src/calls/row-calls.spec.ts"
+
+    def write(self, tool="Edit", path=SPEC, transcript=None, session=None, **extra):
+        transcript_path = "/nonexistent/t.jsonl"
+        if transcript is not None:
+            transcript_path = str(pathlib.Path(STATE, uuid.uuid4().hex + ".jsonl"))
+            pathlib.Path(transcript_path).write_text(transcript + "\n")
+        return run(
+            {
+                "session_id": session or uuid.uuid4().hex,
+                "hook_event_name": "PreToolUse",
+                "tool_name": tool,
+                "tool_input": {"file_path": path, "old_string": "a", "new_string": "b", "content": "b"},
+                "transcript_path": transcript_path,
+                **extra,
+            }
+        )
+
+    def test_a_test_file_write_without_test_design_is_refused_once(self):
+        other = use("Skill", skill="manual-test")
+        for tool, path in (
+            ("Edit", self.SPEC),
+            ("Write", "/w/apps/portal/src/Page.test.tsx"),
+            ("MultiEdit", "/w/scripts/test_backup.py"),
+            ("Write", "/w/apps/api/test/app.e2e-spec.ts"),
+        ):
+            with self.subTest(path):
+                sid = uuid.uuid4().hex
+                code, _, err = self.write(tool, path, other, sid)
+                self.assertEqual(code, 2)
+                self.assertIn("test-design", err)
+                self.assertEqual(self.write(tool, path, other, sid)[0], 0)
+
+    def test_the_skill_named_in_quoted_text_is_not_a_load(self):
+        quoted = row(
+            "user",
+            role="user",
+            content=[
+                {"type": "tool_result", "tool_use_id": "x", "content": "<command-name>/test-design</command-name>"}
+            ],
+        )
+        self.assertEqual(self.write(transcript=quoted)[0], 2)
+
+    def test_a_scratch_test_file_passes_and_keeps_the_refusal_for_the_real_one(self):
+        other, sid = use("Skill", skill="manual-test"), uuid.uuid4().hex
+        self.assertEqual(self.write("Write", "/private/tmp/probe/test_probe.py", other, sid)[0], 0)
+        self.assertEqual(self.write(transcript=other, session=sid)[0], 2)
+
+    def test_a_test_file_write_passes_when_the_session_loaded_test_design(self):
+        for label, transcript in (
+            ("skill loaded", use("Skill", skill="test-design")),
+            ("typed by the user", row("user", role="user", content="<command-name>/test-design</command-name>")),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.write(transcript=transcript)[0], 0)
+
+    def test_what_is_not_a_test_file_write_passes(self):
+        other = use("Skill", skill="manual-test")
+        for label, tool, path, extra in (
+            ("product code", "Edit", "/w/src/calls/http-invoke.adapter.ts", {}),
+            ("reading a test file", "Read", self.SPEC, {}),
+            ("a subagent's write", "Edit", self.SPEC, {"agent_id": "a1"}),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.write(tool, path, other, **extra)[0], 0)
+
+    def test_a_test_file_write_with_no_transcript_to_read_passes(self):
+        self.assertEqual(self.write()[0], 0)
+
+
 class StatusRows(unittest.TestCase):
     def test_pass_with_no_evidence_is_refused(self):
         code, _, err = run(edit(DOC.format(""), DOC.format("pass") + " |"))
@@ -290,6 +363,150 @@ class Stop(unittest.TestCase):
         ):
             with self.subTest(label):
                 self.assertEqual(after_shell(command), "pass")
+
+
+class SelfReview(unittest.TestCase):
+    """A review, a test pass or a push after a code edit waits for the walk of the workspace's self-review checklist."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(dir=STATE)
+        self.checklist = pathlib.Path(self.root, ".workspace", "self-review", "checklist.md")
+        self.checklist.parent.mkdir(parents=True)
+        self.checklist.write_text("# checklist\n")
+
+    def call(self, tool_input, rows, tool="Agent", session=None):
+        path = pathlib.Path(STATE, uuid.uuid4().hex + ".jsonl")
+        path.write_text("\n".join(rows) + "\n")
+        payload = {
+            "session_id": session or uuid.uuid4().hex,
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool,
+            "tool_input": tool_input,
+            "cwd": self.root,
+            "transcript_path": str(path),
+        }
+        env = {**os.environ, "TMPDIR": STATE, "CLAUDE_PROJECT_DIR": self.root}
+        p = subprocess.run([sys.executable, HOOK], input=json.dumps(payload), capture_output=True, text=True, env=env)
+        return p.returncode, p.stderr
+
+    EDIT = use("Edit", file_path="/w/src/a.ts", old_string="a", new_string="b")
+    WALK = use("Read", file_path="/w/.workspace/self-review/checklist.md")
+    REVIEWER = {"subagent_type": "reviewer", "prompt": "review the diff"}
+
+    def test_a_review_after_a_code_edit_with_no_walk_is_refused_once(self):
+        for kind in ("reviewer", "tester"):
+            with self.subTest(kind):
+                sid = uuid.uuid4().hex
+                code, err = self.call({"subagent_type": kind, "prompt": "x"}, [USER, self.EDIT], session=sid)
+                self.assertEqual(code, 2)
+                self.assertIn("self-review/checklist.md", err)
+                self.assertEqual(
+                    self.call({"subagent_type": kind, "prompt": "x"}, [USER, self.EDIT], session=sid)[0], 0
+                )
+
+    def test_each_kind_of_review_is_refused_on_its_own(self):
+        sid = uuid.uuid4().hex
+        for tool, tool_input in (
+            ("Agent", self.REVIEWER),
+            ("Agent", {"subagent_type": "tester", "prompt": "x"}),
+            ("Bash", {"command": "git push -u origin b"}),
+        ):
+            with self.subTest(tool_input):
+                code, err = self.call(tool_input, [USER, self.EDIT], tool=tool, session=sid)
+                self.assertEqual(code, 2)
+                self.assertIn("self-review/checklist.md", err)
+
+    def test_a_transcript_the_check_cannot_read_keeps_the_push_refusal(self):
+        broken = row("assistant", content=[{"type": "tool_use", "name": "Edit", "input": "oops"}])
+        code, err = self.call({"command": "git push -u origin b"}, [USER, broken, self.EDIT], tool="Bash")
+        self.assertEqual(code, 2)
+        self.assertIn("nothing in this call ran", err.lower())
+
+    def test_a_push_or_pull_request_after_a_code_edit_with_no_walk_is_refused(self):
+        for command in ("git push -u origin b", "gh pr create --title t"):
+            with self.subTest(command):
+                code, err = self.call({"command": command}, [USER, self.EDIT], tool="Bash")
+                self.assertEqual(code, 2)
+                self.assertIn("self-review/checklist.md", err)
+
+    def test_a_walk_after_the_last_code_edit_lets_the_review_through(self):
+        for label, walk in (
+            ("read", self.WALK),
+            ("shell read", use("Bash", command="cat .workspace/self-review/checklist.md")),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.call(self.REVIEWER, [USER, self.EDIT, walk])[0], 0)
+
+    def test_a_code_edit_after_the_walk_needs_a_new_walk(self):
+        self.assertEqual(self.call(self.REVIEWER, [USER, self.WALK, self.EDIT])[0], 2)
+
+    def test_no_code_edit_or_no_checklist_or_another_agent_passes(self):
+        doc_edit = use("Edit", file_path="/w/docs/a.md", old_string="a", new_string="b")
+        self.assertEqual(self.call(self.REVIEWER, [USER, doc_edit])[0], 0)
+        self.assertEqual(self.call({"subagent_type": "researcher", "prompt": "x"}, [USER, self.EDIT])[0], 0)
+        self.checklist.unlink()
+        self.assertEqual(self.call(self.REVIEWER, [USER, self.EDIT])[0], 0)
+
+    def test_a_direct_write_to_the_defect_log_is_refused(self):
+        log = f"{self.root}/.workspace/self-review/defect-log.md"
+        for tool, ti in (
+            ("Edit", {"file_path": log, "old_string": "a", "new_string": "b"}),
+            ("Write", {"file_path": log, "content": "x"}),
+        ):
+            with self.subTest(tool):
+                code, err = self.call(ti, [USER], tool=tool)
+                self.assertEqual(code, 2)
+                self.assertIn("defect-log.py", err)
+        checklist = {"file_path": str(self.checklist), "old_string": "a", "new_string": "b"}
+        self.assertEqual(self.call(checklist, [USER], tool="Edit")[0], 0)
+
+
+class SettledAsk(unittest.TestCase):
+    SETTLED = (
+        "Should I open the PR now? The gh pr create prompt is where you approve it.",
+        "Should I close DPT-12404 now and open a follow-up ticket for those two ports?",
+        "May I create a Jira ticket for this change under the epic DPT-10085 and pick it?",
+        "Should DPT-12429 stay open in the backlog, or be closed as Won't Do?",
+        "Do you want a small script that counts log rows per class?",
+        "Should I go ahead and open the PR?",
+        "Want me to open the PR?",
+        "Close DPT-12429 or leave it open?",
+    )
+    OPEN = (
+        "Which product id is AXA EVT premium dunning?",
+        "Should workflow classify policy not found as permanent? That sends events to review after 1 attempt.",
+        "Shall I start? You asked for the plan only.",
+        "Open the PR now",
+        "Do you want me to push feat/DPT-1-x to alteos/services-monorepo?",
+        "Do you want me to post the comment on DPT-123?",
+        "Do you want a retry cap of 3 or 5? 3 sends more events to review.",
+        "Should the invoice fix go in its own PR or in #4263?",
+    )
+
+    def reply(self, ask):
+        return say(f"**Size:** S\n\nThe fix is written.\n\n1. {ask}")
+
+    def test_a_settled_ask_is_sent_back_once(self):
+        for ask in self.SETTLED:
+            with self.subTest(ask=ask):
+                sid = uuid.uuid4().hex
+                self.assertEqual(stop([USER, self.reply(ask)], sid), "block")
+                self.assertEqual(stop([USER, self.reply(ask)], sid, stop_hook_active=True), "pass")
+                self.assertEqual(stop([USER, self.reply(ask)], sid), "pass")
+
+    def test_an_open_ask_or_unnumbered_line_passes(self):
+        for ask in self.OPEN:
+            with self.subTest(ask=ask):
+                self.assertEqual(stop([USER, self.reply(ask)]), "pass")
+        self.assertEqual(stop([USER, say("Do you want a script for it?")]), "pass")
+
+    def test_a_settled_ask_keeps_the_done_check(self):
+        text = "**Size S**\n\nThe parser is fixed.\n\n1. Should I open the PR now?"
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", dir=STATE, delete=False) as f:
+            f.write("\n".join([USER, Stop.EDIT, say(text)]) + "\n")
+        out = run({"session_id": uuid.uuid4().hex, "hook_event_name": "Stop", "transcript_path": f.name})[1]
+        self.assertIn("Inside the ask", out)
+        self.assertIn("A code change", out)
 
 
 if __name__ == "__main__":

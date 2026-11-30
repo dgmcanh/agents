@@ -1,6 +1,10 @@
 ---
 name: claim-verify
-description: "Prove or refute a claim you were handed — a bot's theory, a ticket's root cause, a reviewer's finding, an \"already exists\", a fix somebody else says works. Load it when asked whether something is true, when a claim decides what you build next, and when you are hunting for what a change broke around it. Not for testing a change you just made — the `manual-test` skill owns that gate, and it owns whether a check bites. Also load it when the user says \"validate\", \"verify\" or \"check if it is valid\", asks \"are you sure?\", \"is this already fixed by that change?\", \"is it obsolete, right?\", \"what's the status of this ticket\", \"is it done yet?\", \"board item ID, is it done?\", \"status of this board item\", \"should it be because of that change?\", or asks to re-validate recorded issues and drop the obsolete ones."
+description: >-
+  Prove or refute a claim handed to you — a bot's theory, a ticket's root cause, a reviewer's finding, an
+  "already exists", a ticket's or board item's "done". Load it when a claim decides what you build, when you hunt for what a change broke around it, and on
+  "verify", "validate", "are you sure?", "is it done yet?", "is this already fixed by that change?",
+  "re-validate the issues". Not for testing your own change (`manual-test`).
 ---
 
 # Verify a claim

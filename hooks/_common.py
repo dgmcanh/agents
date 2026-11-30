@@ -1,6 +1,6 @@
 """Helpers the hooks share: which files a Bash command touched, which lines it added, comment lines."""
 
-import os, re, subprocess, time, tomllib
+import os, re, shlex, subprocess, time, tomllib
 
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf)$")
 # The languages whose line comments start with `#` or `--`; `//` and `/* */` hold everywhere.
@@ -30,7 +30,15 @@ def in_scope(path):
     return root is None or os.path.abspath(path).startswith(root + os.sep)
 
 
-def touched(command, cwd, project, pattern, skip):
+def command_started(data):
+    """When a Bash command began, from the hook input's `duration_ms`, less 2 seconds of slack; None without it."""
+    ms = data.get("duration_ms")
+    # A negative or boolean value would put the start in the future and skip every file.
+    ok = isinstance(ms, (int, float)) and not isinstance(ms, bool) and 0 <= ms < 86_400_000
+    return time.time() - ms / 1000 - 2 if ok else None
+
+
+def touched(command, cwd, project, pattern, skip, started=None):
     """Files matching pattern that the command names, resolved against cwd, project and `cd` targets, modified just now."""
     bases = [cwd, project]
     for m in re.finditer(r"\bcd\s+([\w./~-]+)", command):
@@ -43,7 +51,11 @@ def touched(command, cwd, project, pattern, skip):
             p = os.path.abspath(os.path.join(base, os.path.expanduser(tok)))
             if p in seen or skip(p) or not os.path.isfile(p):
                 continue
-            if time.time() - os.path.getmtime(p) > RECENT_S:
+            st = os.stat(p)
+            # Changed before the command began means an earlier call wrote it; ctime catches a move that keeps the old mtime.
+            if time.time() - st.st_mtime > RECENT_S or (
+                started is not None and max(st.st_mtime, st.st_ctime) < started
+            ):
                 continue
             seen.add(p)
             out.append(p)
@@ -126,3 +138,104 @@ def comment_text(text, path=None):
         commented, in_block = is_comment(raw.strip(), in_block, path)
         out.append(raw if commented else "")
     return "\n".join(out)
+
+
+# shell parsing for the Bash gates: every simple command a call runs, nested bodies included
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w.-]+)\1[^\n]*\n.*?\n\s*\2\s*(?:\n|$)", re.S)
+_KEYWORDS = {"do", "then", "else", "elif", "while", "until", "if", "{", "}", "!", "time", "done", "fi"}
+# wrappers that run the rest of their words, with the options of each that take a value
+_WRAPPERS = {
+    "env": {"-u", "-C", "-S"},
+    "command": set(),
+    "nohup": set(),
+    "exec": {"-a"},
+    "sudo": {"-u", "-g", "-C", "-D"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "nice": {"-n"},
+    "xargs": {"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a"},
+}
+_POSITIONAL = {"timeout": 1}
+_SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+
+
+def _split(command):
+    lex = shlex.shlex(command.replace("\n", " ; ").replace("`", " ; "), posix=True, punctuation_chars="();&|")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    try:
+        tokens = list(lex)
+    except ValueError:
+        return [s.split() for s in re.split(r"&&|\|\||[;&|()\n`]", command)]
+    out, cur = [], []
+    for t in tokens:
+        if set(t) <= set("();&|"):
+            out.append(cur)
+            cur = []
+        else:
+            cur.append(t)
+    return out + [cur]
+
+
+def _substitutions(command):
+    """The bodies of `$(…)` and backticks outside single quotes."""
+    masked = re.sub(r"'[^']*'", lambda m: " " * len(m.group()), command)
+    bodies, i = [], masked.find("$(")
+    while i != -1:
+        depth, j = 1, i + 2
+        while j < len(masked) and depth:
+            depth += {"(": 1, ")": -1}.get(masked[j], 0)
+            j += 1
+        bodies.append(masked[i + 2 : j - 1])
+        i = masked.find("$(", i + 2)
+    return bodies + re.findall(r"`([^`]*)`", masked)
+
+
+def _unwrap(words):
+    env = {}
+    while words:
+        w = words[0]
+        if w in _KEYWORDS:
+            words = words[1:]
+        elif re.fullmatch(r"\w+=.*", w):
+            k, v = w.split("=", 1)
+            env[k] = v
+            words = words[1:]
+        elif w == "command" and any(a in ("-v", "-V") for a in words[1:2]):
+            return [], env
+        elif w in _WRAPPERS:
+            valued, words = _WRAPPERS[w], words[1:]
+            while words and words[0].startswith("-") and words[0] != "--":
+                words = words[2:] if words[0] in valued else words[1:]
+            words = words[_POSITIONAL.get(w, 0) :]
+        else:
+            break
+    return words, env
+
+
+def shell_commands(command, depth=0):
+    """(words, env) for every simple command in a Bash call: heredoc bodies dropped, comments kept as words,
+    wrappers and keywords stripped, and the bodies of `sh -c`, `eval`, `find -exec`, `$(…)` and backticks walked too."""
+    command = _HEREDOC.sub("\n", command)
+    out = []
+    if depth < 4:
+        for body in _substitutions(command):
+            out += shell_commands(body, depth + 1)
+    for words in _split(command):
+        words, env = _unwrap(words)
+        if not words:
+            continue
+        if words[0] in _SHELLS and depth < 4:
+            flags = [w for w in words[1:] if w.startswith("-")]
+            body = next((w for w in words[1:] if not w.startswith("-")), None)
+            if body and any("c" in f for f in flags):
+                out += shell_commands(body, depth + 1)
+                continue
+        if words[0] == "eval" and depth < 4:
+            out += shell_commands(" ".join(words[1:]), depth + 1)
+            continue
+        if words[0] == "find" and "-exec" in words and depth < 4:
+            i = words.index("-exec") + 1
+            j = next((k for k in range(i, len(words)) if words[k] in (";", "\;", "+")), len(words))
+            out.append((words[i:j], env))
+        out.append((words, env))
+    return out

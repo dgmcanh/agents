@@ -1,13 +1,13 @@
 # Driving a macOS app
 
-A check on a native window — a hover, a click, full screen, a transition — runs against the real app with a real pointer, and reads the result off pixels and off the view tree, never off what the code says should happen. This page holds the recipe and the tools; the measurements behind it sit in the `self` workspace at `source/monorepo/apps/prok/docs/findings/full-screen-toolbar-dressing.md`.
+A check on a native window — a hover, a click, full screen, a transition — runs against the real app with a real pointer, and reads the result off pixels and off the view tree, never off what the code says should happen. This page holds the recipe and the tools.
 
 ## The tools
 
 Sources live in `scripts/macos/`. Compile them once per repo into a git-ignored folder:
 
 ```bash
-D=<workspace>/.claude/skills/manual-test/scripts/macos
+D="$HOME"/workspace/agents/skills/manual-test/scripts/macos
 mkdir -p .build/driver
 swiftc -O $D/macapp-driver.swift -o .build/driver/macapp-driver
 swiftc -O $D/image-tool.swift -o .build/driver/image-tool
@@ -33,7 +33,7 @@ macOS drops pointer events posted by a process without the Accessibility grant: 
 
 - **Run `macapp-driver <app> check`.** macOS shows its prompt and lists the binary under System Settings > Privacy & Security > Accessibility. The user turns it on. Say so in the chat; nothing else unblocks it.
 - **The grant follows the binary's path.** Compile to the same path every time, `.build/driver/macapp-driver`, and the grant survives a rebuild.
-- **Never assume a run reached the app.** A test that "passed" by pointer while the grant was missing measured the resting state. Check `trusted=true` in the driver's first output line.
+- **Never assume a run reached the app.** A test that "passed" by pointer while the grant was missing measured the resting state, and an early "success" of the untrusted driver may be the user hovering the same window. Check `trusted=true` in the driver's first output line, and run a control — a click that must change something visible — before trusting a pointer.
 
 ## Check the user is away before each pointer burst
 
@@ -47,7 +47,7 @@ A low or falling number means the user is back: stop the pointer work and fall b
 
 ## Full screen takes the user's screen
 
-Entering full screen puts the app over the display the pointer is on, and the pointer moves during the run. That is the screen grab the shared rules forbid without asking. Say what will happen and how long it takes, ask, and keep the run short: enter, drive, capture, exit.
+Entering full screen puts the app over the display the pointer is on, and the pointer moves during the run. It runs only in the hand-over mode of the `manual-test` skill's drive modes; keep the run short: enter, drive, capture, exit.
 
 ## Reading the app from inside
 
@@ -55,7 +55,7 @@ What a pixel shows is one half; the other is what AppKit built. A debug probe in
 
 - **The view tree of any window**, walked from `window.contentView?.superview` — class names via `String(describing: type(of: view))`, frames, `isHidden`, `alphaValue`, and for an `NSVisualEffectView` its `material.rawValue`. Log only on change, at 0.2s to 0.5s, so a hand-driven hover leaves a readable trail.
 - **The layer tree** under `view.layer?.sublayers`, with `name`, `opacity` and `contents != nil`. AppKit names the ones that matter: `NSShadow`, `NSOpaqueBackstop`.
-- **Private methods by name**, `class_copyMethodList` filtered by a regular expression, when you need to know what AppKit can be asked to do. `setRevealProgress:` and `setButtonRevealAmount:` came from that.
+- **Private methods by name**, `class_copyMethodList` filtered by a regular expression, when you need to know what AppKit can be asked to do.
 - **Timing off notifications**, not off delays. A dump scheduled at a fixed offset from launch ran before the transition on a cold start and reported nothing; one hooked to `NSWindow.didEnterFullScreenNotification` ran every time.
 
 ## Reading the app from outside
@@ -67,9 +67,8 @@ What a pixel shows is one half; the other is what AppKit built. A debug probe in
 
 ## What the first run learned
 
-- **AppKit's own dressing wins over `titlebarAppearsTransparent` in full screen.** The bar lives in `NSToolbarFullScreenWindow`, with a titlebar-material band, a shadow layer and a rule of its own. The finding above holds the tree and what a reveal changes.
+- **AppKit's own dressing wins over `titlebarAppearsTransparent` in full screen.** The bar lives in `NSToolbarFullScreenWindow`, with a titlebar-material band, a shadow layer and a rule of its own.
 - **The zoom into full screen is a snapshot.** Nothing set on a view during the transition reaches its frames. Animating the window's own frame through `customWindowsToEnterFullScreen(for:)` does.
 - **Isolate a look in a bare window before chasing it in the app.** A forty-line AppKit window driven by the same tools answered in minutes what the app could not: the full screen band is an opaque plate over a plain view and glass over a scroll view, whatever the titlebar's transparency. Vary one thing per run and sample the same pixel.
 - **A value AppKit resets needs an observer, not a setter.** The sidebar-material views had their alpha put back to 1 within a second; `observe(\.isHidden)` and `observe(\.opacity)` held them.
 - **Check each kind of display.** A display with a notch reserves the menu bar's band in full screen and nothing moves on a reveal; one without slides the menu bar and the toolbar down over the content, which stays where it is. A fix measured on one is unproven on the other; `place` the window on each and run the same drive.
-- **A synthetic pointer that seems to work may be the user's hand.** Every early "success" of the untrusted driver coincided with the user hovering the same window. Run a control — a click that must change something visible — before trusting a pointer.

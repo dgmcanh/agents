@@ -3,7 +3,7 @@
 
 Refuses a pull request merge (`gh pr merge` at any command position, also under a wrapper, `sh -c` or `eval`; the
 REST merge endpoints through gh api or curl; the GraphQL merge mutations), `--no-verify`, and a commit message that is not a Conventional Commits summary
-line (a body is refused; trailers stay). Turns a force push into a question for the user. Fails open.
+line (a body is refused; trailers stay), and a `gh pr create` or `gh pr edit` title too long for that header once GitHub appends ` (#<number>)`. Turns a force push into a question for the user. Fails open.
 """
 
 import json, re, sys
@@ -12,6 +12,7 @@ TYPES = "feat|fix|chore|docs|refactor|test|perf|build|ci|style|revert"
 HEADER = re.compile(rf"^(?:(?:{TYPES})(?:\([\w./ -]+\))?!?: \S.*|Merge .+|Revert .+)$")
 TRAILER = re.compile(r"^[A-Z][\w-]+: .+$")
 MAX = 100
+TITLE_MAX = MAX - len(" (#1234)")  # GitHub appends the PR number to a squash merge's title
 # A command word starts the command or follows a separator, so a mention inside a string does not match.
 AT = r"(?:^|[;&|(`]\s*|\$\(\s*)"
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", re.S)
@@ -232,6 +233,50 @@ def merging(command, depth=0):
     return False
 
 
+def assigned(ws, k, name):
+    """The literal value a standalone `NAME=value` before word k last gave name; None when unset or built by the shell."""
+    value = None
+    for i in range(k):
+        _, w, e = ws[i]
+        if e is None or not ASSIGN.match(w) or not at_command(ws, i) or w.split("=", 1)[0] != name:
+            continue
+        n = next((x for x in range(i + 1, k) if ws[x][2] is None or not ASSIGN.match(ws[x][1])), k)
+        if n < k and ws[n][2] is not None:
+            continue  # a prefix to a command: gone when that command ends
+        value = None if e else w.split("=", 1)[1]
+    return value
+
+
+def pr_titles(command):
+    """The title each `gh pr create` or `gh pr edit` sets that we can read: a literal, or a variable set in the command."""
+    ws = words(blank(command)[0])
+    for k, (_, w, e) in enumerate(ws):
+        if w.rsplit("/", 1)[-1] != "gh" or e is None or not at_command(ws, k):
+            continue
+        j = k + 1
+        while j < len(ws) and ws[j][2] is not None and ws[j][1].startswith("-"):
+            j += 2 if ws[j][1] in GH_VALUED else 1
+        if [x[1] for x in ws[j : j + 2]] not in (["pr", "create"], ["pr", "edit"]):
+            continue
+        args = ws[j + 2 : next((i for i in range(j, len(ws)) if ws[i][2] is None), len(ws))]
+        for i, (_, a, x) in enumerate(args):
+            if a in ("--title", "-t"):
+                if i + 1 >= len(args):
+                    continue
+                title, exp = args[i + 1][1:]
+            elif a.startswith("--title="):
+                title, exp = a.split("=", 1)[1], x
+            elif a.startswith("-t"):
+                title, exp = a[2:], x
+            else:
+                continue
+            if exp:
+                m = re.fullmatch(r"\$\{?([A-Za-z_]\w*)\}?", title)
+                title = assigned(ws, k, m.group(1)) if m else None
+            if title is not None:
+                yield title
+
+
 def problems(msg):
     lines = msg.splitlines()
     header = lines[0].strip() if lines else ""
@@ -277,6 +322,11 @@ def main():
         return ask(
             "Force push: a pushed branch is append-only (../agents/rules.md). The only allowed case is the stacked-PR flow that the workspace's .claude/docs/pr-workflow.md owns, and it needs the user's yes."
         )
+    for title in pr_titles(command):
+        if len(title) > TITLE_MAX:
+            return deny(
+                f"Refused: the PR title is {len(title)} characters; the limit is {TITLE_MAX}, since a squash merge makes `<title> (#<number>)` the commit header and a header holds {MAX} (../agents/rules.md, Commits). Shorten it and send the same call."
+            )
     for msg in messages(command):
         found = problems(msg)
         if found:

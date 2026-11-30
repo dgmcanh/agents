@@ -1,6 +1,10 @@
 ---
 name: park
-description: Park a topic — write the short card at the workspace root that reminds the person the topic is open and holds the line they paste to carry on, plus the full handover on the board when the board alone cannot hold the state — or unpark one. Load it when the user says "park", "park this", "park it for now", "hand this over", "write the next prompt", "wrap up the topic", "unpark TOPIC", "resume TOPIC", "carry on with TOPIC", "take over TOPIC", or when a session is ending with work still open. Not for a status report and not for a doc under `docs/` — the card and the handover are local notes, and the `writing` skill owns everything that leaves the machine.
+description: >-
+  Park a topic: write the root card `TOPIC.prompt.md` with the line to paste, plus a board handover when the
+  board cannot hold the state; or unpark one. Load it on "park", "hand this over", "write the next prompt",
+  "wrap up the topic", "unpark/resume/carry on with TOPIC", or when a session ends with work open. Not for a
+  status report or a `docs/` doc.
 ---
 
 # Park a topic
@@ -16,8 +20,7 @@ The user is ending a session with work still open. Every park writes the **card*
 `<topic>` is the topic's own name, the one its `docs/` folder carries — `rig`, `dunning`,
 `flow-filter`. One card per ticket, or per topic for work with no ticket, and one handover per
 topic, each overwritten at every park, never a second one beside it. **The workspace root is the
-only place a card goes** — every open topic sits together, so a person opening the workspace sees
-what is open without knowing which `docs/` folders to look in. A topic whose whole state is on the
+only place a card goes**, so every open topic sits together. A topic whose whole state is on the
 board, in its docs and in git gets the card alone, and the Definition of Done's handover list holds
 the rest.
 
@@ -123,8 +126,7 @@ Jira or Confluence write, a Slack post, a push, stopping a peer an earlier sessi
 person's word in this session, naming the action and its target: auto mode refuses a passed-on yes.
 
 1. `.workspace/board/artifacts/<topic>/handover.md`, where it exists: read it first, then check each
-   state it names before you trust it. A card at the root that still holds a full prompt, written
-   before cards were short, counts as the handover: read it, then rewrite it as a short card.
+   state it names before you trust it.
 2. `board.py topic <topic>` for the topic's `docs:` line, then that folder's `README.md`
    and the project's agent file (`AGENTS.md` or `CLAUDE.md` at the repo root) for the commands, the
    layout and how the work runs.

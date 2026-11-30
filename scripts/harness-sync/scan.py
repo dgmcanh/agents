@@ -136,6 +136,12 @@ def main():
         }
     )
     held = {w: items(root, projects, w) for w in ws}
+    rules = os.path.join(root, "agents", "rules.md")
+    # a doc rules.md names by its ../agents path is read there by design, so it needs no link
+    at_path = ""
+    if os.path.isfile(rules):
+        with open(rules, encoding="utf-8") as fh:
+            at_path = fh.read()
     homes = {k: h for k, _, h in KINDS} | {"memory": "rules.md or a skill", "setting": "wire.py"}
     print("workspace\tkind\titem\tpath\tnames\thome")
     for w in ws:
@@ -167,7 +173,11 @@ def main():
             print(f"{w}\t{kind}\t{name}\t{path}\t{','.join(hits) or '-'}\t{'stays' if hits else homes[kind]}")
         for kind, folder in SHARED.items():
             for e in entries(os.path.join(root, "agents", folder)):
-                if (kind, e) not in held[w] and a.to in (None, w):
+                if (
+                    (kind, e) not in held[w]
+                    and a.to in (None, w)
+                    and not (kind == "doc" and re.search(r"\.\./agents/docs/%s(?![\w./-])" % re.escape(e), at_path))
+                ):
                     print(f"{w}\tnot wired\t{e}\tagents/{folder}/{e}\t-\twire.py")
 
 

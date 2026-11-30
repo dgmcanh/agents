@@ -99,11 +99,17 @@ def start(name, o):
     for flag in ("--effort", "--agent", "--add-dir"):
         if o[flag]:
             cmd += [flag, o[flag]]
-    if o["--parent"]:
+    if parent := o["--parent"]:
+        # a session can be renamed after the start: the peer keeps its uds address, which holds while it runs
+        rows = [r for r in sessions() if r[0] == parent]
+        if len(rows) != 1:
+            sys.exit(f"--parent {parent}: {len(rows)} live sessions by that name, not 1; `sessions` lists them")
+        to = rows[0][4]
         cmd += [
             "--append-system-prompt",
-            f'You are the peer session "{name}". The session "{o["--parent"]}" started you and coordinates you. '
-            f'Send it your results, and anything a person asks you to pass to the session that started you, with SendMessage to "{o["--parent"]}".',
+            f'You are the peer session "{name}". The session "{parent}" started you and coordinates you. '
+            f"It may be renamed, so reach it by its address: send it your results, and anything a person asks you "
+            f'to pass to the session that started you, with SendMessage to "{to}".',
         ]
     # --allowedTools takes many values: keep it last so it swallows nothing
     if o["--tools"]:

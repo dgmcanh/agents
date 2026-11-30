@@ -1,6 +1,10 @@
 ---
 name: bug-hunt
-description: "Hunt bugs in one target on this machine — a repo, a service, or an app whose source is here — and hand back a graded issue list with proof: the map, the lens questions per entry point, the cases run on the local env, the refute gate, and the coverage ledger a script checks. Load it when the user says \"bug-hunt\", \"/bug-hunt TARGET\", \"hunt for bugs in\", \"find bugs in this service\", \"audit this app for bugs\", \"carry on the hunt\" or \"hunt area B\". Not for a pull request, a branch or a diff (the workspace's review skill), not for one claim somebody handed you (`claim-verify`), and not for testing a change you made (`manual-test`)."
+description: >-
+  Hunt bugs in one repo, service or app whose source is on this machine, and hand back a graded, proved issue
+  list with a checked coverage ledger. Load it on "bug-hunt", "/bug-hunt TARGET", "find bugs in this service",
+  "audit this app for bugs", "carry on the hunt" or "hunt area B". Not for a PR or diff (`pr-review`), one
+  handed claim (`claim-verify`), or your own change (`manual-test`).
 ---
 
 # Bug hunt

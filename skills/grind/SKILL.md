@@ -1,6 +1,10 @@
 ---
 name: grind
-description: "Work a long scope through to the end without the user — the whole work board, one topic, or a named block or list of items — item after item, each to its Definition of Done, answering every question by research and recording it as evidence, running a lite harness-learn on each lesson, and reporting once when nothing workable is left. Load it when the user says \"/grind\", \"grind until done\", \"grind until all done\", \"grind the board\", \"grind TOPIC\", \"work through the whole board\", \"clear the topic, you own this\". Not for one item (its own runbook), not for planning the items (`planning-work`), and not for parking without carrying on (`park`)."
+description: >-
+  Work a scope — the whole board, a topic, or named items — to the end without the user: each item to its
+  Definition of Done, every question ruled by research and recorded as evidence, one report at the end. Load it
+  on "/grind", "grind until done", "grind the board", "grind TOPIC", "clear the topic, you own this". Not for
+  one item, for planning (`planning-work`) or for parking (`park`).
 argument-hint: "board | <topic> | <topic>: <item id> ..."
 ---
 

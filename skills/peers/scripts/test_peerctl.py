@@ -1,0 +1,252 @@
+# /// script
+# requires-python = ">=3.14"
+# ///
+"""Drives peerctl against a fake claude on its own tmux server: the guards, the stop and start decisions, and the reads."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+P = os.environ.get("P") or str(Path(__file__).with_name("peerctl.py"))
+SOCK = f"pc-test-{os.getpid()}"
+FAKE = Path(tempfile.mkdtemp(prefix="test-peerctl-"))
+FAKE_CLAUDE = """#!/bin/sh
+# pc-slow draws its prompt after 2 s, pc-prompt asks a permission question, pc-crash exits 3, pc-hang ignores /exit
+case "$*" in *pc-slow*) sleep 2;; esac
+echo "fake claude $* cfg=${CLAUDE_CONFIG_DIR:-unset} ❯"
+case "$*" in *pc-crash*) exit 3;; *pc-prompt*) echo "Do you want to proceed?";; esac
+while IFS= read -r l; do echo "$l"; [ "$l" = /exit ] && case "$*" in *pc-hang*) ;; *) exit 0;; esac; done
+"""
+
+
+def exe(path: Path, body: str) -> None:
+    path.write_text(body)
+    path.chmod(0o755)
+
+
+def run(*args: str, **env: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, P, *args], capture_output=True, text=True, timeout=180, env={**os.environ, **env}
+    )
+
+
+def out(*args: str, **env: str) -> str:
+    r = run(*args, **env)
+    return r.stdout + r.stderr
+
+
+def start(name: str, *opts: str, **env: str) -> subprocess.CompletedProcess:
+    r = run("start", name, "--cwd", str(FAKE), *opts, **env)
+    time.sleep(1)
+    return r
+
+
+def listed() -> str:
+    return out("list")
+
+
+def setUpModule() -> None:
+    exe(FAKE / "claude", FAKE_CLAUDE)
+    exe(FAKE / "open", "#!/bin/sh\n")  # no peer-tabs URI reaches the real VS Code
+    for k in ("TERM_PROGRAM", "PEERCTL_TABS", "CLAUDE_LAUNCHER", "PEER_TABS_SOCK", "PEERCTL_PARENT"):
+        os.environ.pop(k, None)
+    os.environ["PEERCTL_SOCKET"] = SOCK
+    os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
+
+
+def tearDownModule() -> None:
+    subprocess.run(["tmux", "-L", SOCK, "kill-server"], capture_output=True)
+    shutil.rmtree(FAKE, ignore_errors=True)
+
+
+class Guards(unittest.TestCase):
+    """A refused start exits non-zero and leaves no peer behind."""
+
+    def refused(self, *args: str, **env: str) -> None:
+        before = listed()
+        r = run(*args, **env)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(listed(), before)
+
+    def test_refuses_a_haiku_peer(self):
+        self.refused("start", "pc-h", "--model", "Haiku")
+
+    def test_refuses_the_name_self_which_context_reads_as_this_session(self):
+        self.refused("start", "self")
+
+    def test_refuses_a_live_name_and_leaves_that_peer_running(self):
+        start("pc-live")
+        self.refused("start", "pc-live", "--cwd", str(FAKE))
+        self.assertIn("pc-live alive", listed())
+        run("stop", "pc-live")
+
+
+class Parent(unittest.TestCase):
+    """--parent resolves the coordinator's name to its address at start, so a later rename cannot strand the peer."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.h = FAKE / "parent"
+        (cls.h / ".claude" / "sessions").mkdir(parents=True)
+        (cls.h / ".claude-work" / "sessions").mkdir(parents=True)
+        cls.sock = cls.h / "work.sock"
+        cls.sock.touch()
+        rec = {"pid": os.getpid(), "sessionId": "sid-w", "name": "s-work", "messagingSocketPath": str(cls.sock)}
+        (cls.h / ".claude-work" / "sessions" / "1.json").write_text(json.dumps(rec))
+        cls.env = {"HOME": str(cls.h), "CLAUDE_CONFIG_DIR": ""}
+
+    def test_pins_the_parents_uds_address(self):
+        start("pc-child", "--parent", "s-work", **self.env)
+        self.assertIn(f'SendMessage to "uds:{self.sock}"', out("screen", "pc-child", "5000").replace("\n", ""))
+        run("stop", "pc-child")
+
+    def test_refuses_a_parent_no_live_session_holds(self):
+        r = start("pc-orphan", "--parent", "s-gone", **self.env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("pc-orphan", listed())
+
+    def test_refuses_a_parent_name_two_sessions_hold(self):
+        twin = self.h / ".claude" / "sessions" / "2.json"
+        twin.write_text((self.h / ".claude-work" / "sessions" / "1.json").read_text())
+        try:
+            r = start("pc-twin", "--parent", "s-work", **self.env)
+        finally:
+            twin.unlink()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("pc-twin", listed())
+
+
+class Drive(unittest.TestCase):
+    def test_type_right_after_start_waits_for_the_input_prompt(self):
+        run("start", "pc-slow", "--cwd", str(FAKE))
+        t0 = time.time()
+        run("type", "pc-slow", "late hello")
+        self.assertGreaterEqual(time.time() - t0, 2)
+        self.assertIn("late hello", out("screen", "pc-slow"))
+        run("stop", "pc-slow")
+
+    def test_a_peer_stays_on_the_callers_claude_account(self):
+        start("pc-cfg", CLAUDE_CONFIG_DIR=str(FAKE / "cfg"))
+        self.assertIn(f"cfg={FAKE / 'cfg'}", out("screen", "pc-cfg"))
+        run("stop", "pc-cfg")
+
+    def test_start_account_goes_to_the_launcher_first(self):
+        exe(FAKE / "launch", '#!/bin/sh\necho first=$1\n[ "$1" = alteos ] && shift\nexec claude "$@"\n')
+        start("pc-acct", "--account", "alteos", CLAUDE_LAUNCHER=str(FAKE / "launch"))
+        self.assertIn("first=alteos", out("screen", "pc-acct"))
+        run("stop", "pc-acct")
+
+
+class Stop(unittest.TestCase):
+    def test_a_peer_leaves_on_exit_and_its_window_goes(self):
+        start("pc-exit")
+        self.assertIn("exited on /exit", out("stop", "pc-exit"))
+        self.assertNotIn("pc-exit", listed())
+
+    def test_a_peer_that_ignores_exit_is_killed(self):
+        start("pc-hang")
+        self.assertIn("stopped by kill-window", out("stop", "pc-hang"))
+        self.assertNotIn("pc-hang", listed())
+
+    def test_a_crashed_peer_stays_listed_dead_with_its_output_and_its_name_starts_again(self):
+        start("pc-crash")
+        self.assertIn("pc-crash dead", listed())
+        self.assertIn("fake claude", out("screen", "pc-crash"))
+        self.assertIn("exited", out("watch", "pc-crash", "", "1"))
+        self.assertEqual(start("pc-crash").returncode, 0)
+        self.assertIn("had exited", out("stop", "pc-crash"))
+
+
+class Watch(unittest.TestCase):
+    def test_returns_at_a_permission_prompt(self):
+        start("pc-prompt")
+        self.assertIn("permission prompt", out("watch", "pc-prompt", "", "1"))
+        run("key", "pc-prompt", "esc")
+        run("stop", "pc-prompt")
+
+    def test_returns_when_the_file_is_written(self):
+        start("pc-file")
+        (FAKE / "done.txt").write_text("done")
+        self.assertIn(f"wrote {FAKE / 'done.txt'}", out("watch", "pc-file", str(FAKE / "done.txt"), "1"))
+        run("stop", "pc-file")
+
+    def test_waits_while_a_background_agent_runs_and_returns_when_the_turn_ends(self):
+        start("pc-bg")
+        sid = re.search(r"--session-id (\S+)", out("screen", "pc-bg")).group(1)
+        cfg = FAKE / "cfg-bg"
+        t = cfg / "projects" / "w" / f"{sid}.jsonl"
+        t.parent.mkdir(parents=True)
+        turn = {"type": "system", "subtype": "turn_duration", "pendingBackgroundAgentCount": 1}
+        t.write_text(json.dumps(turn) + "\n")
+        self.assertIn("still working", out("watch", "pc-bg", "", "0.2", CLAUDE_CONFIG_DIR=str(cfg)))
+        t.write_text(json.dumps({**turn, "pendingBackgroundAgentCount": 0}) + "\n")
+        self.assertIn("ended its turn", out("watch", "pc-bg", "", "0.2", CLAUDE_CONFIG_DIR=str(cfg)))
+        run("stop", "pc-bg")
+
+
+class Sessions(unittest.TestCase):
+    """sessions lists only the sessions SendMessage can reach, from every account's config dir."""
+
+    @classmethod
+    def setUpClass(cls):
+        h = cls.h = FAKE / "acct"
+        for d in (".claude/sessions", ".claude-work/sessions", "socks"):
+            (h / d).mkdir(parents=True)
+        for s in ("1", "2", "3"):
+            (h / "socks" / f"{s}.sock").touch()
+        me = os.getpid()
+        recs = {
+            ".claude/sessions/1.json": {"pid": me, "sessionId": "sid-home", "name": "s-home", "status": "idle", "cwd": "/w", "messagingSocketPath": f"{h}/socks/1.sock"},
+            ".claude-work/sessions/2.json": {"pid": me, "sessionId": "sid-work", "name": "s-work", "status": "busy", "cwd": "/w", "messagingSocketPath": f"{h}/socks/2.sock"},
+            ".claude-work/sessions/3.json": {"pid": 999999, "name": "s-dead", "messagingSocketPath": f"{h}/socks/3.sock"},
+            ".claude-work/sessions/4.json": {"pid": me, "name": "s-nosock"},
+            ".claude-work/sessions/5.json": {"pid": me, "name": "s-gonesock", "messagingSocketPath": f"{h}/socks/gone.sock"},
+            ".claude-work/sessions/6.json": ["not a record"],
+            ".claude-work/sessions/7.json": {"pid": "x", "name": "s-badpid"},
+        }  # fmt: skip
+        for p, rec in recs.items():
+            (h / p).write_text(json.dumps(rec))
+        (h / ".claude-shared").mkdir()
+        (h / ".claude-shared" / "sessions").symlink_to(h / ".claude" / "sessions")
+        cls.env = {"HOME": str(h), "CLAUDE_CONFIG_DIR": ""}
+
+    def test_lists_only_live_reachable_sessions_of_every_account_once(self):
+        lines = out("sessions", **self.env).splitlines()
+        self.assertEqual(
+            sorted(lines),
+            [
+                f"s-home\t.claude\tidle\t/w\tuds:{self.h}/socks/1.sock\tsid-home",
+                f"s-work\t.claude-work\tbusy\t/w\tuds:{self.h}/socks/2.sock\tsid-work",
+            ],
+        )
+
+    def test_a_name_gives_its_address_and_an_unknown_name_fails(self):
+        self.assertEqual(out("sessions", "s-work", **self.env).strip(), f"uds:{self.h}/socks/2.sock")
+        self.assertNotEqual(run("sessions", "s-gone", **self.env).returncode, 0)
+
+
+class Context(unittest.TestCase):
+    def test_counts_the_last_requests_input_cache_read_and_cache_write(self):
+        t = FAKE / "t.jsonl"
+        usage = {"input_tokens": 100, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 50}
+        t.write_text(json.dumps({"type": "assistant", "message": {"usage": usage}}) + "\n")
+        self.assertIn("450 of 1000 tokens", out("context", str(t), "1000"))
+
+    def test_self_finds_this_sessions_transcript_in_any_account(self):
+        h = FAKE / "ctx"
+        t = h / ".claude-work" / "projects" / "-w" / "sid-me.jsonl"
+        t.parent.mkdir(parents=True)
+        t.write_text(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 10}}}) + "\n")
+        r = out("context", "self", "1000", HOME=str(h), CLAUDE_CONFIG_DIR="", CLAUDE_CODE_SESSION_ID="sid-me")
+        self.assertIn("10 of 1000 tokens", r)
+
+
+if __name__ == "__main__":
+    unittest.main()

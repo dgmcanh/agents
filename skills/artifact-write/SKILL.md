@@ -1,6 +1,10 @@
 ---
 name: artifact-write
-description: "Write content — a plan, a set of findings, a technical write-up, a user guide — as an HTML page, kept local by default and published as an Artifact only when the user asks for a link to share — the house style, the page shape that works, side-by-side before/after diagrams, the SVG mechanics that silently break, and the render check that catches what reading the markup cannot. Load it when asked for an HTML page, an interactive page, a plan page or a visual page for a piece of work, and before updating one that already exists. Not for a page that stays in `docs/` as markdown, not for test evidence, which stays a local page and is never published, and not for a design mockup — the bundled `/design` command owns those. Also load it when the user says \"write it as html\", \"create an artifact to share\", \"make an interactive page to share with the team\", \"create an artifact as a user guide / feature introduction\", or \"make sure you updated the artifact\"."
+description: >-
+  Write a plan, findings, a write-up or a user guide as an HTML page in the house style, kept local and
+  published as an Artifact only when the user asks for a link. Load it when asked for an HTML, interactive or
+  plan page, before updating one, and on "write it as html", "create an artifact to share", "make sure you
+  updated the artifact". Not for markdown in `docs/`, test evidence, or a design mockup (`/design`).
 ---
 
 # Write an HTML page
@@ -64,8 +68,6 @@ A page that teaches end users or ops to use a feature shows the feature as it is
 - Give each side its own caption below the diagram. The caption carries the evidence; the diagram carries the mechanism.
 
 ## SVG mechanics that fail silently
-
-Every one of these shipped at least once and was only caught by rendering the page.
 
 - **Marker ids must be unique per diagram and referenced with the same suffix.** Generating `id="arrow-380"` and referencing `url(#arrow)` matches nothing: the lines draw, the arrowheads do not, and the markup looks correct.
 - **Escape angle brackets in labels.** A sub-label of `policies_<uuid>` is parsed as a tag and disappears mid-string.

@@ -15,6 +15,10 @@ touch "$T/style.scss"
 bash() { printf '{"hook_event_name":"PostToolUse","session_id":"%s","cwd":"%s","tool_name":"Bash","tool_input":{"command":"%s"}}' "$2" "$T" "$1" | python3.14 "$H/hooks/ui-rules.py" | grep -c 'ui-check'; }
 ok "$(bash "sed -i '' s/a/b/ style.scss" c-$S)" "1" "a Bash write to a UI file states the rules"
 ok "$(bash "cat notes.txt" d-$S)" "0" "a Bash call touching no UI file adds nothing"
+touch "$T/board.html"
+ok "$(bash "grep x board.html" e-$S)" "0" "the generated work-board page is not a UI edit"
+mkdir -p "$T/app"; touch "$T/app/board.html"
+ok "$(bash "sed -i x app/board.html" f-$S)" "1" "an app page named board.html is still a UI edit"
 printf 'not json' | python3.14 "$H/hooks/ui-rules.py" > /dev/null 2>&1; ok $? 0 "a malformed payload fails open"
 rm -rf "$T" "${TMPDIR:-/tmp}"/claude-ui-rules-*uitest$$* 2>/dev/null
 exit $fail

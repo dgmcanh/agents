@@ -4,7 +4,7 @@
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import touched
+from _common import command_started, touched
 
 UI = re.compile(r"\.(tsx|jsx|css|scss|vue|svelte|html)$")
 RULES = (
@@ -22,7 +22,12 @@ def ui_paths(data):
         return []
     if data.get("tool_name") == "Bash":
         cwd = data.get("cwd") or os.getcwd()
-        return touched(ti.get("command", ""), cwd, os.environ.get("CLAUDE_PROJECT_DIR", cwd), UI, lambda p: False)
+        project = os.environ.get("CLAUDE_PROJECT_DIR", cwd)
+        # board.py rewrites the workspace-root board.html on every board write, so its fresh mtime is no UI edit
+        page = os.path.realpath(os.path.join(project, "board.html"))
+        return touched(
+            ti.get("command", ""), cwd, project, UI, lambda p: os.path.realpath(p) == page, command_started(data)
+        )
     path = ti.get("file_path") or ""
     return [path] if UI.search(path) else []
 

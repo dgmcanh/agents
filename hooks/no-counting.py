@@ -10,7 +10,7 @@ added. States the rule once per session. Fails open on any internal error.
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import CODE, added_lines, generated, comment_text, in_scope, touched  # noqa: E402
+from _common import CODE, added_lines, command_started, generated, comment_text, in_scope, touched  # noqa: E402
 
 WORDS = (
     "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
@@ -188,7 +188,7 @@ def post(data):
     cwd = data.get("cwd") or os.getcwd()
     project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
     reasons = []
-    for p in touched(command, cwd, project, re.compile(r"\.md$|" + CODE.pattern), skip):
+    for p in touched(command, cwd, project, re.compile(r"\.md$|" + CODE.pattern), skip, command_started(data)):
         try:
             text = open(p, encoding="utf-8", errors="replace").read()
         except OSError:

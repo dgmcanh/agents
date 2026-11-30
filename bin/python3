@@ -1,0 +1,74 @@
+#!/usr/bin/env python3.14
+"""A bare python3 in an agent's Bash call: the pinned uv Python, or the repo's own python3 where it keeps a toolchain."""
+
+import os
+import re
+import subprocess
+import sys
+
+SELF = os.path.realpath(__file__)
+HERE = os.path.dirname(SELF)
+TOOLCHAIN = ("pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "tox.ini", "requirements.txt")
+
+
+def repo_root(d):
+    try:
+        out = subprocess.run(
+            ["git", "-C", d, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5
+        )
+    except OSError, subprocess.SubprocessError:
+        return d
+    return out.stdout.strip() if out.returncode == 0 else d
+
+
+def has_toolchain(root):
+    if any(os.path.isfile(os.path.join(root, f)) for f in TOOLCHAIN):
+        return True
+    flows = os.path.join(root, ".github", "workflows")
+    for f in os.listdir(flows) if os.path.isdir(flows) else []:
+        path = os.path.join(flows, f)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                if re.search(r"\bpython3?(\.\d+)?(?![-.\w])", fh.read()):
+                    return True
+    return False
+
+
+def real(name):
+    """The next executable of this name on PATH after the shim's own folder."""
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        p = os.path.join(d, name)
+        if os.path.isfile(p) and os.access(p, os.X_OK) and os.path.realpath(p) != SELF:
+            return p
+    if name != "python3":
+        return real("python3")
+    sys.exit(f"{name}: not found on PATH")
+
+
+def main():
+    name = os.path.basename(sys.argv[0])
+    try:
+        cwd = os.getcwd()
+    except OSError:
+        cwd = None
+        os.chdir("/")  # uv refuses to start from a deleted directory
+    # the marker stops uv's own interpreter probe, which runs python3 from PATH, from re-entering the shim
+    if os.environ.get("AGENTS_PYTHON_SHIM") or (cwd and has_toolchain(repo_root(cwd))):
+        # pyenv on "system" searches PATH again and would land back here
+        os.environ["PATH"] = os.pathsep.join(
+            d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.realpath(os.path.join(d, name)) != SELF
+        )
+        os.execv(real(name), [name, *sys.argv[1:]])
+    try:
+        with open(os.path.join(HERE, "..", ".python-version")) as fh:
+            pin = fh.read().strip()
+    except OSError as e:
+        sys.exit(f"{name}: no pinned Python version: {e}")
+    os.environ["AGENTS_PYTHON_SHIM"] = "1"
+    try:
+        os.execvp("uv", ["uv", "run", "--quiet", "--no-project", "--python", pin, "python", *sys.argv[1:]])
+    except OSError as e:
+        sys.exit(f"{name}: cannot start uv: {e}")
+
+
+main()

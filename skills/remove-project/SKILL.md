@@ -13,7 +13,7 @@ description: >-
 
 ## 1. Inventory, change nothing
 
-Find every place first. These are the ones earlier removals missed:
+Find every place first:
 
 - **The folder and its git state**: `git remote -v`, `git status --short`, `git stash list`, `git worktree list`, and `git log --branches --not --remotes --oneline` for unpushed commits.
 - **Lines that name it** in the workspace `CLAUDE.md` (its project table and any note), `docs/`, `.claude/` and the park cards. Grep the project's name over the workspace, skipping `node_modules`, `.git`, `target` and `.build`.

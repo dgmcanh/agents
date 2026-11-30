@@ -5,6 +5,8 @@ type: Reference
 
 This page is a reference on what Claude Code's docs say `/ship` and `/steward` do, set beside what our PR flow needs. The docs were read on 2026-11-24, on Claude Code 2.1.331: [ship-command](https://code.claude.com/docs/en/ship-command.md) and [ship-command-troubleshooting](https://code.claude.com/docs/en/ship-command-troubleshooting.md). No session here has run either command, so each row is what the docs state, never what a run showed.
 
+**Ruled 2026-11-24: neither is adopted, with no trial run.** The workspaces' own PR skills stay. An audit or a docs researcher that names `/ship` or `/steward` logs it as left out by this ruling and proposes no trial; it is raised again only when the docs change a row below, naming the row.
+
 `/ship` commits, pushes and opens the pull request, reviews the change with `/code-review`, then starts a watch. `/steward` starts the watch alone. A watch works on failing checks, merge conflicts and review comments, and never merges.
 
 | Our flow needs | What the docs state |

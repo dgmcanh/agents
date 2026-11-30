@@ -1,6 +1,10 @@
 ---
 name: repos-sync
-description: Sync every checkout under a workspace's `source/` folder, then bring the open pull requests up to date with their base branch — fetch and fast-forward all local branches, then merge each PR's own base into its head, push it back, fast-forward the branches the PRs touch, and remove the local branches and worktrees whose PR merged. Load it when the user says "repos-sync", "sync the repos", "fetch/pull all repos", "update my PRs", "merge main into my PRs", "my PRs are behind/stale", names PR links to refresh, or before any work that needs the checkouts current. Not for syncing one branch onto main (the workspace `CLAUDE.md` and `../agents/rules.md` own that), and not for opening or reviewing a PR (the workspace `pr-workflow` doc and the `pr-review` skill own those).
+description: >-
+  Sync every `source/` checkout, then merge each open PR's base into its head, push it, and prune the local
+  branches and worktrees whose PR merged. Load it on "repos-sync", "sync the repos", "update my PRs", "my PRs
+  are behind", on PR links to refresh, or before work that needs current checkouts. Not for syncing one branch,
+  or for opening or reviewing a PR.
 argument-hint: "[pr-url ...]"
 ---
 
@@ -21,8 +25,8 @@ Self-check after changing a script: `uv run "$S"/test_repos_sync.py`. Each case 
 
 - **Phase 1 — sync.** Fetches every repo under `source/` and fast-forwards every tracking branch, inside its worktree when one has it checked out. Never switches a branch. A dirty tree or a diverged branch is reported and skipped; nested worktrees and `node_modules` symlinks never count as dirty. `docs/` and `bench/` repos are not touched.
 - **Phase 2 — PRs.** Per open PR with a local head branch: push unpushed local commits (fast-forward only; a diverged local branch is reported, not pushed), merge the PR's own base — not always `main` — into head in a detached worktree under `$TMPDIR/pr-update/`, push, fast-forward the local head and base. A stack is walked bottom-up. Lines read `OK`, `SKIP`, `FAIL` or `CONFLICT`.
-- **Phase 3 — prune.** Removes a worktree and branch only when its PR merged, the local tip is the merged head, an ancestor of it, or held whole by its merge commit, no open PR uses the name, and the worktree is clean. A local branch under any name whose tip is a merged PR's head counts as merged too, for example `pr-424-review`. The last case covers a stack merged through GitHub, which rebases each head before the squash: `git merge-tree` of the tip into the merge commit leaves its tree unchanged. A detached worktree is removed when it is clean and its HEAD is on a remote branch or is a merged PR's head. A branch with commits after the merge is kept as `commits-after-merge`. A branch whose PR closed unmerged is kept as `closed-unmerged #<n>`, with `, local commits after it` when that PR's head misses the local tip. A dirty worktree is always kept: its untracked files are someone's, so ask before you `--force` it.
-- **Phase 4 — board.** When the workspace has `.workspace/board/`, `board.py prs` lands each `in review` item with no reason whose pull requests have all merged on the merge commit of the one merged last: to `done` when it has proof, a file under `evidence/` or an `evidence:` path that exists, else to `in review --reason testing`. Then `board.py compact` compresses the large files of work done 2 months ago. The `board` skill owns what its lines mean.
+- **Phase 3 — prune.** Removes a worktree and branch only when its PR merged, the local tip is the merged head, an ancestor of it, or held whole by its merge commit (`git merge-tree` of the tip into it leaves its tree unchanged), no open PR uses the name, and the worktree is clean. A local branch under any name whose tip is a merged PR's head counts as merged too, for example `pr-424-review`. A detached worktree is removed when it is clean and its HEAD is on a remote branch or is a merged PR's head. A branch with commits after the merge is kept as `commits-after-merge`. A branch whose PR closed unmerged is kept as `closed-unmerged #<n>`, with `, local commits after it` when that PR's head misses the local tip. A dirty worktree is always kept: its untracked files are someone's, so ask before you `--force` it.
+- **Phase 4 — board.** When the workspace has `.workspace/board/`, run `board.py prs`, then `board.py compact`. The `board` skill owns what they do and what their lines mean.
 
 ## What stays yours
 
@@ -32,5 +36,5 @@ Self-check after changing a script: `uv run "$S"/test_repos_sync.py`. Each case 
 - **A `closed unmerged, needs a ruling` board line**: ask the user once whether the item is `done --reason "wont do"` or needs a new pull request, then move it with `board.py mv`.
 - **A conflicted lockfile is regenerated**, never hand-merged: take the base's copy, re-run the install with the version the repo's `CLAUDE.md` pins.
 - **Never force.** A rejected push means the head moved; re-run that PR.
-- **The worktrees live in `.workspace/.wt/<name>`**, flat, several repos' trees side by side; a path missing from one repo's `worktree list` is not an orphan. Never `rm -rf` one.
+- **A worktree missing from one repo's `worktree list` is not an orphan**: the trees of several repos sit side by side. Never `rm -rf` one.
 - **`remote: Repository not found` on every repo is the wrong `gh` account**, not a deleted repo. Run `gh auth status`, then switch to the work account named in the workspace's user profile: `gh auth switch -h github.com -u <work login>`.
