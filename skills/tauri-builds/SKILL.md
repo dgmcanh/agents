@@ -19,10 +19,10 @@ A cargo `target/` is the biggest thing a Rust or Tauri tree makes, and it grows 
 
 ## The cargo config
 
-`wire.sh` links `<workspace>/.cargo/config.toml` to [assets/cargo-config.toml](assets/cargo-config.toml). Cargo reads it from every tree below the workspace root, worktrees and scratch trees included, and no repo file changes. It builds the dev profile with no debug info: with debug info on, macOS keeps every object file in `target/`, and each incremental rebuild adds a new set. A panic still prints its file and line; a backtrace names functions only.
+`wire.py` links `<workspace>/.cargo/config.toml` to [assets/cargo-config.toml](assets/cargo-config.toml). Cargo reads it from every tree below the workspace root, worktrees and scratch trees included, and no repo file changes. It builds the dev profile with no debug info: with debug info on, macOS keeps every object file in `target/`, and each incremental rebuild adds a new set. A panic still prints its file and line; a backtrace names functions only.
 
 - **Never override it** in a repo's `Cargo.toml` or with `CARGO_PROFILE_DEV_DEBUG`. When you need full debug info for a debugger session, set it for that one build and `cargo clean` afterwards.
-- **A workspace with its own `.cargo/config.toml`** keeps it, because `wire.sh` does not replace a real file. Copy the profile lines into it.
+- **A workspace with its own `.cargo/config.toml`** keeps it, because `wire.py` does not replace a real file. Copy the profile lines into it.
 
 ## Where a build runs
 
@@ -42,12 +42,12 @@ Copy the binaries a run needs into the item's `bin/` with `cp -c` (an APFS clone
 
 - **When an item's patch is saved**, run `cargo clean` in the tree you built it in, unless that tree is frozen for a tester.
 - **When a frozen build's tester is done**, clean its tree. The binaries in the item's `bin/` stay.
-- **A `target/` over 30 GB is cleaned at a session start.** `wire.sh` adds `scripts/cap-targets.sh` as a background `SessionStart` hook: it runs `cargo clean` on each `target/` under `source/` and `.workspace/.wt/` that is over the cap and that no build wrote to in the last 30 minutes, and logs each clean to `.workspace/cap-targets.log`. `sh "$HOME"/workspace/agents/skills/tauri-builds/scripts/test_cap_targets.sh` is its self-check.
+- **A `target/` over 30 GB is cleaned at a session start.** `wire.py` adds `scripts/cap-targets.py` as a background `SessionStart` hook: it runs `cargo clean` on each `target/` under `source/` and `.workspace/.wt/` that is over the cap and that no build wrote to in the last 30 minutes, and logs each clean to `.workspace/cap-targets.log`. `uv run "$HOME"/workspace/agents/skills/tauri-builds/scripts/test_targets.py` is the self-check of both scripts.
 - **At a park**, the handover names each tree that still holds a `target/` and why.
 - **To find what is left**, run the read-only audit from the workspace root:
 
   ```bash
-  sh "$HOME"/workspace/agents/skills/tauri-builds/scripts/stale-targets.sh
+  uv run "$HOME"/workspace/agents/skills/tauri-builds/scripts/stale-targets.py
   ```
 
-  It lists each `target/` under `source/`, `.workspace/.wt/` and `.workspace/board/artifacts/` with its size and the board item above it, with that item's status; a checkout's shows `(checkout)`. `sh "$HOME"/workspace/agents/skills/tauri-builds/scripts/test_stale_targets.sh` is its self-check. Cargo writes `CACHEDIR.TAG` into every `target/` it makes, and `.rustc_info.json` into every one it builds in; a `target/` made before cargo got there holds only the second, as the monorepo's did on 2026-11-24 at 22 GB, unseen by the cap. The audit and the cap find a `target/` by either file, and `cargo clean` refuses `--target-dir` on one with no tag, so the cap cleans a tree's own `target/` as its default. Delete only a folder that holds one of them, and only when its tree's item is saved or done. The source tree, its patches and `node_modules` stay unless the item is finished.
+  It lists each `target/` under `source/`, `.workspace/.wt/` and `.workspace/board/artifacts/` with its size and the board item above it, with that item's status; a checkout's shows `(checkout)`. Cargo writes `CACHEDIR.TAG` into every `target/` it makes, and `.rustc_info.json` into every one it builds in; a `target/` made before cargo got there holds only the second, as the monorepo's did on 2026-11-24 at 22 GB, unseen by the cap. The audit and the cap find a `target/` by either file, and `cargo clean` refuses `--target-dir` on one with no tag, so the cap cleans a tree's own `target/` as its default. Delete only a folder that holds one of them, and only when its tree's item is saved or done. The source tree, its patches and `node_modules` stay unless the item is finished.

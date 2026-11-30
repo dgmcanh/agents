@@ -1,56 +1,204 @@
-#!/bin/zsh
-# Execs claude on the next Claude account in turn, alteos on ~/.claude or versicorp on ~/.claude-versicorp, skipping a full or disabled one; `claude-account <account> [args]` pins one.
-# `claude-account disable <account> 'YYYY-MM-DD HH:MM'` keeps the turn off it until then; `claude-account enable <account>` ends that early.
-# shortcut: margins from 2026-11-11 (p90 600k-context session = 22% of 5h, 1.1% of weekly); weekly kept at 5% so concurrent sessions fit, re-measure if a plan changes
+#!/usr/bin/env python3.14
+"""Exec claude on the next Claude account in turn, alteos on ~/.claude or versicorp on ~/.claude-versicorp, skipping a
+full or disabled one; `claude-account <account> [args]` pins one.
 
-dir() { [[ $1 == versicorp ]] && print ~/.claude-versicorp || print ~/.claude; }
-lim() { jq "${@:2}" --argjson now $(date +%s) $(dir $1)/state/rate-limits.json 2>/dev/null; }
-off() { local f=$(dir $1)/disabled-until; [[ -r $f ]] && (( $(<$f) > $(date +%s) )); }
-if [[ $1 == (disable|enable) ]]; then
-  [[ $2 == (alteos|versicorp) ]] || { print -u2 "usage: claude-account disable <alteos|versicorp> 'YYYY-MM-DD HH:MM' | enable <account>"; exit 2; }
-  f=$(dir $2)/disabled-until
-  [[ $1 == enable ]] && { rm -f $f; print "claude-account: $2 enabled"; exit 0; }
-  t=$(date -j -f '%Y-%m-%d %H:%M' "$3" +%s 2>/dev/null) || { print -u2 "claude-account: '$3' is not YYYY-MM-DD HH:MM"; exit 2; }
-  print $t >| $f; print "claude-account: $2 disabled until $(date -r $t '+%Y-%m-%d %H:%M %Z')"; exit 0
-fi
-full() { lim $1 -e '(.five_hour >= 78 and .five_resets_at > $now) or (.seven_day >= 95 and (.seven_resets_at // 0) > $now)' >/dev/null; }
-# sessions left in the tighter window, or minus the seconds until a blocked one frees; 99 with no state file
-score() { print ${$(lim $1 'def left(p; at; cost): if at > $now then (100 - p) / cost else 100 / cost end;
-  def freed(p; at): if p >= 100 and at > $now then at else $now end;
-  ([left(.five_hour; .five_resets_at; 22), left(.seven_day; .seven_resets_at // 0; 1.1)] | min) as $left
-  | if $left > 0 then $left else $now - ([freed(.five_hour; .five_resets_at), freed(.seven_day; .seven_resets_at // 0)] | max) end'):-99}; }
+`claude-account disable <account> 'YYYY-MM-DD HH:MM'` keeps the turn off it until then; `claude-account enable <account>`
+ends that early. Runs on python3.14 directly, standard library only, since it starts every session.
+"""
 
-state=~/.claude-last-account next=versicorp other=alteos
-[[ -r $state && $(<$state) == versicorp ]] && { next=alteos; other=versicorp; }
-# a full one skips to the other when that one is free or, both full, has the better score
-full $next && { ! full $other || (( $(score $other) > $(score $next) )) } && next=$other
-# a disabled one skips to the other unless both are disabled
-off $next && ! off $other && next=$other
-# an account name as the first argument pins it, full or not
-[[ $1 == (alteos|versicorp) ]] && { next=$1; shift; }
-print $next >| $state
-print -u2 "claude-account: $next"
+import json
+import os
+import pathlib
+import shutil
+import sys
+import time
+
+HOME = pathlib.Path.home()
+ACCOUNTS = ("alteos", "versicorp")
 # what every account shares with ~/.claude; the sign-in, limits, caches and background jobs stay per account
-shared=(CLAUDE.md commands dev-mods history.jsonl ide plugins ponytail-modes projects settings.json skills statusline-command.sh teams .ponytail-active .ponytail-band sessions file-history tasks paste-cache session-env)
-link_shared() { # link_shared <config dir>: a real entry there moves to <config dir>/shared-backups, its content merged into ~/.claude, which wins a clash
-  local d=$1 e b f
-  # a live session of this account writes into its real folders: link on a later start, once none runs
-  if [[ ! -L $d/sessions ]]; then
-    for f in $d/sessions/*.json(N); do kill -0 ${f:t:r} 2>/dev/null && return; done
-  fi
-  local stale=($d/.link-lock(N/mm+1)); (( $#stale )) && rmdir $d/.link-lock  # a lock a crashed start left
-  mkdir $d/.link-lock 2>/dev/null || return
-  for e in $shared; do
-    [[ -L $d/$e ]] && continue
-    [[ -e $d/$e || -e ~/.claude/$e ]] || continue
-    b=
-    if [[ -e $d/$e ]]; then mkdir -p $d/shared-backups && b=$d/shared-backups/$e.$(date +%s) && mv $d/$e $b || continue; fi
-    if [[ -n $b && ! -e ~/.claude/$e ]]; then cp -Rp $b ~/.claude/$e
-    elif [[ -d $b && -d ~/.claude/$e ]]; then cp -Rn $b/. ~/.claude/$e/ 2>/dev/null; fi
-    ln -sh ~/.claude/$e $d/$e
-  done
-  rmdir $d/.link-lock
-}
-if [[ $next == alteos ]]; then unset CLAUDE_CONFIG_DIR
-else export CLAUDE_CONFIG_DIR=~/.claude-versicorp; link_shared $CLAUDE_CONFIG_DIR; fi
-exec claude "$@"
+SHARED = [
+    "CLAUDE.md",
+    "commands",
+    "dev-mods",
+    "history.jsonl",
+    "ide",
+    "plugins",
+    "ponytail-modes",
+    "projects",
+    "settings.json",
+    "skills",
+    "statusline-command.sh",
+    "teams",
+    ".ponytail-active",
+    ".ponytail-band",
+    "sessions",
+    "file-history",
+    "tasks",
+    "paste-cache",
+    "session-env",
+]
+
+
+def config_dir(account):
+    return HOME / (".claude-versicorp" if account == "versicorp" else ".claude")
+
+
+def limits(account):
+    try:
+        return json.loads((config_dir(account) / "state/rate-limits.json").read_text())
+    except OSError, ValueError:
+        return None
+
+
+def disabled(account, now):
+    try:
+        return int((config_dir(account) / "disabled-until").read_text().strip()) > now
+    except OSError, ValueError:
+        return False
+
+
+def full(account, now):
+    d = limits(account)
+    if not d:
+        return False
+    five, week = d.get("five_hour") or 0, d.get("seven_day") or 0
+    return (five >= 78 and (d.get("five_resets_at") or 0) > now) or (
+        week >= 95 and (d.get("seven_resets_at") or 0) > now
+    )
+
+
+def score(account, now):
+    """Sessions left in the tighter window, or minus the seconds until a blocked one frees; 99 with no state file.
+    shortcut: margins from 2026-11-11 (p90 600k-context session = 22% of 5h, 1.1% of weekly); re-measure if a plan changes"""
+    d = limits(account)
+    if not d:
+        return 99
+    windows = [
+        (d.get("five_hour") or 0, d.get("five_resets_at") or 0, 22),
+        (d.get("seven_day") or 0, d.get("seven_resets_at") or 0, 1.1),
+    ]
+    left = min((100 - p) / cost if at > now else 100 / cost for p, at, cost in windows)
+    if left > 0:
+        return left
+    return now - max(at if p >= 100 and at > now else now for p, at, _ in windows)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError, ValueError:
+        return False
+
+
+def merge_no_clobber(src, dst):
+    for path in src.rglob("*"):
+        target = dst / path.relative_to(src)
+        # a clash with a file of the same name skips that entry and keeps merging, as cp -Rn did
+        try:
+            if path.is_dir() and not path.is_symlink():
+                target.mkdir(parents=True, exist_ok=True)
+            elif not os.path.lexists(target):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target, follow_symlinks=False)
+        except OSError:
+            continue
+
+
+def link_shared(d):
+    """A real entry in <d> moves to <d>/shared-backups, its content merged into ~/.claude, which wins a clash."""
+    main = HOME / ".claude"
+    # a live session of this account writes into its real folders: link on a later start, once none runs
+    if not (d / "sessions").is_symlink():
+        for f in (d / "sessions").glob("*.json"):
+            if f.stem.isdigit() and alive(int(f.stem)):
+                return
+    lock = d / ".link-lock"
+    if lock.is_dir() and time.time() - lock.stat().st_mtime >= 120:
+        lock.rmdir()
+    try:
+        lock.mkdir()
+    except OSError:
+        return
+    try:
+        for e in SHARED:
+            here, there = d / e, main / e
+            if here.is_symlink() or not (here.exists() or there.exists()):
+                continue
+            backup = None
+            if here.exists():
+                (d / "shared-backups").mkdir(exist_ok=True)
+                backup = d / "shared-backups" / f"{e}.{int(time.time())}"
+                try:
+                    here.rename(backup)
+                except OSError:
+                    continue
+            # best effort, as the zsh cp was: the original stays in shared-backups and claude must still start
+            try:
+                if backup and not there.exists():
+                    if backup.is_dir():
+                        shutil.copytree(backup, there, symlinks=True)
+                    else:
+                        shutil.copy2(backup, there)
+                elif backup and backup.is_dir() and there.is_dir():
+                    merge_no_clobber(backup, there)
+            except OSError:
+                pass
+            here.symlink_to(there)
+    finally:
+        lock.rmdir()
+
+
+def toggle(argv):
+    if len(argv) < 2 or argv[1] not in ACCOUNTS:
+        print(
+            "usage: claude-account disable <alteos|versicorp> 'YYYY-MM-DD HH:MM' | enable <account>",
+            file=sys.stderr,
+        )
+        return 2
+    f = config_dir(argv[1]) / "disabled-until"
+    if argv[0] == "enable":
+        f.unlink(missing_ok=True)
+        print(f"claude-account: {argv[1]} enabled")
+        return 0
+    try:
+        t = int(time.mktime(time.strptime(argv[2] if len(argv) > 2 else "", "%Y-%m-%d %H:%M")))
+    except ValueError:
+        print(
+            f"claude-account: '{argv[2] if len(argv) > 2 else ''}' is not YYYY-MM-DD HH:MM",
+            file=sys.stderr,
+        )
+        return 2
+    f.write_text(f"{t}\n")
+    print(f"claude-account: {argv[1]} disabled until {time.strftime('%Y-%m-%d %H:%M %Z', time.localtime(t))}")
+    return 0
+
+
+def main(argv):
+    if argv[:1] in (["disable"], ["enable"]):
+        return toggle(argv)
+    now = int(time.time())
+    state = HOME / ".claude-last-account"
+    last = state.read_text().strip() if state.is_file() else ""
+    nxt, other = ("alteos", "versicorp") if last == "versicorp" else ("versicorp", "alteos")
+    # a full one skips to the other when that one is free or, both full, has the better score
+    if full(nxt, now) and (not full(other, now) or score(other, now) > score(nxt, now)):
+        nxt = other
+    # a disabled one skips to the other unless both are disabled
+    if disabled(nxt, now) and not disabled(other, now):
+        nxt = "alteos" if nxt == "versicorp" else "versicorp"
+    # an account name as the first argument pins it, full or not
+    if argv[:1] and argv[0] in ACCOUNTS:
+        nxt, argv = argv[0], argv[1:]
+    state.write_text(f"{nxt}\n")
+    print(f"claude-account: {nxt}", file=sys.stderr)
+    if nxt == "alteos":
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+    else:
+        os.environ["CLAUDE_CONFIG_DIR"] = str(config_dir("versicorp"))
+        link_shared(config_dir("versicorp"))
+    os.execvp("claude", ["claude", *argv])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -8,16 +8,16 @@ argument-hint: "[pr-url ...]"
 
 ```bash
 S="$HOME"/workspace/agents/scripts/repos-sync
-"$S"/run.sh                         # sync, then every open PR you opened
-"$S"/run.sh <pr-url> [<pr-url> ...] # sync, then only those PRs
-"$S"/sync.sh                        # phase 1 alone
-"$S"/update.sh [<pr-url> ...]       # phase 2 alone
-"$S"/prune.sh [--branches | --yes]  # phase 3 alone; no flag only reports
+uv run "$S"/repos_sync.py                                # sync, then every open PR you opened
+uv run "$S"/repos_sync.py run <pr-url> [<pr-url> ...]    # sync, then only those PRs
+uv run "$S"/repos_sync.py sync                           # phase 1 alone
+uv run "$S"/repos_sync.py update [<pr-url> ...]          # phase 2 alone
+uv run "$S"/repos_sync.py prune [--branches | --yes]     # phase 3 alone; no flag only reports
 ```
 
-Run from the workspace root. The scripts do the git work, with `scripts/lib.sh` holding the helpers they share; this page is what their output means and what stays yours.
+Run from the workspace root. The scripts do the git work, with `scripts/repos-sync/gitops.py` holding the git checks they share with the `pr-land` skill's `clean-merged.py`; this page is what their output means and what stays yours.
 
-Self-check after changing a script: run each of `scripts/tests/test-ff-branch.sh`, `test-ignore-noise.sh`, `test-push-local.sh`, `test-resolved-wt.sh`, `test-closed-pr.sh` and `test-contained.sh` with `bash`. Each builds a throwaway repo, prints `ok` or `FAIL` lines and ends with `PASS` when all hold.
+Self-check after changing a script: `uv run "$S"/test_repos_sync.py`. Each case builds a throwaway repo; the update cases push only to a local bare repo.
 
 - **Phase 1 — sync.** Fetches every repo under `source/` and fast-forwards every tracking branch, inside its worktree when one has it checked out. Never switches a branch. A dirty tree or a diverged branch is reported and skipped; nested worktrees and `node_modules` symlinks never count as dirty. `docs/` and `bench/` repos are not touched.
 - **Phase 2 — PRs.** Per open PR with a local head branch: push unpushed local commits (fast-forward only; a diverged local branch is reported, not pushed), merge the PR's own base — not always `main` — into head in a detached worktree under `$TMPDIR/pr-update/`, push, fast-forward the local head and base. A stack is walked bottom-up. Lines read `OK`, `SKIP`, `FAIL` or `CONFLICT`.

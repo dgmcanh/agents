@@ -19,7 +19,7 @@ P=../agents/skills/peers/scripts/peerctl.py   # from the workspace root, the pat
 
 ## Traps
 
-- **The workspace needs the allow rule `Bash(uv run ../agents/skills/peers/scripts/peerctl.py:*)`**, set by `wire.sh` in `.claude/settings.json`. Without it, the auto-mode check refuses to start a session that may itself run `peerctl` ("Create Unsafe Agents"), and the person starts the peer in a terminal of their own.
+- **The workspace needs the allow rule `Bash(uv run ../agents/skills/peers/scripts/peerctl.py:*)`**, set by `wire.py` in `.claude/settings.json`. Without it, the auto-mode check refuses to start a session that may itself run `peerctl` ("Create Unsafe Agents"), and the person starts the peer in a terminal of their own.
 - **Never approve a peer's permission prompt**: that approves for the person. `uv run $P watch <name>` stops at one and prints it; press `uv run $P key <name> esc` and tell the person what it asked for, or leave it for the person to answer in the peer's window.
 - **An `--add-dir` folder the peer's account has not trusted stops it at a trust prompt** before its first task (seen 2026-11-18 on `../agents`). It is a permission prompt: leave it for the person, and tell them the peer waits there; the typed task is kept and runs once they answer. An answer given there lasts one session; the lasting fix is the person's, once per Claude account: start `claude` inside the folder and trust it.
 - **A process listing (`ps aux`, `pgrep -fl`) prints every session's command line**, prompts included. Never run one; `uv run $P list` names every peer with its pid, `sessions` names every session, and `stop` ends a peer.

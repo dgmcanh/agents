@@ -1,6 +1,6 @@
 ---
 name: harness-sync
-description: "Keep the wired workspaces' agent setups in step, run from the workspace that should gain — list each skill, `.claude/rules` file, `.claude/docs/` file, memory note and settings key the other wired workspaces hold and this one lacks, with the workspace names each one carries, pick the generic ones, bring the user the list, and move the picks into `../agents` so every wired workspace gets them. Load it when the user says \"harness-sync\", \"sync the setup\", \"what does this workspace have that the others lack\", \"share this skill with the other workspace\" or \"bring the workspaces in step\". Not for learning from transcripts (`/harness-learn`), not for one change the user names (`/harness-change`) and not for wiring a new workspace (`wire.sh`)."
+description: "Keep the wired workspaces' agent setups in step, run from the workspace that should gain — list each skill, `.claude/rules` file, `.claude/docs/` file, memory note and settings key the other wired workspaces hold and this one lacks, with the workspace names each one carries, pick the generic ones, bring the user the list, and move the picks into `../agents` so every wired workspace gets them. Load it when the user says \"harness-sync\", \"sync the setup\", \"what does this workspace have that the others lack\", \"share this skill with the other workspace\" or \"bring the workspaces in step\". Not for learning from transcripts (`/harness-learn`), not for one change the user names (`/harness-change`) and not for wiring a new workspace (`wire.py`)."
 argument-hint: "[workspace]"
 disable-model-invocation: true
 ---
@@ -38,10 +38,10 @@ Write the table to the item's folder with the columns workspace, kind, item, nam
 
 | Kind | Move |
 | --- | --- |
-| skill, `.claude/docs/` file | copy into `../agents/skills/` or `docs/`, diff the copy against the original, add its name to the matching loop in `wire.sh`, then run `wire.sh` on every wired workspace — `link` there removes the original before it links |
+| skill, `.claude/docs/` file | copy into `../agents/skills/` or `docs/`, diff the copy against the original, add its name to the matching loop in `wire.py`, then run `wire.py` on every wired workspace — `link` there removes the original before it links |
 | `.claude/rules` file, memory note | write the rule in its one owner (`rules.md` or the skill whose job it is) with the `writing` skill's `references/rules-for-agents.md`, then delete the note and its `MEMORY.md` line |
-| settings key | set it in the `wire.sh` settings block, so every workspace gets it |
-| `not wired` | add the name to the loop in `wire.sh`, or delete the shared item when no workspace uses it |
+| settings key | set it in the `wire.py` settings block, so every workspace gets it |
+| `not wired` | add the name to the loop in `wire.py`, or delete the shared item when no workspace uses it |
 | `shadows shared` | diff the copy against the shared one, fold what it adds into the shared one or a delta file that reads it as its base, then link it |
 | `stale link` | delete the link |
 

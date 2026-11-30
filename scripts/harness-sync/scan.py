@@ -136,7 +136,7 @@ def main():
         }
     )
     held = {w: items(root, projects, w) for w in ws}
-    homes = {k: h for k, _, h in KINDS} | {"memory": "rules.md or a skill", "setting": "wire.sh"}
+    homes = {k: h for k, _, h in KINDS} | {"memory": "rules.md or a skill", "setting": "wire.py"}
     print("workspace\tkind\titem\tpath\tnames\thome")
     for w in ws:
         for (kind, name), v in sorted(held[w].items()):
@@ -150,12 +150,12 @@ def main():
             )
             if v[0] == "stale":
                 if a.to in (None, w):
-                    print(f"{w}\tstale link\t{name}\t{path}\t-\twire.sh")
+                    print(f"{w}\tstale link\t{name}\t{path}\t-\twire.py")
                 continue
             base = os.path.basename(v[0])
             if kind in SHARED and os.path.lexists(os.path.join(root, "agents", SHARED[kind], base)):
                 if a.to in (None, w) and not delta(v[0], f"agents/{SHARED[kind]}/{base}", v[1]):
-                    print(f"{w}\tshadows shared\t{name}\t{path}\t-\twire.sh")
+                    print(f"{w}\tshadows shared\t{name}\t{path}\t-\twire.py")
                 continue
             if (
                 all((kind, name) in held[o] for o in ws if o != w)
@@ -168,7 +168,7 @@ def main():
         for kind, folder in SHARED.items():
             for e in entries(os.path.join(root, "agents", folder)):
                 if (kind, e) not in held[w] and a.to in (None, w):
-                    print(f"{w}\tnot wired\t{e}\tagents/{folder}/{e}\t-\twire.sh")
+                    print(f"{w}\tnot wired\t{e}\tagents/{folder}/{e}\t-\twire.py")
 
 
 if __name__ == "__main__":

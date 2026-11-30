@@ -34,12 +34,12 @@ if [ "$n" != 0 ]; then b prune --yes > "$ev/prune-yes.txt"; s+=("board prune: $(
 else s+=("board prune: nothing to move"); fi
 b compact > "$ev/compact.txt"; s+=("board compact: $(tail -1 "$ev/compact.txt")")
 
-bash "$A/scripts/repos-sync/prune.sh" --yes > "$ev/worktrees-prune.txt" 2>&1
+uv run "$A/scripts/repos-sync/repos_sync.py" prune --yes > "$ev/worktrees-prune.txt" 2>&1
 c() { grep -c "^$1" "$ev/worktrees-prune.txt"; }
 wfail=$(c FAIL)
 s+=("merged worktrees: $(c removed) removed, $(c keep) kept, $wfail failed")
 
-sh "$A/skills/tauri-builds/scripts/stale-targets.sh" . > "$ev/stale-targets.txt" 2>&1
+uv run "$A/skills/tauri-builds/scripts/stale-targets.py" . > "$ev/stale-targets.txt" 2>&1
 s+=("rust targets: $(grep -c "$(printf '\t')" "$ev/stale-targets.txt") found, see the tauri-builds Cleanup section")
 
 timeout 600 uv cache prune > "$ev/uv-cache-prune.txt" 2>&1

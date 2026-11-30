@@ -131,8 +131,8 @@ The `migrate` command ran once per board on 2026-11-04, and was then removed fro
 | `~/workspace/agents/hooks/board-gate.py` | globs `item.md` and reads the frontmatter | queries `board.db` read-only with `sqlite3`; open means `in progress` or `in review`; a board folder with no `board.db` gates nothing |
 | `~/workspace/agents/hooks/tests/test_board_gate.sh` | names an `item.md` path as the board file never gated | names an `artifacts/` path |
 | `~/workspace/agents/hooks/dod-gate.py` | `.workspace/board/` paths count as scratch | unchanged |
-| `~/workspace/agents/skills/tauri-builds/scripts/stale-targets.sh` | reads `status:` from the `item.md` above a target | reads it through `board.py show` |
-| `~/workspace/agents/scripts/repos-sync/run.sh` | runs `board.py prs` | unchanged |
+| `~/workspace/agents/skills/tauri-builds/scripts/stale-targets.py` | reads `status:` from the `item.md` above a target | reads it through `board.py show` |
+| `~/workspace/agents/scripts/repos-sync/repos_sync.py` | its `run` command runs `board.py prs` | unchanged |
 | `~/workspace/agents/skills/board/SKILL.md` | the layout, statuses and commands of the markdown board | the layout, statuses and commands of this page |
 | `~/workspace/agents/skills/board/scripts/test_board.sh` | drives every command on a temp markdown board | drives every command on a temp database |
 | `~/workspace/agents/rules.md`, `docs/definition-of-done.md`, `docs/doc-rules.md`, `agents/tester.md`, `skills/park/SKILL.md`, `skills/intake/SKILL.md`, `skills/repos-sync/SKILL.md`, `skills/manual-test/references/workflow.md`, `skills/writing/references/checklist.md`, `README.md` | name a retired status, `item.md` or `_status/` | name the new status and layout |

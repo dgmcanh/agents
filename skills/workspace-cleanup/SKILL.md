@@ -25,8 +25,8 @@ It saves every measure and output in the item's `evidence/`, prints one summary 
 | Measure before | `board.py check`, the board's `artifacts/` size and the free disk, as `before.txt`; a `check` that fails stops the run with exit 1, so a failure after it is the run's own |
 | Board prune | `board.py prune` lists, as `prune.txt`, what work done 7 days ago or more would lose; the `board` skill's command table says what it takes and keeps. With entries and no `--yes` it stops with exit 3 and an `ASK:` line, changing nothing |
 | Board compact | `board.py compact` compresses the large files of work done 60 days ago or more |
-| Merged worktrees | `repos-sync` phase 3, `prune.sh --yes`, which removes only what its own safety rules allow |
-| Rust build trees | `stale-targets.sh`, report only; the `tauri-builds` "Cleanup" section owns a delete |
+| Merged worktrees | `repos-sync` phase 3, `repos_sync.py prune --yes`, which removes only what its own safety rules allow |
+| Rust build trees | `stale-targets.py`, report only; the `tauri-builds` "Cleanup" section owns a delete |
 | uv cache | `uv cache prune`, shared by every workspace; the next `uv run` rebuilds what it needs |
 | Docker | names whether it runs and the size of `Docker.raw`; the workspace's own Docker skill owns the delete |
 | Measure after | the same measures as `after.txt`; a `check` that fails, or a failed worktree remove, exits 1 and leaves the item in progress |

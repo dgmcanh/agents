@@ -1,6 +1,6 @@
 # Shared agent rules
 
-The rules every workspace under `~/workspace` applies, and that name no workspace. Each workspace's `CLAUDE.md` imports this file with the line `@../agents/rules.md`, so it loads into every session and every subagent; `README.md` here says how `wire.sh` wires a workspace. Paths are plain code, not links, because the file is read from more than one workspace.
+The rules every workspace under `~/workspace` applies, and that name no workspace. Each workspace's `CLAUDE.md` imports this file with the line `@../agents/rules.md`, so it loads into every session and every subagent; `README.md` here says how `wire.py` wires a workspace. Paths are plain code, not links, because the file is read from more than one workspace.
 
 ## Where a new rule goes
 

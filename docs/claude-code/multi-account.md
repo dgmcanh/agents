@@ -15,7 +15,7 @@ cc() { $CLAUDE_LAUNCHER "$@"; }
 
 **Disable an account for a while** with `claude-account disable <account> 'YYYY-MM-DD HH:MM'`, local time. The turn then skips it until that time, even when the other account is full; a pin by name still starts it. `claude-account enable <account>` ends it early. The time lives in `<config dir>/disabled-until` as an epoch. A request in words, such as "disable versicorp until tomorrow 8pm", becomes that command with the date worked out.
 
-Sign in once per account: `cc` starts the next account in turn, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. `zsh scripts/claude-account/test_claude_account.sh` checks the linking on scratch home folders.
+Sign in once per account: `cc` starts the next account in turn, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. `uv run scripts/claude-account/test_claude_account.py` checks the linking on scratch home folders.
 
 ## How sessions on different accounts find each other
 

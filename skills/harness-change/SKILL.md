@@ -19,7 +19,7 @@ rg -n -i -e '<word>' -e '<synonym>' CLAUDE.md .claude ../agents --glob '!**/draf
 
 Then read, for the same words:
 
-- the `permissions`, `hooks` and `enabledPlugins` blocks of `.claude/settings.json`, `.claude/settings.local.json` and the user-level `settings.json` of your Claude account (the folder that holds your memory folder's `projects/`), and the hooks section of `../agents/wire.sh`, which writes the shared keys;
+- the `permissions`, `hooks` and `enabledPlugins` blocks of `.claude/settings.json`, `.claude/settings.local.json` and the user-level `settings.json` of your Claude account (the folder that holds your memory folder's `projects/`), and the hooks section of `../agents/wire.py`, which writes the shared keys;
 - the user-level `CLAUDE.md` in that same folder;
 - the memory folder your system prompt names, and its `MEMORY.md`;
 - this session's system prompt and tool descriptions, which are Claude Code's own defaults.
@@ -28,8 +28,8 @@ Then read, for the same words:
 | --- | --- | --- |
 | Standing rule | `../agents/rules.md` | `CLAUDE.md`, `.claude/rules/*.md` |
 | Skill | `../agents/skills/<name>/` | `.claude/skills/<name>/` |
-| Hook | `../agents/hooks/`, wired by `../agents/wire.sh` | `.claude/hooks/`, wired in `.claude/settings.json` |
-| Permission, env, settings key | the settings block of `../agents/wire.sh` | `.claude/settings.json` |
+| Hook | `../agents/hooks/`, wired by `../agents/wire.py` | `.claude/hooks/`, wired in `.claude/settings.json` |
+| Permission, env, settings key | the settings block of `../agents/wire.py` | `.claude/settings.json` |
 | Runbook or reference doc | `../agents/docs/` | `.claude/docs/` |
 | Subagent role card | `../agents/agents/` | none |
 | A fact about the user or project | none | the memory folder |
@@ -49,7 +49,7 @@ A request that restates what Claude Code or the model already does is `exists`, 
 
 ## 3. Pick the kind and the home
 
-- **The home** is the "Where a new rule goes" test in `../agents/rules.md`. A shared skill also gets its name in the skill loop of `../agents/wire.sh` and a row in `../agents/README.md`.
+- **The home** is the "Where a new rule goes" test in `../agents/rules.md`. A shared skill also gets its name in the skill loop of `../agents/wire.py` and a row in `../agents/README.md`.
 - **The kind** follows `references/rules-for-agents.md` of the `writing` skill.
 - **Ask the user only for a fork with a trade-off they own**: two homes that change who loads the rule, or a gate that would refuse calls they make today. Otherwise the request is the yes.
 
@@ -58,7 +58,7 @@ A request that restates what Claude Code or the model already does is `exists`, 
 Load the `writing` skill and follow `references/rules-for-agents.md`. Then, by kind:
 
 - **Skill**: `uv run "$HOME"/workspace/agents/scripts/harness-learn/mine.py lint <skills folder>` exits 0.
-- **A shared skill, hook or settings key**: run `"$HOME"/workspace/agents/wire.sh <workspace>` on every wired workspace, since `wire.sh` is what links the skill and writes the hook and the key into each workspace's settings.
+- **A shared skill, hook or settings key**: run `uv run "$HOME"/workspace/agents/wire.py <workspace>` on every wired workspace, since `wire.py` is what links the skill and writes the hook and the key into each workspace's settings.
 - **Hook**: a test beside the others in its `tests/` folder, run green, and the wiring in the settings that owns it.
 - **A sibling that now says something else**, such as another skill's "Not for" line or a README row: fix it in the same pass.
 
