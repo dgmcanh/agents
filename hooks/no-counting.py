@@ -7,10 +7,10 @@ PostToolUse on Bash re-reads every markdown or code file the command touched and
 added. States the rule once per session. Fails open on any internal error.
 """
 
-import json, os, re, sys, tempfile
+import json, os, re, shlex, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import CODE, added_lines, command_started, generated, comment_text, in_scope, touched  # noqa: E402
+from _common import CODE, added_lines, command_started, generated, comment_text, git_lines, in_scope, touched  # noqa: E402
 
 WORDS = (
     "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
@@ -73,7 +73,7 @@ def skip(path):
     return (
         not in_scope(path)
         or not (MD.search(path) or CODE.search(path))
-        or any(p in SKIP_PARTS or p == "draft" or p.startswith("draft-") for p in parts)
+        or any(p in SKIP_PARTS or p.startswith("dist-") or p == "draft" or p.startswith("draft-") for p in parts)
     )
 
 
@@ -85,7 +85,7 @@ def scanned(path, text):
 def hits(text, only_lines=None):
     """[(line number, offending phrase)] outside code fences and inline code."""
     out, fence = [], False
-    for n, raw in enumerate(text.splitlines(), 1):
+    for n, raw in git_lines(text):
         if raw.lstrip().startswith("```"):
             fence = not fence
             continue
@@ -136,6 +136,85 @@ def prose(value):
             yield from prose(v)
 
 
+TEXT_FLAGS = {"--body": "text", "-b": "text", "--title": "text", "-t": "text", "--body-file": "file", "-F": "file"}
+
+
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+STDIN = {"-", "/dev/stdin", "/dev/fd/0"}
+
+
+def gh_texts(command, cwd):
+    """The texts every gh write in the command sends, and the first it sends that cannot be read."""
+    bodies = iter(m.group(3) for m in HEREDOC.finditer(command))
+    # A heredoc's lines are not shell words; $'…' is read as '…', its escapes blanked below.
+    lex = shlex.shlex(
+        HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command).replace("$'", "'"),
+        posix=True,
+        punctuation_chars=";&|()<>\n",
+    )
+    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+    try:
+        words = list(lex)
+    except ValueError:
+        return [], "the command, whose quotes do not close"
+    # Each heredoc belongs, in order, to the word that opens it: a << redirect, or a word holding one, as "$(cat <<EOF)".
+    owned = [
+        [next(bodies, "")] if w in ("<<", "<<-") else [next(bodies, "") for _ in range(w.count("<<") - w.count("<<<"))]
+        for w in words
+    ]
+    texts, segments, gh, i = [], [], None, 0
+
+    def text(j, value):
+        if owned[j]:
+            texts.extend(owned[j])
+        elif re.search(r"\$[({A-Za-z_]", value):
+            return f"the text {value}, which the shell builds"
+        else:
+            texts.append(value)
+
+    while i < len(words):
+        w, i = words[i], i + 1
+        if w == "gh" and GH_WRITE.match(" ".join(words[i - 1 : i + 2])):
+            gh = {"files": [], "stdin": None}
+            segments.append(gh)
+        elif w and set(w) <= set(";&|()\n"):
+            gh = None
+        elif gh is None:
+            i += w in ("<<", "<<-")
+        elif w in ("<", "<<<", "<<", "<<-") and i < len(words):
+            gh["stdin"] = ("file", words[i]) if w == "<" else ("text", words[i] if w == "<<<" else owned[i - 1][0])
+            i += 1
+        elif w and set(w) <= set("<>&"):
+            i += 1  # another redirect's target
+        else:
+            j, (name, eq, value) = i - 1, w.partition("=")
+            if not (w.startswith("--") and eq and name in TEXT_FLAGS):
+                name, value = (
+                    (w, words[i] if i < len(words) else "") if w in TEXT_FLAGS else (w[:2], w[2:].removeprefix("="))
+                )
+                if name not in TEXT_FLAGS or (name == w and i >= len(words)):
+                    continue
+                if name == w:
+                    j, i = i, i + 1
+            if TEXT_FLAGS[name] == "file":
+                gh["files"].append(value)
+            elif unread := text(j, value):
+                return [], unread
+    for gh in segments:
+        for f in gh["files"]:
+            if f in STDIN and gh["stdin"] and gh["stdin"][0] == "text":
+                texts.append(gh["stdin"][1])
+                continue
+            path = os.path.join(cwd, os.path.expanduser((gh["stdin"][1] if gh["stdin"] else "") if f in STDIN else f))
+            try:
+                if not os.path.isfile(path):  # a pipe, a device or a FIFO would hang or read nothing
+                    raise OSError
+                texts.append(open(path, encoding="utf-8", errors="replace").read())
+            except OSError:
+                return texts, f"the body file {f}" if f not in STDIN else "the body piped to --body-file -"
+    return [t.replace("\\n", " ").replace("\\t", " ") for t in texts], None
+
+
 def outbound(data):
     """Refuse text about to leave the machine before it is sent: nothing posted can be fixed quietly."""
     ti = data.get("tool_input", {}) or {}
@@ -143,12 +222,14 @@ def outbound(data):
         command = ti.get("command", "") or ""
         if not GH_WRITE.search(command):
             return 0
-        texts = [m.group(2) for m in re.finditer(r"--(?:body|title)\s+(['\"])(.*?)\1", command, re.S)]
-        for m in re.finditer(r"--body-file\s+([^\s;&|]+)", command):
-            try:
-                texts.append(open(os.path.expanduser(m.group(1)), encoding="utf-8", errors="replace").read())
-            except OSError:
-                pass
+        texts, unread = gh_texts(command, data.get("cwd") or os.getcwd())
+        if unread:
+            print(
+                f"the gh command: refused, the counting check cannot read {unread}. Pass the body inline, "
+                "or as a file by its literal path or a heredoc on --body-file -, with no shell variable, then send it.",
+                file=sys.stderr,
+            )
+            return 2
         where = "the gh command"
     else:
         texts = [t for k, v in ti.items() if k in PROSE_KEYS for t in prose(v)]
@@ -190,7 +271,7 @@ def post(data):
     reasons = []
     for p in touched(command, cwd, project, re.compile(r"\.md$|" + CODE.pattern), skip, command_started(data)):
         try:
-            text = open(p, encoding="utf-8", errors="replace").read()
+            text = open(p, encoding="utf-8", errors="replace", newline="").read()  # a lone \r stays, as git keeps it
         except OSError:
             continue
         if generated(p, text):

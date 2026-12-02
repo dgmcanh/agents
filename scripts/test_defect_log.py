@@ -82,6 +82,14 @@ class DefectLog(unittest.TestCase):
         self.add("ignored", "--same", "1", "--date", "2026-12-02")
         self.assertIn("monorepo#4322", self.rows()[0])
 
+    def test_same_on_a_row_of_another_class_is_refused_and_names_the_row(self):
+        before = self.log.read_text()
+        p = self.add("A filter runs after the page limit", "--same", "1", klass="Paging and limits")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Repo and PR rules", p.stderr)
+        self.assertIn("does not say which e2e suites were checked", p.stderr)
+        self.assertEqual(self.log.read_text(), before)
+
     def test_a_class_the_checklist_lacks_is_refused(self):
         before = self.log.read_text()
         p = self.add("Something new", klass="Not a class")

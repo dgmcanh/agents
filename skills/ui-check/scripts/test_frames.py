@@ -124,6 +124,118 @@ check(
     ["moves back toward where it started"],
 )
 check("nothing moved", read(folder("still", 10, [10, 10], [16, 32])), ["nothing moved"])
+# one faint line of text fading in, read in a crop many times its size, as a pane's status line is
+fade = Path(tempfile.mkdtemp(prefix="frames-fade-"))
+fades = []
+for i, (shade, t) in enumerate(zip([255, 230, 205, 180, 160, 150, 150], [-300, 16, 32, 48, 64, 80, 96])):
+    im = Image.new("L", (560, 600), 255)
+    ImageDraw.Draw(im).rectangle((32, 240, 528, 252), fill=shade)
+    im.save(fade / f"{i:03d}.png")
+    fades.append({"file": f"{i:03d}.png", "ms": t})
+(fade / "frames.json").write_text(
+    json.dumps({"url": "fade", "trigger": "synthetic", "settle": 500, "crop": [0, 0, 560, 600], "frames": fades})
+)
+check("a faint line fading in inside a large crop", read(fade), ["starts changing at +16ms"], ["nothing changed"])
+
+
+def drawn(name: str, size: tuple[int, int], times: list[int], paint) -> Path:
+    """A frame per time, each painted by paint(draw, index), read in the whole picture as a set crop."""
+    d = Path(tempfile.mkdtemp(prefix=f"frames-{name}-"))
+    frames = []
+    for i, t in enumerate([-300] + times):
+        im = Image.new("L", size, 255)
+        paint(ImageDraw.Draw(im), i)
+        im.save(d / f"{i:03d}.png")
+        frames.append({"file": f"{i:03d}.png", "ms": t})
+    meta = {"url": name, "trigger": "synthetic", "settle": 500, "crop": [0, 0, *size], "frames": frames}
+    (d / "frames.json").write_text(json.dumps(meta))
+    return d
+
+
+def tint_and_icon(dr: ImageDraw.ImageDraw, i: int) -> None:
+    # a wide area tinting one level a frame, never past 8, beside a small icon that turns black at once
+    dr.rectangle((0, 0, 199, 149), fill=255 - i)
+    if i:
+        dr.rectangle((250, 70, 259, 79), fill=0)
+
+
+check(
+    "a faint wide tint beside a small sharp change reads to its end",
+    read(drawn("tint", (300, 150), [16, 32, 48, 64, 80, 96, 112], tint_and_icon)),
+    ["settles at +112ms"],
+    ["jump cut"],
+)
+
+
+def line_and_marks(dr: ImageDraw.ImageDraw, i: int) -> None:
+    # the faint line fading in, and two marks in opposite corners that turn black after it settles
+    dr.rectangle((32, 240, 528, 252), fill=[255, 230, 205, 180, 160, 150, 150, 150][i])
+    if i == 7:
+        dr.rectangle((0, 0, 2, 2), fill=0)
+        dr.rectangle((557, 597, 559, 599), fill=0)
+
+
+check(
+    "a faint line fading in reads beside marks far apart that change later",
+    read(drawn("marks", (560, 600), [16, 32, 48, 64, 80, 96, 128], line_and_marks)),
+    ["starts changing at +16ms"],
+    ["nothing changed"],
+)
+
+
+def mark_fade_trace(dr: ImageDraw.ImageDraw, i: int) -> None:
+    # a small mark, then the faint line fading, then ten pixels a level off: a trace, no motion
+    if i >= 1:
+        dr.rectangle((0, 0, 2, 2), fill=0)
+    if i >= 2:
+        dr.rectangle((32, 240, 528, 252), fill=[230, 205, 205, 205][i - 2])
+    if i == 4:
+        dr.rectangle((540, 560, 549, 560), fill=254)
+
+
+check(
+    "a trace of change after a faint fade settles with the fade",
+    read(drawn("trace", (560, 600), [16, 32, 48, 64], mark_fade_trace)),
+    ["settles at +48ms"],
+    ["nothing changed"],
+)
+
+
+def cursor(dr: ImageDraw.ImageDraw, i: int, at: list[int]) -> None:
+    # a text cursor in a focused input, shown or hidden by how many of its blink frames have passed
+    if sum(i >= k for k in at) % 2 == 0:
+        dr.rectangle((380, 20, 380, 35), fill=0)
+
+
+check(
+    "a small jump cut beside a blinking cursor is a jump cut",
+    read(
+        drawn(
+            "icon-cursor",
+            (400, 300),
+            [16, 530, 1060, 1500],
+            lambda dr, i: (dr.rectangle((100, 100, 119, 119), fill=0 if i else 255), cursor(dr, i, [2, 3, 4])),
+        )
+    ),
+    ["jump cut"],
+    ["still for"],
+)
+check(
+    "a pause inside a small move beside a blinking cursor is a pause",
+    read(
+        drawn(
+            "pause-cursor",
+            (400, 300),
+            [16, 66, 116, 166, 182, 198, 214],
+            lambda dr, i: (
+                dr.rectangle((x := [10, 18, 18, 18, 18, 42, 50, 50][i], 100, x + 29, 129), fill=0),
+                cursor(dr, i, [2, 3, 4]),
+            ),
+        )
+    ),
+    ["still for 150ms between +16 and +166ms"],
+)
+
 sheet = folder("sheet", 10, [18, 26, 34, 42, 50, 50, 50, 50], t8)
 out = read(sheet)
 with Image.open(sheet / "contact.png") as im:

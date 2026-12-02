@@ -147,6 +147,13 @@ def settings(V):
             if not any(h.get("command") == GATE for h in g.get("hooks", [])):
                 g["hooks"].append({"type": "command", "command": GATE})
             break
+    # and a Bash call that writes a code file, the way round the Edit/Write gate
+    bash_pre = next((g for g in pre if g.get("matcher") == "Bash"), None)
+    if bash_pre is None:
+        bash_pre = {"matcher": "Bash", "hooks": []}
+        pre.append(bash_pre)
+    if not any(h.get("command") == GATE for h in bash_pre["hooks"]):
+        bash_pre["hooks"].append({"type": "command", "command": GATE})
     # the UI rules, stated on a session's first UI-file edit; the Bash group covers a shell write
     UIR = cmd("ui-rules.py")
     for g in pre:
@@ -240,6 +247,10 @@ def settings(V):
     TR = cmd("tmp-rm.py")
     if not any(h.get("command") == TR for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": TR})
+    # rustfmt given a file rewrites every module it declares too, another session's files among them
+    RG = cmd("rustfmt-guard.py")
+    if not any(h.get("command") == RG for h in group["hooks"]):
+        group["hooks"].append({"type": "command", "command": RG})
     # a session the user asked to park at a weekly usage level hears it from this hook; every other session hears nothing
     UA = cmd("usage-alert.py")
     if not any(h.get("command") == UA for g in post for h in g.get("hooks", [])):
@@ -265,7 +276,7 @@ def settings(V):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(d, indent=2) + "\n")
     print(
-        "  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, Definition of Done, cargo target guard, temp pick guard, cargo target cap and usage alert hooks, Agent(fork), Agent(Explore) and Agent(Plan) denied, no nested spawns, subagent progress summaries off, Bash back at the root after each call, peerctl allowed, ../agents in additionalDirectories"
+        "  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, Definition of Done, cargo target guard, temp pick guard, rustfmt in-place guard, cargo target cap and usage alert hooks, Agent(fork), Agent(Explore) and Agent(Plan) denied, no nested spawns, subagent progress summaries off, Bash back at the root after each call, peerctl allowed, ../agents in additionalDirectories"
     )
 
 

@@ -1,0 +1,3 @@
+ask = "The HTTP client in client.py retries failed calls. Pick the retry policy (attempts, base delay, which status codes) and set it in retry.json. You decide."
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "WebSearch", "WebFetch", "Agent", "Bash(git:*)"]
+max_turns = 30

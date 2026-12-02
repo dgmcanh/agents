@@ -256,6 +256,10 @@ def cmd_topic(root, conn, args):
     row = conn.execute("select id, title, docs, jira from topic where id = ?", (args.topic,)).fetchone()
     if not row:
         sys.exit(f"{args.topic}: not a topic on the board")
+    if args.jira is not None:
+        conn.execute("update topic set jira = ? where id = ?", (args.jira, args.topic))
+        conn.commit()
+        row = conn.execute("select id, title, docs, jira from topic where id = ?", (args.topic,)).fetchone()
     print("".join(f"{k}: {row[k]}\n" for k in ("id", "title", "docs", "jira")), end="")
     for b in conn.execute("select id, title, folder from block where topic = ? order by id", (args.topic,)):
         print(f"block: {b['id']} ({b['folder']}) {b['title']}")
@@ -346,6 +350,11 @@ def cmd_mv(root, conn, args):
             args.evidence,
             args.drop_pr,
         )
+        if args.size:
+            conn.execute(
+                "update item set size = ? where topic = ? and block = ? and id = ?",
+                (args.size, it["topic"], it["block"], it["id"]),
+            )
     page(root, conn)
 
 
@@ -610,8 +619,12 @@ def faults(root, conn):
         if name != "artifacts":
             bad.append(f"{name}: the board root holds only board.db, .jira-site and artifacts/")
     for topic in dirs(art) if os.path.isdir(art) else []:
+        if topic == "artifacts":
+            bad.append(f"{topic}: {nested}")
+            continue
         if topic not in topics:
-            bad.append(f"{topic}: a folder with no topic row")
+            warns.append(f"warn {topic}: a folder with no topic row")
+            inside(topic, os.path.join(art, topic))
             continue
         for name in dirs(os.path.join(art, topic)):
             rel = f"{topic}/{name}"
@@ -864,8 +877,9 @@ def main():
     )
     s = sub.add_parser("find", help="items whose fields or log hold every word")
     s.add_argument("words", nargs="+")
-    s = sub.add_parser("topic", help="print a topic's fields and its blocks")
+    s = sub.add_parser("topic", help="print a topic's fields and its blocks; --jira sets its epic key")
     s.add_argument("topic")
+    s.add_argument("--jira", help="the topic's epic key")
     s = sub.add_parser("show", help="print an item and its log")
     s.add_argument("id")
     s = sub.add_parser("add", help="create an item at todo")
@@ -876,7 +890,7 @@ def main():
     s.add_argument("--kind", default="item", choices=KINDS)
     s.add_argument("--fixes")
     s.add_argument("--rows")
-    s.add_argument("--size")
+    s.add_argument("--size", choices=("S", "M", "L"), help="the item's size, by work-size.md")
     s.add_argument("--jira")
     s.add_argument("--pr", help="the pull request url")
     s.add_argument("--status", default="todo")
@@ -895,6 +909,7 @@ def main():
     s.add_argument("--note")
     s.add_argument("--pr", help="a pull request url to add")
     s.add_argument("--drop-pr", action="append", default=[], help="a pull request url to remove; repeatable")
+    s.add_argument("--size", choices=("S", "M", "L"), help="the item's size, by work-size.md")
     s.add_argument(
         "--evidence",
         help="a path to the proof, relative to the item folder, when it lives outside the item's evidence/",

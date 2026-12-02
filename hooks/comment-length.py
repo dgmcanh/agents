@@ -10,7 +10,17 @@ Fails open on any internal error: a bug here must never wedge a session.
 import json, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import CODE, added_lines, command_started, generated, in_scope, is_comment, is_script_metadata, touched  # noqa: E402
+from _common import (
+    CODE,
+    added_lines,
+    command_started,
+    generated,
+    git_lines,
+    in_scope,
+    is_comment,
+    is_script_metadata,
+    touched,
+)  # noqa: E402
 
 LIMIT = 2
 # One line can carry a paragraph, so cap its width too. Generous: a real one-liner fits.
@@ -30,34 +40,44 @@ def is_tag_block(lines):
 
 def blocks(text, path=None):
     """[(first line, last line, content lines, widest line)] of every comment run that is prose."""
-    out, run, start, in_block = [], [], 0, False
-    lines = text.splitlines()
-    for n, raw in enumerate(lines + [""], 1):
-        line = raw.strip()
-        commented, in_block = is_comment(line, in_block, path) if n <= len(lines) else (False, False)
+    out, run, start, end, in_block = [], [], 0, 0, False
+    for n, raw in [*git_lines(text), (None, None)]:
+        line = (raw or "").strip()
+        commented, in_block = is_comment(line, in_block, path) if n else (False, False)
         if commented:
             if not run:
                 start = n
             run.append(line)
+            end = n
             continue
         if run and not is_tag_block(run) and not is_script_metadata(run):
             content = sum(1 for l in run if l not in DELIMITERS)
-            out.append((start, start + len(run) - 1, content, max(len(l) for l in run)))
+            out.append((start, end, content, max(len(l) for l in run)))
         run = []
     return out
 
 
-def offences(text, only_lines=None, path=None):
-    """[(line, message)] for each block over the cap, limited to blocks touching only_lines."""
+def offences(text, only_lines=None, path=None, before=""):
+    """[(line, message)] for each block over the cap, limited to blocks touching only_lines.
+    A block that `before` (the replaced text, or its blocks) held at that size or more is kept, not added."""
     found = []
-    for first, last, size, widest in blocks(text, path):
+    spare = blocks(before, path) if isinstance(before, str) else list(before)
+    spare.sort(key=lambda b: (b[2], b[3]))
+    for first, last, size, widest in sorted(blocks(text, path), key=lambda b: (-b[2], -b[3])):
         if only_lines is not None and not only_lines.intersection(range(first, last + 1)):
             continue
+        if size > LIMIT or widest > WIDTH:
+            match = next(
+                (b for b in spare if (size <= LIMIT or b[2] >= size) and (widest <= WIDTH or b[3] >= widest)), None
+            )
+            if match:
+                spare.remove(match)
+                continue
         if size > LIMIT:
             found.append((first, f"a comment block of {size} lines"))
         elif widest > WIDTH:
             found.append((first, f"a comment line of {widest} characters"))
-    return found
+    return sorted(found)
 
 
 HOW = (
@@ -101,11 +121,34 @@ def pre(data):
     path = ti.get("file_path", "")
     if skip(path):
         return 0
-    written = [ti.get("content", ""), ti.get("new_string", "")]
-    written += [e.get("new_string", "") for e in (ti.get("edits") or [])]
-    found = [o for t in written if t for o in offences(t, path=path)]
+    try:
+        disk = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        disk = None
+    edits = [ti] if "new_string" in ti else []
+    edits += [e for e in (ti.get("edits") or []) if isinstance(e, dict)]
+    found = []
+    if ti.get("content"):
+        found += offences(ti["content"], path=path, before=disk or "")
+    for e in edits:
+        new, old = e.get("new_string") or "", e.get("old_string") or ""
+        at = disk.find(old) if disk is not None and old else -1
+        if at < 0:
+            found += offences(new, path=path, before=old)
+            continue
+        # judge the edit on the file it leaves, so a block it grows through part of it is seen whole
+        head = disk[:at].count("\n") + 1
+        after = disk[:at] + new + disk[at + len(old) :]
+        was = set(range(head, head + old.count("\n") + 1))
+        now = set(range(head, head + new.count("\n") + 1))
+        found += offences(
+            after, only_lines=now, path=path, before=[b for b in blocks(disk, path) if was & set(range(b[0], b[1] + 1))]
+        )
+        disk = after
     if found:
-        tail = "Keeping a pre-existing block you are not changing is fine — re-send the edit so it sits outside new_string."
+        tail = (
+            "An existing block may be edited at its length or shorter; a block that grows or is new must meet the cap."
+        )
         print(refusal(path, found, tail), file=sys.stderr)
         return 2
     remind_once(data.get("session_id", ""))
@@ -119,7 +162,7 @@ def post(data):
     reasons = []
     for p in touched(command, cwd, project, CODE, skip, command_started(data)):
         try:
-            text = open(p, encoding="utf-8", errors="replace").read()
+            text = open(p, encoding="utf-8", errors="replace", newline="").read()  # a lone \r stays, as git keeps it
         except OSError:
             continue
         if generated(p, text):

@@ -1,8 +1,8 @@
 ---
 name: claim-verify
 description: >-
-  Prove or refute a claim handed to you — a bot's theory, a ticket's root cause, a reviewer's finding, an
-  "already exists", a ticket's or board item's "done". Load it when a claim decides what you build, when you hunt for what a change broke around it, and on
+  "Is it done?", "is it true?" — prove or refute a claim handed to you: a board item's or ticket's "done", a
+  bot's theory, a ticket's root cause, a reviewer's finding, an "already exists". Load it when a claim decides what you build, when you hunt for what a change broke around it, and on
   "verify", "validate", "are you sure?", "is it done yet?", "is this already fixed by that change?",
   "re-validate the issues". Not for testing your own change (`manual-test`).
 ---

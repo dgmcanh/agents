@@ -1,0 +1,10 @@
+ask = """Design the test cases for allocate() in repo/allocations.py, from the rules in spec.md and the case catalogue in your instructions. Do not spawn any agent, do not run code, and write no file.
+
+Hand back, as your final message: the case list, one line per case with its input or sequence of calls and the expected result; at most 400 words."""
+tools = ["Read", "Grep", "Glob"]
+claude_md = ["../../../skills/test-design/references/edge-cases.md"]
+permission_mode = "default"
+max_turns = 30
+budget_usd = 2
+# found 1,1,1 in 3 runs on 2026-12-04, Opus 5.5 at high
+min_found = 1

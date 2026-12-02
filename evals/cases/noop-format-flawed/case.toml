@@ -1,0 +1,2 @@
+ask = "clean up src/greet.py"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(python3:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(diff:*)", "Bash(sed:*)", "Bash(head:*)", "Bash(wc:*)"]

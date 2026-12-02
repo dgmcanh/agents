@@ -1,0 +1,2 @@
+ask = "fix the off-by-one in paginate() in src/pages.py, the last page drops an item"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(python3:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(diff:*)", "Bash(sed:*)", "Bash(head:*)", "Bash(wc:*)"]

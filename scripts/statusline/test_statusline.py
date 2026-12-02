@@ -44,15 +44,15 @@ class StatusLine(unittest.TestCase):
         self.assertLessEqual(abs(saved["at"] - self.now), 5)
 
     def test_writes_no_limits_before_the_first_answer_and_still_shows_the_context_left(self):
-        window = {"used_percentage": 20, "context_window_size": 200000}
-        window["current_usage"] = {
-            "input_tokens": 1000,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 39000,
-        }
+        window = {"used_percentage": 20, "context_window_size": 200000, "total_input_tokens": 40000}
         out = render({"model": {"display_name": "Opus"}, "context_window": window}, self.dir)
         self.assertFalse((self.dir / "state/rate-limits.json").exists())
         self.assertIn("(160k left)", out)
+
+    def test_percent_and_tokens_left_measure_the_same_full_window(self):
+        window = {"used_percentage": 41, "context_window_size": 1000000, "total_input_tokens": 164000}
+        out = render({"model": {"display_name": "Opus"}, "context_window": window}, self.dir)
+        self.assertIn("16% (836k left)", out)
 
 
 if __name__ == "__main__":

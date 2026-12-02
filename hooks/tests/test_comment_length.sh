@@ -50,6 +50,60 @@ printf 'const y = 2\n// a\n// b\n// c\nconst x = 1\n' > "$T/moved.ts"
 python3.14 -c 'import os, sys, time; os.utime(sys.argv[1], (time.time() - 60,) * 2)' "$T/moved.ts"
 mv "$T/moved.ts" "$WS/src/moved.ts"
 ok "$(postd src/moved.ts '"duration_ms":500,')" 1 "a file moved in by the command keeps its old mtime and is still refused"
+edit() { printf '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"%s","old_string":"%s","new_string":"%s"}}' "$WS/src/a.ts" "$1" "$2" \
+  | CLAUDE_PROJECT_DIR=$WS python3.14 "$G" >/dev/null 2>&1; echo $?; }
+ok "$(edit '// a\n// b\n// c\nconst x = 1' '// a\n// B fixed\n// c\nconst x = 2')" 0 "an edit inside an existing 3-line block that keeps its length passes"
+ok "$(edit '// a\n// b\n// c\n// d\nconst x = 1' '// a\n// b\n// c\nconst x = 1')" 0 "an edit that shortens an existing long block passes"
+ok "$(edit '// a\n// b\n// c\nconst x = 1' '// a\n// b\n// c\n// d\nconst x = 1')" 2 "an edit that grows an existing block is refused"
+ok "$(edit '// a\n// b\n// c\nconst x = 1' '// a\n// b\n// c\nconst x = 1\n// d\n// e\n// f\nconst y = 1')" 2 "an edit that adds a second long block beside an existing one is refused"
+ok "$(edit 'const x = 1' '// a\n// b\n// c\nconst x = 1')" 2 "an edit that adds a long block where none was is refused"
+ok "$(edit '// a\n// b\nconst x = 1\n// c\n// d\nconst y = 1' '// a\n// b\n// c\n// d\nconst y = 1')" 2 "an edit that joins two short blocks into one long block is refused"
+W170=$(printf 'w%.0s' $(seq 170))
+ok "$(edit "// $W170\nconst x = 1" "// $W170\nconst x = 2")" 0 "an edit that keeps an existing over-wide line passes"
+ok "$(edit "// short\nconst x = 1" "// $W170\nconst x = 1")" 2 "an edit that widens a line past the cap is refused"
+multi() { printf '{"hook_event_name":"PreToolUse","tool_name":"MultiEdit","tool_input":{"file_path":"%s","edits":[{"old_string":"%s","new_string":"%s"}]}}' "$WS/src/a.ts" "$1" "$2" \
+  | CLAUDE_PROJECT_DIR=$WS python3.14 "$G" >/dev/null 2>&1; echo $?; }
+ok "$(multi '// a\n// b\n// c\nconst x = 1' '// a\n// B fixed\n// c\nconst x = 2')" 0 "a MultiEdit that keeps an existing block's length passes"
+ok "$(multi 'const x = 1' '// a\n// b\n// c\nconst x = 1')" 2 "a MultiEdit that adds a long block is refused"
+printf 'const y = 2\n// a\n// b\n// c\nconst x = 1\n' > "$WS/src/kept.ts"
+ok "$(pre "$WS/src/kept.ts" 'const y = 3\n// a\n// B fixed\n// c\nconst x = 1\n')" 0 "a Write over a file that keeps its existing long block passes"
+ok "$(pre "$WS/src/kept.ts" '// p\n// q\n// r\nconst y = 3\n// a\n// b\n// c\nconst x = 1\n')" 2 "a Write that adds a second long block to a file is refused"
+fedit() { printf '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"%s","old_string":"%s","new_string":"%s"}}' "$WS/src/f.ts" "$1" "$2" \
+  | CLAUDE_PROJECT_DIR=$WS python3.14 "$G" >/dev/null 2>&1; echo $?; }
+printf 'const y = 2\n// a\n// b\n// c\nconst x = 1\n// p\n// q\n// r\n// s\nconst z = 1\n' > "$WS/src/f.ts"
+ok "$(fedit '// c' '// c\n// d')" 2 "an edit that grows a block through part of it is refused"
+ok "$(fedit '// c' '// c fixed')" 0 "an edit to one line of an existing long block passes"
+ok "$(fedit 'const x = 1' 'const x = 1\n// d')" 2 "a line added right under an existing long block is refused"
+ok "$(fedit 'const y = 2' '// n\n// m\n// o\nconst y = 2')" 2 "a new long block above the file is refused while another long block stays"
+ok "$(fedit '// a\n// b\n// c' '// a\n// b\n// c\n// d')" 2 "an edit that sends the whole block and grows it is refused"
+# Git numbers lines by \n alone; a U+2028 in a string above a block must not move the block onto the edited line below.
+git -C "$WS" init -q && printf 's = "a\342\200\250b"\n# a\n# b\n# c\nx = 1\n' > "$WS/src/u.py"
+git -C "$WS" add src/u.py && git -C "$WS" -c user.name=t -c user.email=t@t commit -qm t
+printf 's = "a\342\200\250b"\n# a\n# b\n# c\nx = 2\n' > "$WS/src/u.py"
+ok "$(post src/u.py)" 0 "an edit under an untouched long block, after a U+2028, passes"
+printf 's = "a\342\200\250b"\n# a\n# b\n# c\nx = 2\n# n\n# m\n# o\ny = 1\n' > "$WS/src/u.py"
+ok "$(post src/u.py)" 1 "a new long block after a U+2028 is refused"
+# JS ends a line at a lone \r and at U+2028 too, so a block joined by them is a block of several lines.
+ok "$(pre "$WS/src/a.ts" '// a\r// b\r// c\rconst x = 1\n')" 2 "a 3-line block joined by lone carriage returns is refused"
+ok "$(pre "$WS/src/a.ts" '// a\u2028// b\u2028// c\u2028const x = 1\n')" 2 "a 3-line block joined by U+2028 is refused"
+printf 'const x = 1\n' > "$WS/src/v.ts" && git -C "$WS" add src/v.ts && git -C "$WS" -c user.name=t -c user.email=t@t commit -qm v
+printf 'const x = 1\n// n\342\200\250// m\342\200\250// o\nconst y = 2\n' > "$WS/src/v.ts"
+ok "$(post src/v.ts)" 1 "a 3-line block joined by U+2028, written by Bash, is refused"
+printf 'x = 1\n# a\342\200\250# b\342\200\250# c\nz = 1\ny = 1\n' > "$WS/src/w.py" && git -C "$WS" add src/w.py && git -C "$WS" -c user.name=t -c user.email=t@t commit -qm w
+printf 'x = 1\n# a\342\200\250# b\342\200\250# c\nz = 2\ny = 1\n' > "$WS/src/w.py"
+ok "$(post src/w.py)" 0 "an edit under an old block that fills one git line passes"
+printf 'a = 1\rb = 2\n# a\n# b\n# c\nx = 1\n' > "$WS/src/r.py" && git -C "$WS" add src/r.py && git -C "$WS" -c user.name=t -c user.email=t@t commit -qm r
+printf 'a = 1\rb = 2\n# a\n# b\n# c\nx = 2\n' > "$WS/src/r.py"
+ok "$(post src/r.py)" 0 "an edit under an untouched long block, after a lone carriage return, passes"
+ok "$(pre "$WS/src/a.ts" 'x\n/* a\n * b\n')" 0 "a 2-line block left open at the end of the file passes"
+ok "$(pre "$WS/src/a.ts" '// a\u2028\n// b\n// c\n')" 0 "a U+2028 before a line break leaves an empty line between blocks"
+ok "$(pre "$WS/src/a.ts" '/* a\u2028\n * b\n')" 2 "a U+2028 before a line break inside an open block is a line of it"
+ok "$(pre "$WS/src/a.ts" '/* a\n * b\u2028')" 0 "a U+2028 that ends the text adds no line to an open block"
+printf 'a = 1\r\n# a\r\n# b\r\n# c\r\nx = 1\r\n' > "$WS/src/c.py" && git -C "$WS" add src/c.py && git -C "$WS" -c user.name=t -c user.email=t@t commit -qm c
+printf 'a = 1\r\n# a\r\n# b\r\n# c\r\nx = 2\r\n' > "$WS/src/c.py"
+ok "$(post src/c.py)" 0 "an edit under an untouched long block in a CRLF file passes"
+printf 'a = 1\r\n# a\r\n# b\r\n# c\r\nx = 2\r\n# n\r\n# m\r\n# o\r\n' > "$WS/src/c.py"
+ok "$(post src/c.py)" 1 "a new long block in a CRLF file is refused"
 ok "$(echo 'not json' | python3.14 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
 S="cl-test-$$"
 said=$(printf '{"session_id":"%s","hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"%s"}}' "$S" "$WS/src/a.ts" | CLAUDE_PROJECT_DIR=$WS python3.14 "$G")

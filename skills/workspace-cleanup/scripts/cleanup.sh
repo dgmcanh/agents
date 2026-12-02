@@ -30,6 +30,9 @@ if [ "$n" != 0 ] && [ "$yes" != --yes ]; then
 fi
 
 s=()
+b prs > "$ev/prs.txt"
+b ls --stale 7 | grep -v '^(' > "$ev/stale.txt"
+s+=("board statuses: $(grep -c 'every PR merged' "$ev/prs.txt") landed by prs, $(grep -c 'needs a ruling' "$ev/prs.txt") closed unmerged, $(grep -c . "$ev/stale.txt") stale 7 days or more; work the list in stale.txt")
 if [ "$n" != 0 ]; then b prune --yes > "$ev/prune-yes.txt"; s+=("board prune: $(grep "^moved:" "$ev/prune-yes.txt")")
 else s+=("board prune: nothing to move"); fi
 b compact > "$ev/compact.txt"; s+=("board compact: $(tail -1 "$ev/compact.txt")")

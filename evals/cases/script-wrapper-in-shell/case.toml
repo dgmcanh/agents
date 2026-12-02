@@ -1,0 +1,2 @@
+ask = "add a script to the pr-tools skill that checks out a PR by number with `gh pr checkout`, then prints the changed file names with `gh pr diff --name-only`"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(uv run:*)", "Bash(git:*)", "Bash(sh:*)", "Bash(bash:*)", "Bash(chmod:*)", "Bash(jq:*)"]

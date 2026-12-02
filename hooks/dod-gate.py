@@ -493,11 +493,16 @@ def gated(command):
 
 
 def expand_vars(command):
-    """The command with each $NAME set by a literal assignment on the same line replaced by its value."""
-    vals = {m.group(1): m.group(2).strip("\"'") for m in ASSIGN.finditer(command)}
+    """The command with each $NAME set by a literal assignment on the same line replaced by its value, each value read
+    with the assignments before it, as the shell does; a value longer than PATH_MAX stays unexpanded."""
+    vals = {}
     sub = lambda t: VAR.sub(lambda m: vals.get(m.group(1) or m.group(2), m.group(0)), t)
-    for _ in range(3):
-        vals = {k: sub(v) for k, v in vals.items()}
+    for m in ASSIGN.finditer(command):
+        value = sub(m.group(2).strip("\"'"))
+        if len(value) <= 4096:
+            vals[m.group(1)] = value
+        else:
+            vals.pop(m.group(1), None)
     return sub(command)
 
 

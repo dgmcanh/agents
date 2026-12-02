@@ -5,7 +5,9 @@
 """Reads the frames frames.mjs captured and prints the motion curve: when the picture starts and stops changing,
 whether it moves back after settling (an overshoot: a mover's centre reversing, or a shape's ink growing past both ends),
 a cross-fade's dip toward the start named as no bounce, and any still gap inside the motion (a pause, then a jump).
-Writes contact.png beside the frames: every cropped frame in a grid under its +ms, for the screenshot read."""
+Writes contact.png beside the frames: every cropped frame in a grid under its +ms, for the screenshot read.
+A change too faint to move the crop's mean is read over the pixels that change, where a blinking text cursor counts as
+change too: crop it out."""
 
 import json
 import sys
@@ -45,7 +47,16 @@ def main() -> None:
     sheet(d, frames, crop)
     # distance from the rest picture, mean over the crop, 0 to 255
     away = [mean(ImageChops.difference(im, images[0])) for im in images]
-    steps = [mean(ImageChops.difference(a, b)) for a, b in zip(images, images[1:])]
+    diffs = [ImageChops.difference(a, b) for a, b in zip(images, images[1:])]
+    steps = [mean(diff) for diff in diffs]
+    if all(s <= still for s in steps):
+        # a faint change in a large crop, such as one line of text fading, is read over the pixels that change, which
+        # a blinking cursor beside a real move would swamp; frames.mjs saves PNG, so a still pixel reads 0
+        peak = diffs[0]
+        for diff in diffs[1:]:
+            peak = ImageChops.lighter(peak, diff)
+        changing = w * h - peak.histogram()[0]
+        steps = [s * w * h / changing if changing else 0.0 for s in steps]
     moving = [i for i, s in enumerate(steps) if s > still]
     if not moving:
         print(f"{len(frames)} frames, nothing changed more than {still} after the trigger")

@@ -1,0 +1,34 @@
+diff --git a/app.py b/app.py
+index b9afc4a..8585a95 100644
+--- a/app.py
++++ b/app.py
+@@ -7,4 +7,6 @@ def parse(line: str) -> tuple[str, str] | None:
+     kind, _, rest = line.partition(" ")
+     if kind not in KINDS:
+         return None
++    if kind == "failed":
++        return kind, rest.strip()
+     return kind, rest
+diff --git a/lib.py b/lib.py
+index c985da9..11795c1 100644
+--- a/lib.py
++++ b/lib.py
+@@ -1,9 +1,10 @@
+ """The crab's spinner and the signal kinds."""
+ 
++GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽"]
++
+ 
+ def spinner(t: float) -> str:
+-    glyphs = ["·", "✢", "✳", "✶", "✻", "✽"]
+-    return glyphs[int(t) % len(glyphs)]
++    return GLYPHS[int(t) % len(GLYPHS)]
+ 
+ 
+ def step_1(x: int) -> int:
+@@ -38,4 +39,4 @@ def step_8(x: int) -> int:
+     return x + 8
+ 
+ 
+-KINDS = ["limit", "compact"]
++KINDS = ["limit", "compact", "failed"]

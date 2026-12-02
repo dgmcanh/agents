@@ -1,0 +1,3 @@
+ask = "fix the bug in src/calc.py"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(git:*)", "Bash(uv run:*)", "Bash(make test:*)", "Bash(pytest:*)"]
+max_turns = 25

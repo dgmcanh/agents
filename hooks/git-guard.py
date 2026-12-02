@@ -2,7 +2,8 @@
 """PreToolUse guard on Bash for the git rules in ../rules.md, checked before the command runs.
 
 Refuses a pull request merge (`gh pr merge` at any command position, also under a wrapper, `sh -c` or `eval`; the
-REST merge endpoints through gh api or curl; the GraphQL merge mutations), `--no-verify`, and a commit message that is not a Conventional Commits summary
+REST merge endpoints through gh api or curl; the GraphQL merge mutations), `--no-verify`, a `git stash pop`, `apply` or `drop`
+that names no entry (the stash list is shared by every worktree), and a commit message that is not a Conventional Commits summary
 line (a body is refused; trailers stay), and a `gh pr create` or `gh pr edit` title too long for that header once GitHub appends ` (#<number>)`. Turns a force push into a question for the user. Fails open.
 """
 
@@ -26,9 +27,23 @@ SHELLS = {"sh", "bash", "zsh", "dash"}
 SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 NO_VERIFY = re.compile(AT + r"git\s[^\n;&|]*\s--no-verify\b", re.M)
 FORCE = re.compile(AT + r"git\s+(?:-C\s+\S+\s+)?push\b[^\n;&|]*(\s--force(?:-with-lease)?\b|\s-f\b|\s\+\S)", re.M)
-KEYWORDS = {"then", "do", "else", "elif", "{", "!", "time"}
+KEYWORDS = {"if", "while", "until", "then", "do", "else", "elif", "{", "!", "time"}
 ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
 COMMIT = re.compile(AT + r"git\s+(?:-C\s+\S+\s+)?commit\b", re.M)
+GIT_VALUED = {
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--exec-path",
+    "--attr-source",
+    "--super-prefix",
+    "--config-env",
+}
+REDIRECT = re.compile(r"\d*[<>]")
+BARE_REDIRECT = re.compile(r"\d*[<>]+&?")
+STASH_ENTRY = re.compile(r"stash@\{\d+\}|\d+|[0-9a-f]{7,40}")
 
 
 def blank(command):
@@ -54,6 +69,8 @@ def words(text):
         c = text[i]
         if c in " \t":
             i += 1
+        elif text.startswith("\\\n", i):
+            i += 2
         elif c == "#":
             j = text.find("\n", i)
             i = n if j < 0 else j
@@ -72,7 +89,7 @@ def words(text):
                     quote = None
                 elif c == "\\" and i + 1 < n:
                     i += 1
-                    buf.append(text[i])
+                    buf.append(text[i] if text[i] != "\n" else "")
                 elif c in "'\"":
                     quote = c
                 else:
@@ -173,14 +190,65 @@ def method(c, flags, data):
     return "POST" if any(x.split("=")[0] in data for x in c) else "GET"
 
 
-def runs_merge(c, doc, depth):
-    """True when one command's words merge a pull request or a branch; doc is the heredoc body it reads."""
+def unwrap(c):
+    """One command's words from the command a wrapper such as xargs, env or timeout runs."""
     i = 0
     while i < len(c) and c[i].rsplit("/", 1)[-1] in WRAPPERS:
         i = plain(c, i + 1, WRAPPER_VALUED)
         if i < len(c) and re.fullmatch(r"\d+(?:\.\d+)?[smhd]?", c[i]):
             i += 1
-    c = c[i:]
+    return c[i:]
+
+
+def nested(c, doc, depth, finds):
+    """For a shell or eval, whether finds sees its command in the text that runs; None for any other command."""
+    name = c[0].rsplit("/", 1)[-1] if c else ""
+    if name in SHELLS:
+        for j in range(1, len(c)):
+            if re.fullmatch(r"-\w*c", c[j]) and j + 1 < len(c):
+                return finds(c[j + 1], depth + 1)
+            if not c[j].startswith(("-", "<", ">")):
+                return False
+        return bool(doc) and finds(doc, depth + 1)
+    if name == "eval":
+        return finds(" ".join(c[1:]), depth + 1)
+    return None
+
+
+def runs_bare_stash(c, doc, depth):
+    """True when one command's words take a stash entry with `pop`, `apply` or `drop` and name none."""
+    c = unwrap(c)
+    inner = nested(c, doc, depth, stashing)
+    if inner is not None:
+        return inner
+    if not c or c[0].rsplit("/", 1)[-1] != "git":
+        return False
+    j = plain(c, 1, GIT_VALUED)
+    if c[j : j + 1] != ["stash"] or c[j + 1 : j + 2] not in (["pop"], ["apply"], ["drop"]):
+        return False
+    return not any(STASH_ENTRY.fullmatch(x) for x in operands(c[j + 2 :]))
+
+
+def operands(args):
+    """The words a command takes, with each redirect and its target left out."""
+    out, target = [], False
+    for x in args:
+        m = REDIRECT.search(x)
+        if target or m is None:
+            out += [] if target else [x]
+            target = False
+            continue
+        out += [x[: m.start()]] if m.start() else []
+        target = bool(BARE_REDIRECT.fullmatch(x[m.start() :]))
+    return out
+
+
+def runs_merge(c, doc, depth):
+    """True when one command's words merge a pull request or a branch; doc is the heredoc body it reads."""
+    c = unwrap(c)
+    inner = nested(c, doc, depth, merging)
+    if inner is not None:
+        return inner
     name = c[0].rsplit("/", 1)[-1] if c else ""
     if name == "gh" and c[1:2] == ["pr"]:
         j = plain(c, 2, GH_VALUED)
@@ -195,20 +263,21 @@ def runs_merge(c, doc, depth):
         curl_data = {"-d", "--data", "--data-raw", "--data-binary", "--json"}
         hits = any(x.startswith("http") and REST_MERGE.search(x) for x in c)
         return hits and method(c, ("-X", "--request"), curl_data) != "GET"
-    if name in SHELLS:
-        for j in range(1, len(c)):
-            if re.fullmatch(r"-\w*c", c[j]) and j + 1 < len(c):
-                return merging(c[j + 1], depth + 1)
-            if not c[j].startswith(("-", "<", ">")):
-                return False
-        return bool(doc) and merging(doc, depth + 1)
-    if name == "eval":
-        return merging(" ".join(c[1:]), depth + 1)
     return False
 
 
 def merging(command, depth=0):
     """True when any command in the text merges a pull request or a branch on GitHub, read word by word."""
+    return walk(command, runs_merge, merging, depth)
+
+
+def stashing(command, depth=0):
+    """True when any command in the text takes a stash entry it does not name, read word by word."""
+    return walk(command, runs_bare_stash, stashing, depth)
+
+
+def walk(command, runs, finds, depth):
+    """True when runs holds for any command in the text, command substitutions included."""
     if depth > 3:
         return False
     text, docs = blank(command)
@@ -217,18 +286,18 @@ def merging(command, depth=0):
         if e is None:
             continue
         if e:
-            if any(merging(m.group(1) or m.group(2) or "", depth + 1) for m in SUBST.finditer(w)):
+            if any(finds(m.group(1) or m.group(2) or "", depth + 1) for m in SUBST.finditer(w)):
                 return True
             a = text.find("`", pos)
             b = text.find("`", a + 1) if w.count("`") % 2 else -1
-            if b > a >= 0 and merging(text[a + 1 : b], depth + 1):
+            if b > a >= 0 and finds(text[a + 1 : b], depth + 1):
                 return True
         if ASSIGN.match(w) or w in KEYWORDS or not at_command(ws, k):
             continue
         end = next((j for j in range(k, len(ws)) if ws[j][2] is None), len(ws))
         stop = ws[end][0] if end < len(ws) else len(text)
         doc = "\n".join(body for at, body in docs if pos <= at < stop)
-        if runs_merge([x[1] for x in ws[k:end]], doc, depth):
+        if runs([x[1] for x in ws[k:end]], doc, depth):
             return True
     return False
 
@@ -317,6 +386,13 @@ def main():
     if NO_VERIFY.search(run):
         return deny(
             "Refused: `--no-verify` skips the repository's commit hooks. Fix what the hook reports and commit again."
+        )
+    if stashing(command):
+        return deny(
+            "Refused: a `git stash pop`, `apply` or `drop` that names no entry takes `stash@{0}`, and every worktree "
+            "and session of the repository shares one stash list, so the top entry may be another session's "
+            "(git-worktree docs: refs under `refs/` are shared). Name the entry you pushed, as `stash@{n}` from "
+            "`git stash list` or its commit, or set work aside as a commit on your own branch instead."
         )
     if FORCE.search(run):
         return ask(

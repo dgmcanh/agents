@@ -398,6 +398,7 @@ def main(argv):
         print("== board ==", flush=True)
         board = pathlib.Path(__file__).resolve().parents[2] / "skills/board/scripts/board.py"
         subprocess.run(["uv", "run", str(board), "prs"])
+        subprocess.run(["uv", "run", str(board), "compact"])
     return 0
 
 

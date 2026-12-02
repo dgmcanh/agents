@@ -33,6 +33,11 @@ class Refused(unittest.TestCase):
     def test_an_unquoted_age_pick(self):
         self.assertRefused("cd /w && rm -rf $(ls -td /tmp/tmp.* | head -1)")
 
+    def test_a_wildcard_on_the_line_after_an_escaped_backslash_or_a_comment(self):
+        self.assertRefused("echo done\\\\\nrm -rf /tmp/tmp.*")
+        self.assertRefused("# clean up \\\nrm -rf /tmp/tmp.*")
+        self.assertRefused("ls;# note \\\nrm -rf /tmp/tmp.*")
+
     def test_a_wildcard_in_tmpdir(self):
         self.assertRefused('rm -rf "$TMPDIR"/tmp.*')
 

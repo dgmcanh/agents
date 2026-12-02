@@ -53,6 +53,27 @@ def relink(entry: Path, place: Path, root: Path, copy: Path, ignore) -> None:
     place.symlink_to(copy / target.relative_to(root) if inside else target)
 
 
+def store(source: Path, place: Path, root: Path, copy: Path, ignore) -> None:
+    # an APFS clone shares the blocks; its relative links reach the copy's own packages
+    if subprocess.run(["cp", "-c", "-R", source, place], capture_output=True).returncode:
+        shutil.rmtree(place, onexc=unlock)
+        try:
+            shutil.copytree(source, place, symlinks=True)
+        except OSError as err:
+            shutil.rmtree(place, onexc=unlock)
+            place.symlink_to(source)
+            print(f"note: {source} links to the source, as it could not be copied: {err}", file=sys.stderr)
+            return
+    for folder, dirs, files in os.walk(place):
+        for name in dirs + files:
+            link = Path(folder) / name
+            if link.is_symlink() and not (link.exists() and link.resolve().is_relative_to(copy.resolve())):
+                if not os.access(folder, os.W_OK):
+                    os.chmod(folder, 0o700)
+                link.unlink()
+                relink(source / link.relative_to(place), link, root, copy, ignore)
+
+
 def mirror(source: Path, place: Path, root: Path, copy: Path, ignore) -> None:
     place.mkdir()
     for entry in source.iterdir():
@@ -60,6 +81,9 @@ def mirror(source: Path, place: Path, root: Path, copy: Path, ignore) -> None:
             relink(entry, place / entry.name, root, copy, ignore)
         elif entry.is_dir() and (entry.name.startswith("@") or entry.name == ".bin"):
             mirror(entry, place / entry.name, root, copy, ignore)
+        elif entry.is_dir() and entry.name.startswith("."):
+            # a package store such as bun's .bun: a dev server serves only files under the copy, so it is cloned
+            store(entry, place / entry.name, root, copy, ignore)
         else:
             (place / entry.name).symlink_to(entry)
 
@@ -78,9 +102,19 @@ def link_modules(source: Path, copy: Path, ignore) -> None:
         dirs[:] = [d for d in dirs if d not in ignore(folder, dirs)]
 
 
+def unlock(remove, path: str, err: BaseException) -> None:
+    # a read-only folder a store brought along takes its entries' removal only once it is writable
+    if isinstance(err, FileNotFoundError):
+        return
+    if remove not in (os.unlink, os.rmdir):
+        raise err
+    os.chmod(Path(path).parent, 0o700)
+    remove(path)
+
+
 def fresh_copy(source: Path, copy: Path) -> None:
     if copy.exists():
-        shutil.rmtree(copy)
+        shutil.rmtree(copy, onexc=unlock)
     # a cargo copy takes fresh file times, so cargo rebuilds what the last mutation built into the shared target
     cargo = (source / "Cargo.toml").exists()
     ignore = left_out if cargo else shutil.ignore_patterns("node_modules", ".git")

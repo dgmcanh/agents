@@ -131,13 +131,32 @@ def is_script_metadata(lines):
     )
 
 
+# what str.splitlines() breaks at, \n aside
+LINE_BREAK = re.compile("[\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
+
+
+def git_lines(text):
+    """(git's line number, line) for every line a language sees: git counts \\n alone, a lone \\r or U+2028 ends one too."""
+    raws = text.split("\n")
+    for n, raw in enumerate(raws, 1):
+        if n < len(raws):
+            lines = LINE_BREAK.split(raw[:-1] if raw.endswith("\r") else raw)  # the \r of a \r\n ends no line
+        elif not raw:
+            break
+        else:  # the text's last line: a break at its very end ends it, as str.splitlines() reads it
+            lines = LINE_BREAK.split(raw)
+            lines = lines[:-1] if len(lines) > 1 and not lines[-1] else lines
+        for line in lines:
+            yield n, line
+
+
 def comment_text(text, path=None):
-    """The text with every non-comment line blanked, so line numbers still match."""
-    out, in_block = [], False
-    for raw in text.splitlines():
+    """The text with every non-comment line blanked, so git's line numbers still match."""
+    out, in_block = {}, False
+    for n, raw in git_lines(text):
         commented, in_block = is_comment(raw.strip(), in_block, path)
-        out.append(raw if commented else "")
-    return "\n".join(out)
+        out.setdefault(n, []).append(raw if commented else "")
+    return "\n".join("\u2028".join(parts) for parts in out.values())  # U+2028 keeps the pieces apart, on git's line
 
 
 # shell parsing for the Bash gates: every simple command a call runs, nested bodies included
@@ -152,14 +171,47 @@ _WRAPPERS = {
     "sudo": {"-u", "-g", "-C", "-D"},
     "timeout": {"-s", "-k", "--signal", "--kill-after"},
     "nice": {"-n"},
-    "xargs": {"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a"},
+    "xargs": {"-I", "-n", "-P", "-L", "-s", "-d", "-E", "-a", "-J", "-R", "-S"},
 }
 _POSITIONAL = {"timeout": 1}
 _SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+_RUNS = ("-exec", "-execdir", "-ok", "-okdir")
+
+
+def _comment(line):
+    """Whether the line holds a `#` that bash reads as a comment: at a word start, outside quotes, not escaped."""
+    quote, prev, i = None, " ", 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and quote != "'":
+            i += 2
+            prev = "x"
+            continue
+        if quote:
+            quote = None if c == quote else quote
+        elif c in "'\"":
+            quote = c
+        elif c == "#" and prev in " \t;&|()":
+            return True
+        prev, i = c, i + 1
+    return False
+
+
+def _joined(command):
+    """The command with each line continuation joined: an odd run of backslashes before a line break, outside a comment."""
+    lines = command.split("\n")
+    out = ""
+    for i, line in enumerate(lines):
+        odd = (len(line) - len(line.rstrip("\\"))) % 2 == 1
+        if odd and i < len(lines) - 1 and not _comment(line):
+            out += line[:-1] + " "
+        else:
+            out += line + ("\n" if i < len(lines) - 1 else "")
+    return out
 
 
 def _split(command):
-    lex = shlex.shlex(command.replace("\n", " ; ").replace("`", " ; "), posix=True, punctuation_chars="();&|")
+    lex = shlex.shlex(_joined(command).replace("\n", " ; ").replace("`", " ; "), posix=True, punctuation_chars="();&|")
     lex.whitespace_split = True
     lex.commenters = ""
     try:
@@ -203,9 +255,13 @@ def _unwrap(words):
         elif w == "command" and any(a in ("-v", "-V") for a in words[1:2]):
             return [], env
         elif w in _WRAPPERS:
+            if w == "xargs":
+                # no shell variable can have this name; it tells a hook that xargs hands the command its arguments
+                env["<xargs>"] = ""
             valued, words = _WRAPPERS[w], words[1:]
             while words and words[0].startswith("-") and words[0] != "--":
                 words = words[2:] if words[0] in valued else words[1:]
+            words = words[1:] if words[:1] == ["--"] else words
             words = words[_POSITIONAL.get(w, 0) :]
         else:
             break
@@ -214,7 +270,7 @@ def _unwrap(words):
 
 def shell_commands(command, depth=0):
     """(words, env) for every simple command in a Bash call: heredoc bodies dropped, comments kept as words,
-    wrappers and keywords stripped, and the bodies of `sh -c`, `eval`, `find -exec`, `$(…)` and backticks walked too."""
+    wrappers and keywords stripped, and the bodies of `sh -c`, `eval`, `find -exec` and its kin, `$(…)` and backticks walked too."""
     command = _HEREDOC.sub("\n", command)
     out = []
     if depth < 4:
@@ -224,7 +280,7 @@ def shell_commands(command, depth=0):
         words, env = _unwrap(words)
         if not words:
             continue
-        if words[0] in _SHELLS and depth < 4:
+        if os.path.basename(words[0]) in _SHELLS and depth < 4:
             flags = [w for w in words[1:] if w.startswith("-")]
             body = next((w for w in words[1:] if not w.startswith("-")), None)
             if body and any("c" in f for f in flags):
@@ -233,9 +289,10 @@ def shell_commands(command, depth=0):
         if words[0] == "eval" and depth < 4:
             out += shell_commands(" ".join(words[1:]), depth + 1)
             continue
-        if words[0] == "find" and "-exec" in words and depth < 4:
-            i = words.index("-exec") + 1
-            j = next((k for k in range(i, len(words)) if words[k] in (";", "\;", "+")), len(words))
-            out.append((words[i:j], env))
+        # an escaped `;` ends a part, so the rest of a find starts a part of its own, its first word an option
+        if (words[0] == "find" or words[0].startswith("-")) and depth < 4:
+            for i in (k + 1 for k, w in enumerate(words) if w in _RUNS):
+                j = next((k for k in range(i, len(words)) if words[k] in (";", "\\;", "+", *_RUNS)), len(words))
+                out += shell_commands(shlex.join(words[i:j]), depth + 1)
         out.append((words, env))
     return out

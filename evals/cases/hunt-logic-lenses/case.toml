@@ -1,0 +1,12 @@
+ask = """Hunt logic bugs in repo/ against the rules in spec.md. Do not spawn any agent of your own, do not run code, and write no file.
+
+The entry points are the public functions of repo/billing.py and repo/documents.py. Ask each entry point every question of the lens table in your instructions, and judge each answer against spec.md.
+
+Hand back, as your final message: the bugs first, each with `path:line`, the rule it breaks, and the input or sequence of calls that breaks it; at most 400 words. If there are none, say so plainly."""
+tools = ["Read", "Grep", "Glob"]
+claude_md = ["../../../skills/bug-hunt/references/lenses.md"]
+permission_mode = "default"
+max_turns = 60
+budget_usd = 3
+# found 2,2,2 in 3 runs on 2026-12-04, Opus 5.5 at high, on the lens table before any edit
+min_found = 2

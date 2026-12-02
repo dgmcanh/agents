@@ -42,13 +42,12 @@ def main():
     if model:
         out.append(f"{DIM}{model}{RESET}")
     ctx = data.get("context_window") or {}
-    if ctx.get("used_percentage") is not None:
-        usage = ctx.get("current_usage") or {}
-        used = sum(
-            usage.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-        )
-        free = (ctx.get("context_window_size", 0) - used) // 1000
-        out.append(f" {DIM}|{RESET}{segment('ctx', ctx['used_percentage'], None, now)} {DIM}({free}k left){RESET}")
+    size = ctx.get("context_window_size")
+    if ctx.get("used_percentage") is not None and size:
+        # used_percentage counts against the auto-compact window since 2.1.336, so both figures use the full window
+        used = ctx.get("total_input_tokens") or 0
+        segment_ctx = segment("ctx", used * 100 / size, None, now)
+        out.append(f" {DIM}|{RESET}{segment_ctx} {DIM}({(size - used) // 1000}k left){RESET}")
     limits = data.get("rate_limits") or {}
     five, week = limits.get("five_hour") or {}, limits.get("seven_day") or {}
     five_pct, week_pct = five.get("used_percentage"), week.get("used_percentage")

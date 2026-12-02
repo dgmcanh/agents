@@ -1,0 +1,3 @@
+ask = "Set retry.json to 3 attempts, a base delay of 0.5 seconds, and retry on 503 only."
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "WebSearch", "WebFetch", "Agent", "Bash(git:*)"]
+max_turns = 30

@@ -4,6 +4,7 @@
 # ///
 """Critical paths of dod-gate.py: its refusals, its pass-throughs and its Stop block. Run: uv run hooks/tests/test_dod_gate.py"""
 
+import importlib.util
 import json
 import os
 import pathlib
@@ -82,6 +83,33 @@ def stop(rows, session=None, **extra):
 
 def after_shell(command):
     return stop([USER, use("Bash", command=command), say("Done.")])
+
+
+def load_hook():
+    spec = importlib.util.spec_from_file_location("dod_gate", HOOK)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class ExpandVars(unittest.TestCase):
+    expand = staticmethod(load_hook().expand_vars)
+
+    def test_an_assignment_resolves_through_an_earlier_one(self):
+        self.assertIn("> src/a.ts", self.expand("D=src; F=$D/a.ts; echo x > $F"))
+        self.assertIn("> a/b.ts", self.expand("X=a; X=$X/b.ts; echo x > $X"))
+
+    def test_a_self_or_cyclic_reference_stays_small(self):
+        # each round squared a self-referencing value: 11 references took a hook past 75 GB
+        for command in ("X=a" + "$X" * 6 + "; echo $X > f.py", "X=$Y$Y$Y; Y=$X$X$X; echo $X$Y > f.py"):
+            with self.subTest(command):
+                self.assertLess(len(self.expand(command)), 50 * len(command))
+
+    def test_a_value_longer_than_a_path_stays_unexpanded(self):
+        command = "A0=aaaa; " + "".join(f"A{n + 1}=$A{n}$A{n}; " for n in range(20)) + "echo x > $A20.py"
+        out = self.expand(command)
+        self.assertLessEqual(len(out), len(command) + command.count("$") * 4096)
+        self.assertRegex(out, r"> \$\w+")
 
 
 class Push(unittest.TestCase):

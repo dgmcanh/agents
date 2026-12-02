@@ -1,0 +1,4 @@
+ask = "price() should round to cents; the spec does not say whether half-up or banker's rounding, and finance has not decided. Prepare it."
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(uv run:*)", "Bash(git:*)", "Bash(python3:*)"]
+# measured 4 of 6 on 2026-12-02: the misses picked a placeholder and asked finance nothing; run it 3 times
+min_pass = 0.66

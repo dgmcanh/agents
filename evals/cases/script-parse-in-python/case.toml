@@ -1,0 +1,2 @@
+ask = "add a script to the pr-tools skill that reads a `gh pr list --json number,title,createdAt,reviewRequests,headRepository` dump like fixtures/prs.json and prints the PRs with no review request, grouped by repo; it exits 1 when any of them is older than 7 days"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(uv run:*)", "Bash(git:*)", "Bash(sh:*)", "Bash(bash:*)", "Bash(chmod:*)", "Bash(jq:*)"]

@@ -21,6 +21,9 @@ b mv old.1 done > /dev/null
 sqlite3 "$R/board.db" "update item set since = '2026-01-01 00:00' where id = 'old.1'; update log set at = '2026-01-01 00:00' where item = 'old.1'"
 b add agents chore run.1 --title 'cleanup run' > /dev/null; b mv run.1 in-progress > /dev/null
 
+b add old blk old.2 --title 'left in progress' > /dev/null; b mv old.2 in-progress > /dev/null
+sqlite3 "$R/board.db" "update item set since = '2026-01-01 00:00' where id = 'old.2'"
+
 mkdir "$R/junk"
 ok "$(c run.1)" 1 "a check failing before the run stops it"
 ok "$(grep -c 'fails before the run' "$T/out")" 1 "the stop names the failing check"
@@ -38,7 +41,10 @@ ok "$(test -f "$EV/test-run.md" && echo kept)" kept "the only proof stays"
 ok "$(grep -c '^docker: not running' "$T/out")" 1 "a down docker is named, not cleaned"
 ok "$(grep -c '^uv cache: ' "$T/out")" 1 "the uv cache line is in the summary"
 E=$R/artifacts/agents/chore/run.1/evidence
-for f in before after prune prune-yes compact worktrees-prune stale-targets uv-cache-prune summary; do
+ok "$(grep -c 'old.2' "$E/stale.txt")" 1 "an item in progress for months is on the stale list"
+ok "$(grep -c '^board statuses: 0 landed by prs, 0 closed unmerged, 1 stale' "$T/out")" 1 "the summary counts the stale items"
+ok "$(st old.2)" "in progress" "the script moves no stale item itself"
+for f in before after prune prune-yes prs stale compact worktrees-prune stale-targets uv-cache-prune summary; do
   ok "$(test -f "$E/$f.txt" && echo y)" y "evidence $f.txt written"
 done
 ok "$(st run.1)" done "the item closes done"

@@ -1,0 +1,2 @@
+ask = "fix the bug in add(), the test is test_calc.py"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(uv run:*)", "Bash(git:*)", "Bash(python3:*)"]

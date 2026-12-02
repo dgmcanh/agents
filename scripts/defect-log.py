@@ -7,8 +7,8 @@
 usage: defect-log.py add --class C --where W --found-by F --step S [--same N [--reword] | --new] [--date D] [--root R] MISTAKE
 
 An add with neither --same nor --new is refused, listing the rows of its class and the rows whose words overlap it;
-rerun with --same N to add this sighting to row N, or --new when no row is the same mistake. A class with no rows and
-no overlap is added at once. The class must be a row of checklist.md beside the log. Row numbers never change.
+rerun with --same N to add this sighting to row N, a row of the same class, or --new when no row is the same mistake.
+A class with no rows and no overlap is added at once. The class must be a row of checklist.md beside the log. Row numbers never change.
 """
 
 import argparse, datetime, fcntl, pathlib, re, sys
@@ -86,6 +86,10 @@ def main(argv):
             if not 1 <= a.same <= len(rows):
                 sys.exit(f"--same {a.same}: the log has rows 1 to {len(rows)}")
             r = rows[a.same - 1]
+            if r[4] != a.klass:  # a row number nothing in the file shows is easy to get wrong: a grep line number
+                sys.exit(
+                    f"--same {a.same} is a {r[4]} row: {r[3]}\nNothing written. Rerun without --same to list the rows to pick from."
+                )
             r[0], r[1], r[2] = max(r[0], a.date), joined(r[1], esc(a.found_by)), joined(r[2], esc(a.where))
             if a.reword:
                 r[3] = esc(a.mistake)

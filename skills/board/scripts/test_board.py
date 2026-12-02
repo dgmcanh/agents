@@ -349,9 +349,17 @@ class Check(Case):
         self.touch(os.path.join(self.d("t", "b", "1.1"), "gsi", ".terraform", "providers", "p"))
         self.faulty("t/b/1.1/gsi/.terraform: a cache folder")
 
-    def test_a_folder_under_artifacts_with_no_topic_row_fails_check(self):
+    def test_a_folder_under_artifacts_with_no_topic_row_warns(self):
         os.makedirs(os.path.join(self.a, "nope"))
-        self.faulty("nope: a folder with no topic row")
+        self.assertIn("warn nope: a folder with no topic row", self.ok("check").stdout)
+
+    def test_an_artifacts_folder_right_under_artifacts_fails_check(self):
+        os.makedirs(os.path.join(self.a, "artifacts"))
+        self.faulty("artifacts: an artifacts/ folder inside artifacts/")
+
+    def test_an_artifacts_folder_inside_a_topic_folder_with_no_topic_row_fails_check(self):
+        os.makedirs(os.path.join(self.a, "nope", "artifacts"))
+        self.faulty("nope/artifacts: an artifacts/ folder inside artifacts/")
 
     def test_a_root_folder_other_than_artifacts_fails_check(self):
         os.makedirs(os.path.join(self.r, "nowhere"))
@@ -540,6 +548,39 @@ class Rm(Case):
         self.add("t", "b", "R-1")
         self.no("rm", "nope")
         self.assertEqual(self.q("select count(*) from item"), [(1,)])
+
+
+class MvSize(Case):
+    def test_mv_size_sets_the_size_and_logs_the_move(self):
+        self.add("t", "b", "R-1")
+        self.ok("mv", "R-1", "in-progress", "--size", "M")
+        self.assertEqual(self.q("select size, status from item where id = 'R-1'"), [("M", "in progress")])
+        self.ok("mv", "R-1", "in-review")
+        self.assertEqual(self.q("select size from item where id = 'R-1'"), [("M",)])
+
+    def test_mv_size_refuses_a_size_outside_s_m_l_and_moves_nothing(self):
+        self.add("t", "b", "R-1")
+        self.b("mv", "R-1", "in-progress", "--size", "XL")
+        self.assertEqual(self.q("select size, status from item where id = 'R-1'"), [("", "todo")])
+
+    def test_add_size_refuses_a_size_outside_s_m_l(self):
+        self.add("t", "b", "R-0")
+        self.b("add", "t", "b", "R-1", "--title", "x", "--size", "m")
+        self.assertEqual(self.q("select count(*) from item where id = 'R-1'"), [(0,)])
+
+
+class Topic(Case):
+    def test_topic_jira_sets_the_key_and_leaves_the_rest(self):
+        self.add("t", "b", "R-1")
+        self.q("update topic set docs = 'docs/t', jira = 'DPT-1' where id = 't'")
+        self.ok("topic", "t", "--jira", "DPT-2")
+        self.assertEqual(self.q("select title, docs, jira from topic where id = 't'"), [("t", "docs/t", "DPT-2")])
+        self.assertIn("jira: DPT-2", self.ok("topic", "t").stdout)
+
+    def test_topic_jira_on_an_unknown_topic_is_refused_and_adds_no_row(self):
+        self.add("t", "b", "R-1")
+        self.no("topic", "nope", "--jira", "DPT-2")
+        self.assertEqual(self.q("select count(*) from topic where id = 'nope'"), [(0,)])
 
 
 class Compact(Case):

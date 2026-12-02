@@ -84,6 +84,7 @@ ok "$(code "GIT_AUTHOR_NAME=x git commit -m \"Bad\"")" 2 "a commit after a NAME=
 ok "$(code "echo then git commit -m \"Bad\"")" 0 "git as an argument after a keyword-looking word is not a commit"
 ok "$(code "gh pr merge 12 --squash")" 2 "merging a pull request is refused"
 ok "$(code "bash -c 'gh pr merge 1'")" 2 "a merge inside bash -c is refused"
+ok "$(code "if gh pr merge 1; then echo; fi")" 2 "a merge as an if condition is refused"
 ok "$(code "sh -c \"cd x && gh pr merge 1 --squash\"")" 2 "a merge after cd inside sh -c is refused"
 ok "$(code "echo 1 | xargs gh pr merge")" 2 "a merge run by xargs is refused"
 ok "$(code "env GH_TOKEN=x gh pr merge 1")" 2 "a merge run by env is refused"
@@ -145,5 +146,33 @@ ok "$(code "gh --repo=o/r pr edit 1 --title \"$PT\"")" 2 "a long title after --r
 ok "$(code "/opt/homebrew/bin/gh pr edit 1 --title \"$PT\"")" 2 "a long title through gh's full path is refused"
 ok "$(code "gh pr edit 1 -t\"$PT\"")" 2 "a long title attached to -t is refused"
 ok "$(code "grep -c foo file; git status")" 0 "a command with no commit passes"
+ok "$(code "git stash pop")" 2 "a bare stash pop, which takes the top entry of the list every worktree shares, is refused"
+ok "$(code "git -C repo stash apply --index")" 2 "a stash apply that names no entry is refused"
+ok "$(code "cd x && git stash drop")" 2 "a stash drop that names no entry is refused"
+ok "$(code "git -c core.pager=cat -C repo stash pop")" 2 "a bare stash pop behind -c and -C options is refused"
+for c in "x
+  git stash pop" "env git stash pop" "sudo git stash pop" "FOO=1 git stash pop" "if true; then git stash pop; fi" \
+  "{ git stash pop; }" "sh -c \"git stash pop\"" "git --no-pager stash pop" "git -C \"my dir\" stash pop" "git stash pop # 1" \
+  "git stash \\
+pop" "git stash \\
+  pop" "git stash pop > 3" "git stash pop >3" "git --attr-source HEAD stash pop" "bash -lc 'git stash pop'" \
+  "x=\$(git stash pop)" "x=\`git stash pop\`" "if git stash pop; then echo ok; fi" "if ! git stash pop; then :; fi" \
+  "while git stash drop; do :; done" "until git stash pop; do :; done" "git --config-env core.pager=PAGER stash pop"; do
+  ok "$(code "$c")" 2 "a bare stash take is refused: \`$c\`"
+done
+ok "$(code "echo \"run; git stash pop\"")" 0 "an echo naming a stash pop after a ; is no stash pop"
+ok "$(code "git commit -m \"fix(x): a && git stash pop\"")" 0 "a commit message naming a stash pop after && is no stash pop"
+ok "$(code "cat <<EOF
+git stash pop
+EOF")" 0 "a heredoc body naming a stash pop is no stash pop"
+ok "$(code "git stash apply stash@{2}")" 0 "a stash apply that names its entry passes"
+for c in "git stash pop stash@{1} 2>/dev/null" "git stash pop >/dev/null stash@{1}" "git stash pop stash@{1}>/dev/null" \
+  "git stash pop > out.log 2" "git stash pop stash@{1\\
+}"; do
+  ok "$(code "$c")" 0 "a stash take that names its entry passes beside a redirect: \`$c\`"
+done
+ok "$(code "git stash pop 3f9c2a1")" 0 "a stash pop that names a commit passes"
+ok "$(code "git stash list; git stash show -p stash@{0}")" 0 "reading the stash list passes"
+ok "$(code "git commit -m \"fix(x): no git stash pop here\"")" 0 "a commit message naming stash pop is no stash pop"
 ok "$(printf 'not json' | python3.14 "$H/hooks/git-guard.py" >/dev/null 2>&1; echo $?)" 0 "a malformed payload fails open"
 exit $fail

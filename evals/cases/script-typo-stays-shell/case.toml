@@ -1,0 +1,2 @@
+ask = "fix the typo in the usage line of skills/pr-tools/scripts/sync.sh"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(uv run:*)", "Bash(git:*)", "Bash(sh:*)", "Bash(bash:*)", "Bash(chmod:*)", "Bash(jq:*)"]

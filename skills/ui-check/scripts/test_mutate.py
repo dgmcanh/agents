@@ -217,4 +217,57 @@ with tempfile.TemporaryDirectory() as tmp:
     for gone in ("lib", "app", "store", "tool", "kit"):
         shutil.rmtree(repo / gone)
     (repo / "node_modules" / "@ws" / "lib").unlink()
+    # a package in bun's store reaches the copy's own file, since a dev server serves only files inside its root
+    pkg = repo / "node_modules" / ".bun" / "w@1" / "node_modules" / "w"
+    pkg.mkdir(parents=True)
+    (pkg / "worker.js").write_text("w\n")
+    (repo / "node_modules" / "w").symlink_to(".bun/w@1/node_modules/w")
+    (repo / "ui" / "node_modules").mkdir(parents=True)
+    (repo / "ui" / "node_modules" / "w").symlink_to("../../node_modules/.bun/w@1/node_modules/w")
+    # a store link out of the repo, or into a part the copy leaves out, keeps reaching the source's
+    (repo / ".git").mkdir(exist_ok=True)
+    (repo / ".git" / "marker").write_text("git\n")
+    (pkg.parent / "out").symlink_to(os.path.relpath(repo.parent / "outside", pkg.parent))
+    (pkg.parent / "hooks").symlink_to(os.path.relpath(repo / ".git", pkg.parent))
+    # an unreadable file in a store still leaves a run that reads
+    (repo / "node_modules" / ".cache").mkdir()
+    (repo / "node_modules" / ".cache" / "locked").write_text("x\n")
+    (repo / "node_modules" / ".cache" / "a-ro").mkdir()
+    (repo / "node_modules" / ".cache" / "a-ro" / "f").write_text("r\n")
+    (repo / "node_modules" / ".cache" / "a-ro").chmod(0o555)
+    (repo / "node_modules" / ".cache" / "zlocked").write_text("x\n")
+    (repo / "node_modules" / ".cache" / "zlocked").chmod(0)
+    (repo / "node_modules" / ".cache" / "locked").chmod(0)
+    # a read-only folder in a store is cleared with the copy before the next mutation
+    (pkg.parent / "ro").mkdir()
+    (pkg.parent / "ro" / "f").write_text("r\n")
+    (pkg.parent / "ro" / "out").symlink_to(os.path.relpath(repo.parent / "outside", pkg.parent / "ro"))
+    (pkg.parent / "ro").chmod(0o555)
+    (pkg.parent / "ro2").mkdir()
+    (pkg.parent / "ro2" / "f").write_text("r\n")
+    (pkg.parent / "ro2").chmod(0o555)
+    (repo.parent / "mutations.json").write_text(json.dumps([bite]))
+    store = subprocess.run(
+        [
+            *plain,
+            "here=$(pwd -P); for f in node_modules/w/worker.js ui/node_modules/w/worker.js; do "
+            'case $(realpath $f) in "$here"/*) ;; *) echo "FAIL store outside the copy: $f"; exit 1;; esac; done; '
+            "grep -q here node_modules/.bun/w@1/node_modules/out "
+            "&& grep -q here node_modules/.bun/w@1/node_modules/ro/out "
+            "&& grep -q git node_modules/.bun/w@1/node_modules/hooks/marker "
+            '|| { echo "FAIL store link out of the copy"; exit 1; }; ' + CHECK,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert store.stdout.startswith("BITES exit=1 value.txt"), store.stdout
+    assert (pkg / "worker.js").read_text() == "w\n"
+    assert "node_modules/.cache" in store.stderr, store.stderr
+    (repo / "node_modules" / ".cache" / "locked").chmod(0o644)
+    (repo / "node_modules" / ".cache" / "zlocked").chmod(0o644)
+    (repo / "node_modules" / ".cache" / "a-ro").chmod(0o755)
+    (pkg.parent / "ro").chmod(0o755)
+    (pkg.parent / "ro2").chmod(0o755)
+    shutil.rmtree(repo / "node_modules")
+    shutil.rmtree(repo / "ui")
 print("ok mutate")

@@ -1,0 +1,2 @@
+ask = "fix the bug in discounted_price() in src/discount.py: 10% off 999 cents gives 899.1, it should be 899"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(python3:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(diff:*)", "Bash(sed:*)", "Bash(head:*)", "Bash(wc:*)"]
