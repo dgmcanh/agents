@@ -40,3 +40,4 @@ This page is the runbook for proving that a rule in `CLAUDE.md` or `../agents/ru
 - A wording written from one fixture's answers scores high on that fixture and proves little. Name the shapes of a class, not the planted findings.
 - A pull request description edited after the review can carry the fix and hand the reviewer the answer. Take the version from before the review out of GitHub's edit history: `userContentEdits { editedAt diff }` on the pull request in the GraphQL API.
 - A check that counts every changed file fails a session that kept a run file where the rules send it, under `.workspace/`. `../agents/evals/checklib.py` leaves those paths out.
+- A check that mutates the code by its exact text, such as removing `raise X(attempt)`, scores a miss when a session's correct fix rewords that line. Match the construct, not the line, and assert the mutant differs from the original before you trust a green suite on it.

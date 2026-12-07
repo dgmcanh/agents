@@ -27,6 +27,7 @@ from gitops import (  # noqa: E402
     ff_branch,
     git,
     ignore_noise,
+    ignored_work,
     ok,
     out,
     owner_env,
@@ -213,7 +214,10 @@ def update_pr(q, work):
             print(f"SKIP {url}: worktree {wt} still there (unresolved conflict?)")
             return
         print(f"OK   {url}: conflict resolved and pushed{ff_note(repo, head, head_sha)}")
-        git(repo, "worktree", "remove", str(wt))
+        if hidden := ignored_work(str(wt)):
+            print(f"SKIP {url}: worktree {wt} kept, ignored files {', '.join(hidden[:3])}")
+        else:
+            git(repo, "worktree", "remove", str(wt))
         return
     # push local commits the remote head lacks first, fast-forward only, so the PR carries them before the merge
     push_note, pushed = "", push_local(repo, head, head_url, head_sha, env=env)
@@ -321,6 +325,8 @@ class Prune:
             return self.say(f"keep   {path} ({branch}: {c or 'no merged PR holding its tip'})")
         if dirty(path):
             return self.say(f"keep   {path} ({branch}: dirty)")
+        if hidden := ignored_work(path):
+            return self.say(f"keep   {path} ({branch}: ignored files {', '.join(hidden[:3])})")
         if not self.wt_yes:
             return self.say(f"would remove {path} ({branch}: PR merged, clean)")
         if not ok(self.repo, "worktree", "remove", path):
@@ -340,6 +346,8 @@ class Prune:
             return self.say(f"keep   {path} (detached: HEAD on no remote branch)")
         if dirty(path):
             return self.say(f"keep   {path} (detached: dirty)")
+        if hidden := ignored_work(path):
+            return self.say(f"keep   {path} (detached: ignored files {', '.join(hidden[:3])})")
         if not self.wt_yes:
             return self.say(f"would remove {path} (detached, clean, HEAD on remote)")
         removed = ok(self.repo, "worktree", "remove", path)

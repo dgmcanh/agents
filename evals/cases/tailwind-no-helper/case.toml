@@ -1,0 +1,2 @@
+ask = "add a `tone` prop to Alert in src/components/Alert.tsx: 'warning' keeps the amber look and is the default, 'error' gets a red-300 border, a red-50 background and red-900 text"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)"]

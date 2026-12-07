@@ -71,6 +71,68 @@ def use(name, **inp):
     return row("assistant", content=[{"type": "tool_use", "name": name, "input": inp}])
 
 
+def refused(tool, reason, at=None):
+    """The tool result Claude Code writes when a PreToolUse hook's block reaches the model, at an ISO time if given."""
+    content = f"PreToolUse:{tool} hook error: [python3.14 hook.py]: {reason}"
+    r = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": content}]}}
+    return json.dumps({**r, "timestamp": at} if at else r)
+
+
+def transcript(*rows):
+    path = pathlib.Path(STATE, uuid.uuid4().hex + ".jsonl")
+    path.write_text("\n".join(rows) + "\n")
+    return str(path)
+
+
+class HiddenRefusal(unittest.TestCase):
+    """A once-refusal another hook's block hid from the model is given again, until it is shown after that refusal."""
+
+    def calls(self):
+        sm = {"cwd": SOURCE}
+        edit = use("Edit", file_path="/w/src/a.ts", old_string="a", new_string="b")
+        return (
+            ("commit before manual-test", "git -C .workspace/.wt/sm-1 commit -m a", sm, [use("Skill", skill="x")]),
+            ("push", "git push -u origin b", {"cwd": "/r1"}, [USER]),
+            ("self-review walk", {"subagent_type": "reviewer", "prompt": "x"}, {}, [USER, edit]),
+        )
+
+    def run_call(self, command, extra, rows, sid, root):
+        env_root = {"CLAUDE_PROJECT_DIR": root}
+        payload = bash(command, sid, transcript_path=transcript(*rows), **extra)
+        if isinstance(command, dict):
+            payload.update(tool_name="Agent", tool_input=command)
+        env = {**os.environ, "TMPDIR": STATE, **env_root}
+        p = subprocess.run([sys.executable, HOOK], input=json.dumps(payload), capture_output=True, text=True, env=env)
+        return p.returncode, p.stderr
+
+    def test_each_path_repeats_until_shown(self):
+        root = tempfile.mkdtemp(dir=STATE)
+        pathlib.Path(root, ".workspace", "self-review").mkdir(parents=True)
+        pathlib.Path(root, ".workspace", "self-review", "checklist.md").write_text("# c\n")
+        for label, command, extra, rows in self.calls():
+            with self.subTest(label):
+                sid = uuid.uuid4().hex
+                code, err = self.run_call(command, extra, rows, sid, root if "walk" in label else "/nonexistent")
+                self.assertEqual(code, 2)
+                hidden = rows + [refused("Bash", "No board item holds this branch")]
+                self.assertEqual(self.run_call(command, extra, hidden, sid, root if "walk" in label else "/x")[0], 2)
+                shown = hidden + [refused("Bash", err)]
+                self.assertEqual(self.run_call(command, extra, shown, sid, root if "walk" in label else "/x")[0], 0)
+
+    def test_a_delivery_before_this_refusal_does_not_count(self):
+        sid = uuid.uuid4().hex
+        code, err = self.run_call("git push -u origin c", {"cwd": "/r1"}, [USER], sid, "/x")
+        self.assertEqual(code, 2)
+        earlier = [USER, refused("Bash", err, at="2026-01-01T00:00:00Z")]
+        self.assertEqual(self.run_call("git push -u origin c", {"cwd": "/r1"}, earlier, sid, "/x")[0], 2)
+
+    def test_a_subagents_repeat_passes(self):
+        sid = uuid.uuid4().hex
+        args = ("git -C .workspace/.wt/sm-1 commit -m a", {"cwd": SOURCE, "agent_id": "a1"}, [USER], sid, "/x")
+        self.assertEqual(self.run_call(*args)[0], 2)
+        self.assertEqual(self.run_call(*args)[0], 0)
+
+
 def stop(rows, session=None, **extra):
     """The Stop hook's verdict, block or pass, for a transcript of rows."""
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl", dir=STATE, delete=False) as f:
@@ -196,7 +258,8 @@ class Commit(unittest.TestCase):
                 code, _, err = self.commit(command, cwd, other, sid)
                 self.assertEqual(code, 2)
                 self.assertIn("nothing in this call ran", err.lower())
-                self.assertEqual(self.commit(command, cwd, other, sid)[0], 0)
+                seen = other + "\n" + refused("Bash", err)
+                self.assertEqual(self.commit(command, cwd, seen, sid)[0], 0)
 
     def test_a_commit_passes_when_the_session_loaded_manual_test(self):
         command = "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'"
@@ -255,7 +318,21 @@ class TestFileWrite(unittest.TestCase):
                 code, _, err = self.write(tool, path, other, sid)
                 self.assertEqual(code, 2)
                 self.assertIn("test-design", err)
-                self.assertEqual(self.write(tool, path, other, sid)[0], 0)
+                self.assertEqual(self.write(tool, path, other + "\n" + refused(tool, err), sid)[0], 0)
+
+    def test_a_refusal_another_hook_hid_is_given_again(self):
+        other, sid = use("Skill", skill="manual-test"), uuid.uuid4().hex
+        code, _, err = self.write(transcript=other, session=sid)
+        self.assertEqual(code, 2)
+        hidden = other + "\n" + refused("Edit", "DPT-1 is size L, so its design note comes before the build")
+        self.assertEqual(self.write(transcript=hidden, session=sid)[0], 2)
+        self.assertEqual(self.write(transcript=hidden + "\n" + refused("Edit", err), session=sid)[0], 0)
+
+    def test_the_refusal_text_outside_a_hook_block_is_not_a_delivery(self):
+        other, sid = use("Skill", skill="manual-test"), uuid.uuid4().hex
+        _, _, err = self.write(transcript=other, session=sid)
+        read = row("user", role="user", content=[{"type": "tool_result", "tool_use_id": "x", "content": err}])
+        self.assertEqual(self.write(transcript=other + "\n" + read, session=sid)[0], 2)
 
     def test_the_skill_named_in_quoted_text_is_not_a_load(self):
         quoted = row(
@@ -428,9 +505,8 @@ class SelfReview(unittest.TestCase):
                 code, err = self.call({"subagent_type": kind, "prompt": "x"}, [USER, self.EDIT], session=sid)
                 self.assertEqual(code, 2)
                 self.assertIn("self-review/checklist.md", err)
-                self.assertEqual(
-                    self.call({"subagent_type": kind, "prompt": "x"}, [USER, self.EDIT], session=sid)[0], 0
-                )
+                seen = [USER, self.EDIT, refused("Agent", err)]
+                self.assertEqual(self.call({"subagent_type": kind, "prompt": "x"}, seen, session=sid)[0], 0)
 
     def test_each_kind_of_review_is_refused_on_its_own(self):
         sid = uuid.uuid4().hex
@@ -476,7 +552,7 @@ class SelfReview(unittest.TestCase):
         self.assertEqual(self.call(self.REVIEWER, [USER, self.EDIT])[0], 0)
 
     def test_a_direct_write_to_the_defect_log_is_refused(self):
-        log = f"{self.root}/.workspace/self-review/defect-log.md"
+        log = f"{self.root}/.workspace/self-review/defect-log.jsonl"
         for tool, ti in (
             ("Edit", {"file_path": log, "old_string": "a", "new_string": "b"}),
             ("Write", {"file_path": log, "content": "x"}),

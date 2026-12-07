@@ -478,6 +478,9 @@ print(ans[n])
         self.proof("t", "m", "M-8")
         self.touch(os.path.join(self.r, "ext.md"), "pass\n")
         self.pr("M-9", 22, extra=["--evidence", "../../../../ext.md"])
+        self.pr("M-10", 22, extra=["--size", "M", "--evidence", "../../../../ext.md"])
+        self.pr("M-11", 22, extra=["--size", "L", "--evidence", "../../../../ext.md"])
+        self.ok("mv", "M-11", "in-review", "--owner", "o", "--prover", "tester", "--reviewer", "reviewer")
         env = {"PATH": self.bin + os.pathsep + os.environ["PATH"], "SUBJECT": SUBJECT, "ROOT": self.r}
         p = self.b("prs", env=env)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -501,6 +504,11 @@ print(ans[n])
     def test_an_item_whose_pull_request_cannot_be_read_is_untouched_and_warned_about(self):
         self.assertEqual(self.status("M-6"), "in review/")
         self.assertRegex(self.out, r"warn .*M-6")
+
+    def test_a_merged_item_above_s_lands_and_waits_for_its_done_move_even_when_its_log_names_checks(self):
+        for iid in ("M-10", "M-11"):
+            self.assertEqual(self.status(iid), "in review/testing")
+            self.assertRegex(self.out, rf"{iid}:.*--prover")
 
     def test_a_pull_request_added_while_prs_reads_gh_keeps_the_item_waiting(self):
         self.assertEqual(self.status("M-7"), "in review/")
@@ -548,6 +556,57 @@ class Rm(Case):
         self.add("t", "b", "R-1")
         self.no("rm", "nope")
         self.assertEqual(self.q("select count(*) from item"), [(1,)])
+
+
+class DoneAboveSNeedsIndependentChecks(Case):
+    def setUp(self):
+        super().setUp()
+        self.add("t", "b", "M-1", "--size", "M")
+        self.proof("t", "b", "M-1")
+
+    def test_done_of_an_m_item_with_no_prover_or_reviewer_is_refused_and_moves_nothing(self):
+        before = self.snap("M-1")
+        for extra in ([], ["--prover", "tester"], ["--reviewer", "reviewer"]):
+            p = self.no("mv", "M-1", "done", *extra)
+            self.assertIn("--prover", p.stderr)
+        self.assertEqual(self.snap("M-1"), before)
+
+    def test_done_of_an_m_item_naming_both_is_accepted_and_the_log_names_them(self):
+        self.ok("mv", "M-1", "done", "--note", "run green", "--prover", "fresh tester", "--reviewer", "fresh reviewer")
+        self.assertEqual(self.status("M-1"), "done/")
+        note = self.q("select note from log where item = 'M-1' and status = 'done'")[0][0]
+        self.assertIn("fresh tester", note)
+        self.assertIn("fresh reviewer", note)
+        self.assertIn("run green", note)
+
+    def test_an_item_sized_l_by_the_move_itself_is_held_to_it(self):
+        self.add("t", "b", "S-1")
+        self.proof("t", "b", "S-1")
+        self.no("mv", "S-1", "done", "--size", "L")
+
+    def test_a_smaller_size_on_the_done_move_does_not_lift_the_check(self):
+        self.no("mv", "M-1", "done", "--size", "S")
+        self.assertEqual(self.status("M-1"), "todo/")
+
+    def test_one_agent_named_twice_or_a_blank_name_is_refused(self):
+        self.no("mv", "M-1", "done", "--prover", "agent a", "--reviewer", "agent a")
+        self.no("mv", "M-1", "done", "--prover", " ", "--reviewer", " ")
+        self.no("mv", "M-1", "done", "--prover", "Tester", "--reviewer", "tester")
+        self.assertEqual(self.status("M-1"), "todo/")
+
+    def test_an_item_added_straight_at_done_is_held_to_the_same_check(self):
+        self.touch(os.path.join(self.r, "ext.md"), "pass\n")
+        ev = ["--status", "done", "--evidence", "../../../../ext.md", "--size", "L"]
+        self.no("add", "t", "b", "L-1", "--title", "x", *ev)
+        self.assertEqual(self.q("select count(*) from item where id = 'L-1'"), [(0,)])
+        self.ok("add", "t", "b", "L-1", "--title", "x", *ev, "--prover", "tester", "--reviewer", "reviewer")
+        self.assertEqual(self.status("L-1"), "done/")
+
+    def test_an_s_item_and_a_done_by_ruling_need_neither(self):
+        self.add("t", "b", "S-1", "--size", "S")
+        self.proof("t", "b", "S-1")
+        self.ok("mv", "S-1", "done")
+        self.ok("mv", "M-1", "done", "--reason", "wont do")
 
 
 class MvSize(Case):

@@ -172,6 +172,62 @@ printf '%s' "$body" | jq -rc "$jq"
 """
 
 
+class IgnoredWork(unittest.TestCase):
+    def setUp(self):
+        self.r = Repo()
+        self.r.commit(".gitignore", "scripts/*\n!scripts/kept.py\nnode_modules/\n*.py[cod]\n", "base")
+        (self.r.path / "scripts").mkdir()
+        self.r.commit("scripts/kept.py", "x", "kept")
+
+    def put(self, name, text="x"):
+        p = self.r.path / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+
+    def test_names_files_an_allowlist_rule_hides_even_in_a_folder_named_like_build_output(self):
+        for name in ("scripts/new_test.py", "scripts/build/new_tool.py", "scripts/my dir/é.py"):
+            self.put(name)
+        self.assertEqual(
+            sorted(call("ignored_work", str(self.r.path))),
+            ["scripts/build/", "scripts/my dir/", "scripts/new_test.py"],
+        )
+
+    def test_passes_over_installs_and_bytecode_its_own_rules_name(self):
+        self.put("node_modules/x/index.js")
+        self.put("scripts/kept.pyc")
+        self.put("app/node_modules/y.js")
+        self.put("pkg/__pycache__/a.cpython-314.pyc")
+        self.r.commit("app/a.py", "a", "app")
+        self.assertEqual(call("ignored_work", str(self.r.path)), [])
+
+    def test_passes_over_a_cache_that_ignores_itself_but_not_a_self_ignoring_work_folder(self):
+        self.put("app/.ruff_cache/.gitignore", "# Automatically created by ruff.\n*\n")
+        self.put("app/.ruff_cache/0.17.6/123")
+        self.put("app/.ruff_cache/CACHEDIR.TAG")
+        self.put("notes/.gitignore", "*\n")
+        self.put("notes/plan.md")
+        self.assertEqual(sorted(call("ignored_work", str(self.r.path))), ["notes/.gitignore", "notes/plan.md"])
+
+    def test_passes_over_the_hooks_folder_husky_writes_on_install(self):
+        self.put(".husky/_/.gitignore", "*\n")
+        self.put(".husky/_/commit-msg")
+        self.put("app/.husky/_/husky.sh")
+        self.assertEqual(call("ignored_work", str(self.r.path)), [])
+
+    def test_passes_over_a_tool_cache_an_allowlist_rule_hides(self):
+        self.put("scripts/__pycache__/kept.cpython-314.pyc")
+        self.put("scripts/.ruff_cache/CACHEDIR.TAG")
+        self.assertEqual(call("ignored_work", str(self.r.path)), [])
+
+    def test_a_user_setting_that_hides_untracked_files_hides_nothing(self):
+        self.r("config", "status.showUntrackedFiles", "no")
+        self.put("scripts/new_test.py")
+        self.assertEqual(call("ignored_work", str(self.r.path)), ["scripts/new_test.py"])
+
+    def test_a_folder_git_cannot_read_counts_as_work(self):
+        self.assertEqual(call("ignored_work", str(self.r.root / "nowhere")), ["(git status failed)"])
+
+
 class PruneRun(unittest.TestCase):
     def test_removes_only_a_clean_worktree_and_branches_whose_pr_merged(self):
         r = Repo()
@@ -226,6 +282,51 @@ class PruneRun(unittest.TestCase):
         self.assertEqual([(r.root / "det-local").exists(), (r.root / "det-merged").exists()], [True, False])
         self.assertTrue((r.root / "wt-dirty" / "dirt").exists())
         self.assertIn("kept: after(commits-after-merge)", res.stdout)
+
+    def test_keeps_a_merged_worktree_whose_new_files_only_an_ignore_rule_hides(self):
+        r = Repo()
+        ws = r.root / "ws"
+        (ws / "source").mkdir(parents=True)
+        repo = ws / "source" / "repo"
+        r.path.rename(repo)
+        r.path = repo
+        r("remote", "add", "origin", "https://github.com/o/r.git")
+        base = r.commit(".gitignore", "scripts/*\n!scripts/kept.py\n", "base")
+        heads = {}
+        for name in ("work", "deps"):
+            r("checkout", "-q", "-b", name, base)
+            heads[name] = r.commit(name, name, name)
+            r("checkout", "-q", "main")
+            r("worktree", "add", "-q", str(r.root / f"wt-{name}"), name)
+        (r.root / "wt-work" / "scripts").mkdir()
+        (r.root / "wt-work" / "scripts" / "new_test.py").write_text("unsaved work")
+        (r.root / "wt-deps" / "node_modules").mkdir()
+        (r.root / "wt-deps" / "node_modules" / "x.js").write_text("installed")
+        r("worktree", "add", "-q", "--detach", str(r.root / "det-work"), heads["work"])
+        (r.root / "det-work" / "scripts").mkdir()
+        (r.root / "det-work" / "scripts" / "draft.py").write_text("unsaved work")
+        merged = [
+            {
+                "headRefName": n,
+                "headRefOid": heads[n],
+                "number": i,
+                "mergedAt": "2026-12-07",
+                "mergeCommit": {"oid": heads[n]},
+            }
+            for i, n in enumerate(("work", "deps"))
+        ]
+        bindir = r.root / "bin"
+        bindir.mkdir()
+        (bindir / "gh").write_text(FAKE_GH)
+        (bindir / "gh").chmod(0o755)
+        env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "CLOSED": json.dumps(merged), "OPEN": "[]"}
+        cmd = ["uv", "run", "-q", str(HERE / "repos_sync.py"), "prune", "--yes"]
+        res = subprocess.run(cmd, cwd=ws, env=env, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual((r.root / "wt-work" / "scripts" / "new_test.py").read_text(), "unsaved work")
+        self.assertIn("work", r("for-each-ref", "--format=%(refname:short)", "refs/heads/").split())
+        self.assertFalse((r.root / "wt-deps").exists(), "an install alone is no work")
+        self.assertEqual((r.root / "det-work" / "scripts" / "draft.py").read_text(), "unsaved work")
 
 
 FAKE_GH_VIEW = r"""#!/bin/sh
@@ -302,6 +403,19 @@ class UpdateRun(unittest.TestCase):
         self.assertIn("CONFLICT https://github.com/o/r/pull/5:", out)
         self.assertEqual(self.remote("feat"), before)
         self.assertTrue((self.tmp / "pr-update" / "o-r-5").is_dir())
+
+    def test_a_resolved_conflict_worktree_holding_ignored_notes_is_kept(self):
+        self.test_a_conflicting_merge_pushes_nothing_and_keeps_its_worktree()
+        wt = self.tmp / "pr-update" / "o-r-5"
+        (wt / "f").write_text("both\n")
+        self.r("add", "f", cwd=wt)
+        self.r("commit", "-q", "--no-edit", cwd=wt)
+        self.r("push", "-q", str(self.bare), "HEAD:refs/heads/feat", cwd=wt)
+        (self.repo / ".git" / "info" / "exclude").write_text("notes.txt\n")
+        (wt / "notes.txt").write_text("unsaved work")
+        out = self.update()
+        self.assertIn("conflict resolved and pushed", out)
+        self.assertEqual((wt / "notes.txt").read_text(), "unsaved work")
 
 
 if __name__ == "__main__":

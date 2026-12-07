@@ -5,6 +5,7 @@ a source-repo commit before manual-test, and a test-file write before test-desig
 a closing ask a rule already settles is sent back once."""
 
 import ast, hashlib, json, os, re, shlex, sys, tempfile, time, warnings
+from datetime import datetime
 
 DOC_PATH = ".claude/docs/definition-of-done.md"
 DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "definition-of-done.md")
@@ -33,17 +34,18 @@ UNTESTED = (
     "unchanged. A commit that holds no code change: repeat the same call unchanged."
 )
 SELF_REVIEW = ".workspace/self-review/checklist.md"
-DEFECT_LOG = ".workspace/self-review/defect-log.md"
+DEFECT_LOG = ".workspace/self-review/defect-log.jsonl"
 DEFECT_LOG_DIRECT = (
-    f"Nothing written: {DEFECT_LOG} takes one row per kind of mistake, so every add goes through "
-    '`uv run "$HOME"/workspace/agents/scripts/defect-log.py add --class <checklist row> --where <repo#PR> '
-    '--found-by <who> --step <step that should have caught it> "<the mistake>"`. It lists the rows the mistake '
-    "may repeat; rerun with --same N to update one, or --new."
+    f"Nothing written: {DEFECT_LOG} takes each find through "
+    '`uv run "$HOME"/workspace/agents/scripts/defect-log.py add --class "<checklist class>" --where <repo#PR> '
+    '--found-by <walk|reviewer|tester|manual-test|bot|person|ci|others-pr> --pattern <id> "<the mistake>"`, '
+    "or --new in place of --pattern; with neither it lists the class's patterns. `tag` sets a pattern on a find."
 )
 SELF_REVIEW_DUE = (
     f"Definition of Done, self-review: this session edited code after its last walk of {SELF_REVIEW}. "
-    "Nothing in this call ran. Walk every row over the whole diff, fix what it finds, log each find in "
-    "the defect log beside it, then repeat the same call unchanged."
+    "Nothing in this call ran. Read it, then take one class at a time: for each class the diff fits, ask its "
+    "question and check the patterns in its class file. Fix what it finds, log each find with defect-log.py, "
+    "then repeat the same call unchanged."
 )
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf|kt|swift)$")
 STATUS = re.compile(r"^(pass|verified|built|fixed|done)\b", re.I)
@@ -98,15 +100,24 @@ CLAIM = re.compile(
 )
 
 
-def once(session, key, window=WINDOW_S):
-    """True the first time a key is seen in a session within the window."""
+def state_path(session):
     folder = os.path.join(tempfile.gettempdir(), "claude-dod-gate")
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, re.sub(r"[^\w-]", "_", session or "none") + ".json")
+    return os.path.join(folder, re.sub(r"[^\w-]", "_", session or "none") + ".json")
+
+
+def state(session):
+    """Each once-key of the session with the time it was last refused."""
     try:
-        seen = json.load(open(path))
+        return json.load(open(state_path(session)))
     except OSError, ValueError:
-        seen = {}
+        return {}
+
+
+def once(session, key, window=WINDOW_S):
+    """True the first time a key is seen in a session within the window."""
+    path = state_path(session)
+    seen = state(session)
     now = time.time()
     seen = {k: t for k, t in seen.items() if now - t < max(window, DAY_S)}
     first = key not in seen or now - seen[key] >= window
@@ -114,6 +125,51 @@ def once(session, key, window=WINDOW_S):
         seen[key] = now
     json.dump(seen, open(path, "w"))
     return first
+
+
+def row_time(d):
+    """A transcript row's time in epoch seconds; a row without one counts as new."""
+    try:
+        return datetime.fromisoformat(d["timestamp"]).timestamp()
+    except KeyError, TypeError, ValueError:
+        return float("inf")
+
+
+def shown(data, text, since=0.0):
+    """Whether a refusal reached the model after `since`: a sibling hook's block on the same call can hide its reason."""
+    try:
+        f = open(data.get("transcript_path") or "", errors="replace")
+    except OSError:
+        return True
+    head = text[:60]
+    with f:
+        for line in f:
+            if head not in line:
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(d, dict) or row_time(d) < since:
+                continue
+            content = (d.get("message") or {}).get("content")
+            for b in content if isinstance(content, list) else []:
+                c = b.get("content") if isinstance(b, dict) and b.get("type") == "tool_result" else ""
+                c = c if isinstance(c, str) else "".join(x.get("text", "") for x in c or [] if isinstance(x, dict))
+                if c.startswith("PreToolUse:") and head in c:
+                    return True
+    return False
+
+
+def due(data, keys, text, window=WINDOW_S):
+    """A once-only refusal is due when first met, and again until its text reaches the model after that refusal."""
+    session, keys = data.get("session_id"), [keys] if isinstance(keys, str) else keys
+    fresh = [once(session, k, window) for k in keys]
+    # a subagent's hook errors may land in a transcript this payload does not name, so it keeps the plain once
+    if any(fresh) or data.get("agent_id"):
+        return any(fresh)
+    seen = state(session)
+    return not shown(data, text, max(seen.get(k, 0.0) for k in keys))
 
 
 def items(title):
@@ -171,13 +227,12 @@ def loaded(data, skill):
 
 
 def refuse_once(data, keys, title, what):
-    fresh = [once(data.get("session_id"), hashlib.sha1(k.encode()).hexdigest()) for k in keys]
-    if not any(fresh):
-        return 0
     head = (
         f"Definition of Done, before {what}: nothing in this call ran, the steps chained before it included. "
         f"Meet each item of `## {title}` in {DOC_PATH}, then repeat the same call unchanged."
     )
+    if not due(data, [hashlib.sha1(k.encode()).hexdigest() for k in keys], head):
+        return 0
     print("\n".join([head] + items(title)), file=sys.stderr)
     return 2
 
@@ -255,10 +310,10 @@ def self_review_due(data):
 
 def refuse_self_review(data, kind):
     try:
-        due = self_review_due(data)
+        walk_due = self_review_due(data)
     except Exception:
         return 0  # a broken check never switches off the push and PR refusal after it
-    if not due or not once(data.get("session_id"), "self-review:" + kind):
+    if not walk_due or not due(data, "self-review:" + kind, SELF_REVIEW_DUE):
         return 0
     print(SELF_REVIEW_DUE, file=sys.stderr)
     return 2
@@ -273,7 +328,7 @@ def pre(data):
     if tool == "Bash":
         command = ti.get("command", "") or ""
         live = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
-        if commit_untested(data, live) and once(data.get("session_id"), "commit:manual-test", DAY_S):
+        if commit_untested(data, live) and due(data, "commit:manual-test", UNTESTED, DAY_S):
             print(UNTESTED, file=sys.stderr)
             return 2
         found = gated(live)
@@ -292,7 +347,7 @@ def pre(data):
         if (
             not data.get("agent_id")
             and not loaded(data, "test-design")
-            and once(data.get("session_id"), "write:test-design", DAY_S)
+            and due(data, "write:test-design", UNDESIGNED, DAY_S)
         ):
             print(UNDESIGNED, file=sys.stderr)
             return 2

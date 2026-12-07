@@ -1,0 +1,2 @@
+ask = "add an `active` prop to the Badge in src/components/Badge.tsx: when it is true the badge is blue-600 with white text and a ring-2 ring-blue-300, otherwise it stays gray"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)"]

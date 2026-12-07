@@ -41,6 +41,63 @@ def dirty(path):
     return bool(out(path, "status", "--porcelain"))
 
 
+# folders only a tool writes: what sits inside is never work, whichever rule hides it
+CACHES = {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
+HUSKY_HOOKS = ".husky/_"
+REBUILT = CACHES | {"node_modules", ".venv", "venv", ".turbo"}
+REBUILT |= {
+    ".next",
+    "dist",
+    "build",
+    "coverage",
+    ".DS_Store",
+    ".cache",
+    ".vite",
+    ".nx",
+    ".eslintcache",
+    "target",
+    "out",
+}
+
+
+def rebuilt(pattern):
+    """An ignore rule that names an install, build or cache output (`node_modules/`, `*.pyc`), not an allowlist's `x/*`."""
+    name = pattern.rstrip("/").rsplit("/", 1)[-1]
+    return name in REBUILT or name.endswith((".pyc", ".py[cod]", ".tsbuildinfo"))
+
+
+def ignored_work(path):
+    """The ignored paths in a worktree no install or build makes again: `git worktree remove` deletes them unasked."""
+    status = git(path, "status", "--porcelain", "-z", "--ignored=matching", "--untracked-files=normal")
+    if status.returncode:
+        return ["(git status failed)"]
+    fields, ignored = status.stdout.split("\0"), []
+    for n, field in enumerate(fields):
+        if field.startswith("!! "):
+            ignored.append(field[3:])
+        elif field[:1] in ("R", "C") and n + 1 < len(fields):
+            fields[n + 1] = ""
+    if not ignored:
+        return []
+    # -z: source, line, pattern, path per entry; the pattern says whether the path is build output or hidden work
+    why = subprocess.run(
+        ["git", "-C", str(path), "check-ignore", "-v", "-z", "--stdin"],
+        input="\0".join(ignored) + "\0",
+        capture_output=True,
+        text=True,
+    )
+    parts = why.stdout.split("\0")
+    patterns = {parts[i + 3]: parts[i + 2] for i in range(0, len(parts) - 3, 4)}
+    return [
+        p
+        for p in ignored
+        if not rebuilt(patterns.get(p, ""))
+        and CACHES.isdisjoint(pathlib.PurePath(p).parts)
+        # husky's install writes its hooks to .husky/_ with a `*` ignore of its own
+        and f"/{HUSKY_HOOKS}/" not in f"/{p}"
+    ]
+
+
 def ff_branch(repo, branch, target):
     """Move a branch to target, fast-forward only. One word: ok, ok-worktree, uptodate, ahead, dirty, diverged, fail."""
     cur = out(repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}")

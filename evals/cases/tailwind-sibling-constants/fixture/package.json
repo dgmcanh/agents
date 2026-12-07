@@ -1,0 +1,9 @@
+{
+  "name": "demo",
+  "private": true,
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "react": "^19.0.0",
+    "tailwind-merge": "^3.0.0"
+  }
+}

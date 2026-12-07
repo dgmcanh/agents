@@ -315,6 +315,7 @@ def cmd_add(root, conn, args):
     it["evidence"] = item_relative(root, folder(root, it), it["evidence"])
     if status == "done" and not reason and not has_evidence(folder(root, it), it):
         sys.exit(f"{args.id}: an item added as done needs --evidence <path> to proof that exists, or a --reason")
+    checks = independent(it, args)
     with conn:
         conn.execute("insert or ignore into topic (id, title) values (?, ?)", (args.topic, args.topic))
         if args.block:
@@ -329,14 +330,34 @@ def cmd_add(root, conn, args):
         at_todo = status == "todo" and not reason
         add_log(conn, it, "todo", "", "", "added" + (f": {args.note}" if args.note and at_todo else ""), it["since"])
         if not at_todo:
-            set_status(root, conn, it, status, reason, args.owner or session(), args.note or "")
+            note = "; ".join([args.note] * bool(args.note) + checks)
+            set_status(root, conn, it, status, reason, args.owner or session(), note)
     print(it["path"])
     page(root, conn)
+
+
+SIZES = ("", "S", "M", "L")
+
+
+def independent(it, args):
+    """The log's prover and reviewer lines; exits when an M or L item reaches done without two distinct names."""
+    status, reason = checked(args.status, args.reason)
+    size = max(it["size"] or "", args.size or "", key=SIZES.index)
+    prover, reviewer = (args.prover or "").strip(), (args.reviewer or "").strip()
+    if (prover or reviewer) and prover.casefold() == reviewer.casefold():
+        sys.exit(f"{it['id']}: the second prover and the reviewer are separate agents (definition-of-done.md)")
+    if status == "done" and not reason and size in ("M", "L") and not (prover and reviewer):
+        sys.exit(
+            f"{it['id']}: an item of size {size} reaches done only after a fresh second prover and a fresh reviewer, "
+            "neither its builder (definition-of-done.md, A code change); name them with --prover and --reviewer"
+        )
+    return [f"{k}: {v}" for k, v in (("prover", prover), ("reviewer", reviewer)) if v]
 
 
 def cmd_mv(root, conn, args):
     conn.execute("begin immediate")  # the read below and the write must see one state
     it = find(conn, args.id)
+    checks = independent(it, args)
     with conn:
         set_status(
             root,
@@ -345,7 +366,7 @@ def cmd_mv(root, conn, args):
             args.status,
             args.reason,
             args.owner or session(),
-            args.note or "",
+            "; ".join([args.note] * bool(args.note) + checks),
             args.pr,
             args.evidence,
             args.drop_pr,
@@ -469,7 +490,11 @@ def cmd_prs(root, conn, args):
                 print(f"warn {ref}: merged, but gh gave no merge commit")
             elif it and it["pr"].split() == urls:
                 land(root, conn, it, sha)
-                if has_evidence(folder(root, it), it):
+                if it["size"] in ("M", "L"):
+                    print(
+                        f"{ref}: every PR merged, landed {sha}; done needs mv {it['id']} done --prover … --reviewer …"
+                    )
+                elif has_evidence(folder(root, it), it):
                     set_status(root, conn, it, "done", note=f"every PR merged, landed {sha}; proof found")
                     print(f"{ref}: every PR merged, landed {sha}, done on its proof")
                 else:
@@ -891,6 +916,8 @@ def main():
     s.add_argument("--fixes")
     s.add_argument("--rows")
     s.add_argument("--size", choices=("S", "M", "L"), help="the item's size, by work-size.md")
+    s.add_argument("--prover", help="who re-ran the cases, never the builder; done above size S needs it")
+    s.add_argument("--reviewer", help="who reviewed the change, never the builder; done above size S needs it")
     s.add_argument("--jira")
     s.add_argument("--pr", help="the pull request url")
     s.add_argument("--status", default="todo")
@@ -914,6 +941,8 @@ def main():
         "--evidence",
         help="a path to the proof, relative to the item folder, when it lives outside the item's evidence/",
     )
+    s.add_argument("--prover", help="who re-ran the cases, never the builder; done above size S needs it")
+    s.add_argument("--reviewer", help="who reviewed the change, never the builder; done above size S needs it")
     s = sub.add_parser("log", help="append a note to the item's log; the status stays")
     s.add_argument("id")
     s.add_argument("note")

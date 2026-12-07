@@ -79,7 +79,6 @@ def links():
     for f in DOCS:
         link(f".claude/docs/{f}", f"../../../agents/docs/{f}")
 
-
 def settings(V):
     p = pathlib.Path(".claude/settings.json")
     d = json.loads(p.read_text()) if p.exists() else {}
@@ -176,6 +175,15 @@ def settings(V):
             break
     if not any(h.get("command") == SKL for h in group["hooks"]):
         group["hooks"].append({"type": "command", "command": SKL})
+    # the React + Tailwind rule: a class constant in a .tsx or .jsx file, refused before the write
+    TWC = cmd("tailwind-classes.py")
+    for g in pre:
+        if g.get("matcher") == "Edit|MultiEdit|Write|Read":
+            if not any(h.get("command") == TWC for h in g.get("hooks", [])):
+                g["hooks"].append({"type": "command", "command": TWC})
+            break
+    if not any(h.get("command") == TWC for h in group["hooks"]):
+        group["hooks"].append({"type": "command", "command": TWC})
     # the Definition of Done: a first push, a PR create, ready or body edit, a reviewer or tester spawn, a status cell, a done claim
     DOD = cmd("dod-gate.py")
     # a tracker transition is no longer gated: an older wiring's group for it is dropped
@@ -276,7 +284,7 @@ def settings(V):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(d, indent=2) + "\n")
     print(
-        "  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, Definition of Done, cargo target guard, temp pick guard, rustfmt in-place guard, cargo target cap and usage alert hooks, Agent(fork), Agent(Explore) and Agent(Plan) denied, no nested spawns, subagent progress summaries off, Bash back at the root after each call, peerctl allowed, ../agents in additionalDirectories"
+        "  .claude/settings.json: comment-cap, no-counting, board gate, UI rules, Tailwind class constants, Definition of Done, cargo target guard, temp pick guard, rustfmt in-place guard, cargo target cap and usage alert hooks, Agent(fork), Agent(Explore) and Agent(Plan) denied, no nested spawns, subagent progress summaries off, Bash back at the root after each call, peerctl allowed, ../agents in additionalDirectories"
     )
 
 

@@ -1,0 +1,2 @@
+ask = "add a Price column to the products table in src/ProductsTable.tsx, right-aligned with tabular numbers"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)"]
