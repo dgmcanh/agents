@@ -48,6 +48,7 @@ REBUILT = CACHES | {"node_modules", ".venv", "venv", ".turbo"}
 REBUILT |= {
     ".next",
     "dist",
+    "dist-lambda",
     "build",
     "coverage",
     ".DS_Store",

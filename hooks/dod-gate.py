@@ -17,7 +17,12 @@ AT = r"(?:^|[;&|(`]\s*|\$\(\s*)"
 HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", re.S)
 PUSH = re.compile(AT + r"(?:\w+=\S+\s+)*git\s+(?:-C\s+\S+\s+)?push\b", re.M)
 PR = re.compile(AT + r"(?:\w+=\S+\s+)*gh\s+pr\s+(?:create|ready)\b", re.M)
-COMMIT = re.compile(AT + r"(?:\w+=\S+\s+)*git\s+(?:(?:-C\s+(\S+)|-c\s+\S+)\s+)*commit\b", re.M)
+COMMIT = re.compile(
+    AT + r"(?:\w+=\S+\s+)*(?:git\s+(?:(?:-C\s+(\S+)|-c\s+\S+)\s+)*commit\b"
+    r"|(?:(?:env|timeout\s+\S+)\s+(?:\w+=\S+\s+)*)?(?:[^\s;&|(`]*/)?(?:uv|python[\d.]*)\s"
+    r"[^;&|\n(`]*?commit-own\.py[\"']?())",
+    re.M,
+)
 CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\S+)")
 CODE_REPO = re.compile(r"/(?:source|\.workspace/\.wt)/")
 TEST_FILE = re.compile(r"[.-](?:spec|test)\.[cm]?[jt]sx?$|(?:^|/)test_[\w-]+\.(?:py|sh)$|_test\.(?:py|go)$")
@@ -41,12 +46,15 @@ DEFECT_LOG_DIRECT = (
     '--found-by <walk|reviewer|tester|manual-test|bot|person|ci|others-pr> --pattern <id> "<the mistake>"`, '
     "or --new in place of --pattern; with neither it lists the class's patterns. `tag` sets a pattern on a find."
 )
-SELF_REVIEW_DUE = (
-    f"Definition of Done, self-review: this session edited code after its last walk of {SELF_REVIEW}. "
-    "Nothing in this call ran. Read it, then take one class at a time: for each class the diff fits, ask its "
-    "question and check the patterns in its class file. Fix what it finds, log each find with defect-log.py, "
-    "then repeat the same call unchanged."
-)
+SELF_REVIEW_DUE = "Definition of Done, self-review: this session edited code after its last self-review steps. "
+SCRIPTS = '`uv run "$HOME"/workspace/agents/scripts/'
+SELF_REVIEW_STEPS = {
+    "walk": f"the walk of {SELF_REVIEW}: read it, take one class at a time, ask its question and check the patterns "
+    "in its class file, fix what it finds and log each find with defect-log.py",
+    "callers": f"the caller search: {SCRIPTS}diff-callers.py` in each repo the change touches, every caller it lists read",
+    "port": f'the run of the shell port against its original: {SCRIPTS}port-diff.py --old "<old cmd>" --new "<new cmd>" '
+    "--cases <file>`, each difference fixed or named",
+}
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf|kt|swift)$")
 STATUS = re.compile(r"^(pass|verified|built|fixed|done)\b", re.I)
 PATHLIKE = re.compile(r"[\w./-]+\.\w+")
@@ -181,17 +189,41 @@ def items(title):
     return [line for line in section.splitlines() if line.startswith("- ")]
 
 
+def own_repo(rest):
+    """The repo `scripts/commit-own.py` would commit in, read as its argparse does; None for no commit."""
+    lex = shlex.shlex(rest, posix=True, punctuation_chars="();<>|&\n")
+    lex.whitespace, lex.whitespace_split, lex.commenters = " \t\r", True, ""
+    skip = False
+    try:
+        for word in lex:
+            if skip:
+                skip = False
+            elif re.fullmatch(r"[;&|()\n]+", word) or word in ("-h", "--help"):
+                return None
+            elif word.startswith(("<", ">")) or re.fullmatch(r"-m|--m[a-z]*", word):
+                skip = True
+            elif word.isdigit() and (ahead := lex.get_token() or "").startswith(("<", ">")):
+                lex.push_token(ahead)
+            elif not word.startswith("-"):
+                return word
+    except ValueError:
+        pass
+    return None
+
+
 def commit_untested(data, live):
     """A commit in a source repo or a worktree from a session whose transcript never loaded manual-test."""
-    live = expand_vars(live)
+    live = re.sub(r"\\\n", " ", expand_vars(live))
     at = data.get("cwd") or ""
     hit, last = False, 0
     for m in COMMIT.finditer(live):
         for cd in CD.findall(live[last : m.start()]):
             at = os.path.join(at, os.path.expanduser(cd.strip("'\"")))
         last = m.start()
-        where = os.path.join(at, os.path.expanduser((m.group(1) or "").strip("'\"")))
-        hit = hit or bool(CODE_REPO.search(os.path.abspath(where) + "/"))
+        repo = m.group(1) or "" if m.group(2) is None else own_repo(live[m.end() : m.end() + 4096])
+        if repo is not None:
+            where = os.path.join(at, os.path.expanduser(repo.strip("'\"")))
+            hit = hit or bool(CODE_REPO.search(os.path.abspath(where) + "/"))
     if not hit:
         return False
     return not loaded(data, "manual-test")
@@ -292,30 +324,54 @@ def session_calls(path):
 
 
 def self_review_due(data):
-    """The workspace keeps a self-review checklist, and the session edited code after its last walk of it."""
+    """The self-review steps the session has not run since its last code edit, where the workspace keeps a checklist."""
     root = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ""
     if not os.path.isfile(os.path.join(root, SELF_REVIEW)):
-        return False
-    due = False
-    for name, ti in session_calls(data.get("transcript_path", "")):
-        cmd = str(ti.get("command", ""))
-        if SELF_REVIEW in str(ti.get("file_path", "")) or (name == "Bash" and SELF_REVIEW in cmd):
-            due = False
-        elif (name in ("Edit", "MultiEdit", "Write") and product(str(ti.get("file_path", "")))) or (
-            name == "Bash" and shell_edits_code(cmd)
-        ):
-            due = True
-    return due
+        return []
+    calls = [
+        (n, str(ti.get("command", "")), str(ti.get("file_path", "")))
+        for n, ti in session_calls(data.get("transcript_path", ""))
+    ]
+    shell_read = {stem(p) for n, cmd, p in calls if n == "Read" and p.endswith(".sh")} | {
+        stem(p) for n, cmd, _ in calls if n == "Bash" and SHELL_READ.search(cmd) for p in SH_PATH.findall(cmd)
+    }
+    missing, port = set(), False
+    for name, cmd, path in calls:
+        if SELF_REVIEW in path or (name == "Bash" and SELF_REVIEW in cmd):
+            missing.discard("walk")
+        elif name == "Bash" and runs(cmd, "diff-callers.py"):
+            missing.discard("callers")
+        elif name == "Bash" and runs(cmd, "port-diff.py"):
+            missing.discard("port")
+        elif (name in ("Edit", "MultiEdit", "Write") and product(path)) or (name == "Bash" and shell_edits_code(cmd)):
+            port = port or (path.endswith(".py") and stem(path) in shell_read)
+            missing |= {"walk", "callers"} | ({"port"} if port else set())
+    return [k for k in SELF_REVIEW_STEPS if k in missing]
+
+
+SHELL_READ = re.compile(r"(?:^|[;&|]\s*|\bcd \S+ && )(?:cat|head|tail|less|bat|sed|git show)\b")
+SH_PATH = re.compile(r"[\w./~$\"-]+\.sh\b")
+
+
+def stem(path):
+    return os.path.basename(path).rsplit(".", 1)[0].replace("-", "_").strip('"')
+
+
+def runs(cmd, script):
+    """The command runs the script, by uv, python or its own path, rather than only naming it."""
+    s = re.escape(script)
+    return bool(re.search(rf"(?:\buv run\b|\bpython[\d.]*\b)[^;&|]*?{s}|(?:^|[;&|(]\s*)[^\s;&|]*{s}", cmd))
 
 
 def refuse_self_review(data, kind):
     try:
-        walk_due = self_review_due(data)
+        missing = self_review_due(data)
     except Exception:
         return 0  # a broken check never switches off the push and PR refusal after it
-    if not walk_due or not due(data, "self-review:" + kind, SELF_REVIEW_DUE):
+    text = SELF_REVIEW_DUE + "Nothing in this call ran. Missing: " + "; ".join(SELF_REVIEW_STEPS[k] for k in missing)
+    if not missing or not due(data, "self-review:" + kind, text):
         return 0
-    print(SELF_REVIEW_DUE, file=sys.stderr)
+    print(text + ". Then repeat the same call unchanged.", file=sys.stderr)
     return 2
 
 
@@ -617,7 +673,7 @@ def sed_files(command):
     return files
 
 
-def py_paths(e, names, depth=0):
+def py_paths(e, names, depth=0, seen=frozenset()):
     """The paths a Python expression can name, None standing for a part known only at run time."""
     join = lambda a, b, sep: None if b is None else b if a is None else a.rstrip("/") + sep + b
     if depth > 12:
@@ -625,13 +681,18 @@ def py_paths(e, names, depth=0):
     if isinstance(e, ast.Constant):
         return {e.value if isinstance(e.value, str) else None}
     if isinstance(e, ast.Name):
-        return set().union(*(py_paths(v, names, depth + 1) for v in names.get(e.id, []))) or {None}
+        # a name already on the chain adds nothing: each self-reference was a branch, N^12 in all
+        if e.id in seen:
+            return set()
+        inner = seen | {e.id}
+        out = set().union(*(py_paths(v, names, depth + 1, inner) for v in names.get(e.id, [])))
+        return out or ({None} if not seen or e.id not in names else set())
     if isinstance(e, ast.JoinedStr):
         known = e.values and isinstance(e.values[-1], ast.Constant)
         return {"".join(v.value for v in e.values if isinstance(v, ast.Constant)) if known else None}
     if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Div, ast.Add)):
         sep = "/" if isinstance(e.op, ast.Div) else ""
-        lefts, rights = py_paths(e.left, names, depth + 1), py_paths(e.right, names, depth + 1)
+        lefts, rights = py_paths(e.left, names, depth + 1, seen), py_paths(e.right, names, depth + 1, seen)
         return {join(a, b, sep) for a in lefts for b in rights}
     if isinstance(e, ast.Call):
         f = e.func
@@ -641,9 +702,9 @@ def py_paths(e, names, depth=0):
             parts = [f.value] + parts
         if fname in PATH_CALLS and parts:
             sep = "" if fname == "with_suffix" else "/"
-            out = py_paths(parts[0], names, depth + 1)
+            out = py_paths(parts[0], names, depth + 1, seen)
             for part in parts[1:]:
-                out = {join(a, b, sep) for a in out for b in py_paths(part, names, depth + 1)}
+                out = {join(a, b, sep) for a in out for b in py_paths(part, names, depth + 1, seen)}
             return out
     return {None}
 

@@ -44,7 +44,8 @@ class Case(unittest.TestCase):
         os.makedirs(self.r)
 
     def b(self, *args, cwd=None, root=None, env=None, timeout=90):
-        e = {k: v for k, v in os.environ.items() if k not in DROP} | (env or {})
+        e = {k: v for k, v in os.environ.items() if k not in DROP}
+        e |= {"BOARD_TRASH": os.path.join(self.t, "trash")} | (env or {})
         return subprocess.run(
             [sys.executable, SUBJECT, "--root", root or self.r, *args],
             capture_output=True,
@@ -476,6 +477,7 @@ print(ans[n])
         self.pr("M-7", 27)
         self.pr("M-8", 22)
         self.proof("t", "m", "M-8")
+        self.touch(os.path.join(self.d("t", "m", "M-8"), "pr.patch"))
         self.touch(os.path.join(self.r, "ext.md"), "pass\n")
         self.pr("M-9", 22, extra=["--evidence", "../../../../ext.md"])
         self.pr("M-10", 22, extra=["--size", "M", "--evidence", "../../../../ext.md"])
@@ -517,6 +519,9 @@ print(ans[n])
         self.assertEqual(
             (self.status("M-8"), self.get("M-8", "landed"), self.get("M-8", "owner")), ("done/", "bbb", "o")
         )
+
+    def test_a_merged_item_loses_its_patch_on_done_since_git_holds_it(self):
+        self.assertFalse(os.path.exists(os.path.join(self.d("t", "m", "M-8"), "pr.patch")))
 
     def test_a_merged_item_whose_proof_is_an_evidence_path_goes_to_done(self):
         self.assertEqual(self.status("M-9"), "done/")
@@ -868,6 +873,136 @@ class Prune(Case):
             Path(os.path.join(self.trash, d, "t/a/Z-1/evidence/s.png")).read_text() for d in os.listdir(self.trash)
         )
         self.assertEqual(kept, ["u1", "u2"])
+
+
+class DoneSweep(Case):
+    KEEP = {
+        "evidence/run.md",
+        "evidence/shot.png",
+        "evidence/x.argv",
+        "q.sql",
+        "proc.sql.yaml",
+        "fix.patch",
+        "runner.sh",
+        "kept-note.md",
+        "data.json",
+    }
+    GONE = {
+        "run.argv",
+        "claude.prompt",
+        "node_modules/x/index.js",
+        "snap/src/a.ts",
+        "stray.py",
+        "loose-note.md",
+        "tool.zip",
+        ".DS_Store",
+        "scratch-1/out.txt",
+        "lib.pyc",
+        "tool",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.trash = os.path.join(self.t, "trash")
+        self.add("t", "b", "1.1")
+        self.dir = self.d("t", "b", "1.1")
+        for rel in self.KEEP | self.GONE:
+            self.touch(os.path.join(self.dir, rel))
+        Path(os.path.join(self.dir, "tool")).write_bytes(b"\xcf\xfa\xed\xfe" + bytes(64))
+        self.touch(os.path.join(self.dir, "evidence", "run.md"), "ran runner.sh\n")
+        self.touch(os.path.join(self.ws, "docs", "t", "n.md"), "see kept-note.md\n")
+
+    def files(self, base):
+        return {str(p.relative_to(base)) for p in Path(base).rglob("*") if p.is_file()}
+
+    def moved(self):
+        (one,) = os.listdir(self.trash)
+        return self.files(os.path.join(self.trash, one, "t", "b", "1.1"))
+
+    def test_done_keeps_evidence_and_reusable_files_and_moves_the_rest_to_the_trash(self):
+        self.ok("mv", "1.1", "done")
+        self.assertEqual(self.files(self.dir), self.KEEP)
+        self.assertEqual(self.moved(), self.GONE)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "snap")))
+
+    def test_a_landed_items_patch_goes_since_git_holds_it(self):
+        self.q("update item set landed = 'abc' where id = '1.1'")
+        self.ok("mv", "1.1", "done")
+        self.assertIn("fix.patch", self.moved())
+
+    def test_done_with_a_reason_sweeps_too(self):
+        self.ok("mv", "1.1", "done", "--reason", "wont do")
+        self.assertEqual(self.files(self.dir), self.KEEP)
+
+    def test_a_file_the_evidence_path_names_is_kept(self):
+        self.ok("mv", "1.1", "in progress", "--evidence", os.path.join(self.dir, "stray.py"))
+        self.ok("mv", "1.1", "done")
+        self.assertIn("stray.py", self.files(self.dir))
+
+    def test_a_nested_items_folder_is_left_alone(self):
+        self.add("t", "b", "1.1/sub")
+        self.touch(os.path.join(self.dir, "sub", "run.argv"))
+        self.ok("mv", "1.1", "done")
+        self.assertIn("sub/run.argv", self.files(self.dir))
+
+    def test_a_broken_link_and_an_unreadable_file_never_stop_the_move_to_done(self):
+        os.symlink(os.path.join(self.t, "gone"), os.path.join(self.dir, "evidence", "dead.log"))
+        odd = os.path.join(self.dir, "odd")
+        self.touch(odd)
+        os.chmod(odd, 0)
+        self.addCleanup(os.chmod, odd, 0o644)
+        self.ok("mv", "1.1", "done")
+        self.assertEqual(self.status("1.1"), "done/")
+        self.assertTrue(os.path.exists(odd))
+
+    def test_a_trash_that_cannot_be_written_keeps_the_files_and_the_move_to_done(self):
+        self.touch(self.trash, "a file where the trash folder should be\n")
+        self.ok("mv", "1.1", "done", env={"BOARD_TRASH": os.path.join(self.trash, "sub")})
+        self.assertEqual(self.status("1.1"), "done/")
+        self.assertEqual(self.files(self.dir), self.KEEP | self.GONE)
+
+    def test_empty_folders_of_the_evidence_and_a_nested_item_stay(self):
+        self.add("t", "b", "1.1/sub")
+        for rel in ("evidence/shots-2", "sub/evidence"):
+            os.makedirs(os.path.join(self.dir, rel))
+        self.ok("mv", "1.1", "done")
+        self.assertTrue(os.path.isdir(os.path.join(self.dir, "evidence", "shots-2")))
+        self.assertTrue(os.path.isdir(os.path.join(self.dir, "sub", "evidence")))
+
+    def test_a_named_pipe_in_the_folder_never_hangs_the_move_to_done(self):
+        pipe = os.path.join(self.dir, "pipe")
+        os.mkfifo(pipe)
+        self.ok("mv", "1.1", "done", timeout=20)
+        self.assertTrue(os.path.exists(pipe))
+
+    def test_a_named_file_with_a_space_in_its_name_is_kept(self):
+        self.touch(os.path.join(self.dir, "my notes.md"))
+        self.touch(os.path.join(self.dir, "evidence", "run.md"), "ran runner.sh, see my notes.md\n")
+        self.ok("mv", "1.1", "done")
+        self.assertIn("my notes.md", self.files(self.dir))
+
+    def test_a_file_that_cannot_be_moved_stays_where_it_was_with_no_copy_in_the_trash(self):
+        locked = os.path.join(self.dir, "locked")
+        self.touch(os.path.join(locked, "run.argv"))
+        os.chmod(locked, 0o555)
+        self.addCleanup(os.chmod, locked, 0o755)
+        self.ok("mv", "1.1", "done")
+        self.assertIn("locked/run.argv", self.files(self.dir))
+        self.assertEqual(self.moved(), self.GONE)
+
+    @unittest.skipUnless(hasattr(os, "chflags"), "file flags are BSD and macOS only")
+    def test_a_locked_file_stays_where_it_was_with_no_copy_in_the_trash(self):
+        locked = os.path.join(self.dir, "run.argv")
+        os.chflags(locked, stat.UF_IMMUTABLE)
+        self.addCleanup(os.chflags, locked, 0)
+        self.ok("mv", "1.1", "done")
+        self.assertIn("run.argv", self.files(self.dir))
+        self.assertEqual(self.moved(), self.GONE - {"run.argv"})
+
+    def test_an_open_move_sweeps_nothing(self):
+        self.ok("mv", "1.1", "in review")
+        self.assertEqual(self.files(self.dir), self.KEEP | self.GONE)
+        self.assertFalse(os.path.exists(self.trash))
 
 
 class Page(Case):

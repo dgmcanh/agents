@@ -14,7 +14,7 @@ description: >-
 Run from the workspace root. The run is a `chore` item on the board (the `board` skill): `add` it, `mv` it to in progress, then run the pass as code, never step by step:
 
 ```bash
-bash "$HOME"/workspace/agents/skills/workspace-cleanup/scripts/cleanup.sh <item-id> [--yes]
+bash "$HOME"/workspace/agents/skills/workspace-cleanup/scripts/cleanup.sh <item-id>
 ```
 
 It saves every measure and output in the item's `evidence/`, prints one summary line per pass, and moves the item to `done` with that summary as the log note. `sh "$HOME"/workspace/agents/skills/workspace-cleanup/scripts/test_cleanup.sh` is its self-check.
@@ -23,7 +23,7 @@ It saves every measure and output in the item's `evidence/`, prints one summary 
 | --- | --- |
 | Measure before | `board.py check`, the board's `artifacts/` size and the free disk, as `before.txt`; a `check` that fails stops the run with exit 1, so a failure after it is the run's own |
 | Board statuses | `board.py prs` lands each `in review` item whose pull requests all merged, and closes it on its proof; `board.py ls --stale 7` lists, as `stale.txt`, each item on hold, in progress or in review for 7 days or more. It moves no stale item itself |
-| Board prune | `board.py prune` lists, as `prune.txt`, what work done 7 days ago or more would lose; the `board` skill's command table says what it takes and keeps. With entries and no `--yes` it stops with exit 3 and an `ASK:` line, changing nothing |
+| Board prune | `board.py prune` lists, as `prune.txt`, what work done 7 days ago or more would lose, then moves each entry, with no ask, into a new `~/.Trash/board-prune-<time>-<suffix>/` folder, so the user can put one back until they empty the Trash; the `board` skill's command table says what it takes and keeps |
 | Board compact | `board.py compact` compresses the large files of work done 60 days ago or more |
 | Merged worktrees | `repos-sync` phase 3, `repos_sync.py prune --yes`, which removes only what its own safety rules allow |
 | Rust build trees | `stale-targets.py`, report only; the `tauri-builds` "Cleanup" section owns a delete |
@@ -33,8 +33,7 @@ It saves every measure and output in the item's `evidence/`, prints one summary 
 
 ## What stays yours
 
-- **Exit 3**: ask once, naming the totals from the `ASK:` line, then re-run with `--yes`. Pass `--yes` on the first run when the user's ask named this pass. `--yes` moves each entry into a new `~/.Trash/board-prune-<time>-<suffix>/` folder, so the user can put one back until they empty the Trash.
-- **Exit 1 after the run**: a done item lost its only proof; put the file back from that Trash folder, then re-run.
+- **Exit 1 after the run**: a done item lost its only proof; put the file back from the Trash folder the `board prune` summary line names, then re-run.
 - **The stale list**: work every item of `stale.txt` with no ask; the user's ask to clean up is the yes. `show` it, then read what decides where it stands: each PR's state (`gh pr view <url> --json state,mergedAt,mergeCommit`), its tracker ticket's status, the item its hold names, and whether its owner still runs (`peerctl.py sessions` from the `peers` skill). Take the first row that fits:
 
   | What you find | Move |

@@ -31,4 +31,5 @@ P=../agents/skills/peers/scripts/peerctl.py   # from the workspace root, the pat
 - **The name comes first**, before any option; `peerctl` refuses a name that starts with `-` or belongs to a live peer.
 - **A peer that dies keeps its window**: `list` shows it `dead`, `screen <name>` ends with `Pane is dead (status <code>, <time>)` under its last output. Read the cause there, then `stop <name>` removes the window; `start` on a dead name removes it too. A clean `/exit` closes the window by itself.
 - **macOS has no `timeout` command.** `uv run $P watch` takes its own limit in minutes.
+- **A peer started with `--agent reviewer` has no `SendMessage`**: the role card drops it. Brief it to end its turn with the report, then `watch` it and read the report with `screen <name> 8000`.
 - **`scripts/test_peerctl.py` is the suite**: `uv run "$HOME"/workspace/agents/skills/peers/scripts/test_peerctl.py` runs it on its own tmux server against a fake `claude`.

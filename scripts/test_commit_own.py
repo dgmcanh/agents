@@ -187,6 +187,49 @@ def index_locked_after_commit(tmp):
         co.sync_index = real
 
 
+def foreign_staged_insert_at_same_place(tmp):
+    r = repo(tmp)
+    f = tmp / "r" / "f"
+    f.write_text(f.read_text() + "21-foreign\n")
+    sh(r, "add", "f")
+    f.write_text(f.read_text() + "22-mine\n")
+    p = tmp / "own.patch"
+    p.write_text("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -20,0 +21 @@\n+22-mine\n")
+    co.commit_own(r, p, MSG)
+    head = sh(r, "show", "HEAD:f")
+    assert "22-mine" in head and "21-foreign" not in head, head
+    cached = sh(r, "diff", "--cached")
+    assert "+21-foreign" in cached, "the other session's staging was lost"
+    assert "-22-mine" not in cached, "a commit of the shared index would undo this commit"
+
+
+def both_add_the_same_new_file(tmp):
+    r = repo(tmp)
+    n = tmp / "r" / "n"
+    n.write_text("v: foreign\nshared\n")
+    sh(r, "add", "n")
+    p = tmp / "own.patch"
+    p.write_text(
+        "diff --git a/n b/n\nnew file mode 100644\n--- /dev/null\n+++ b/n\n@@ -0,0 +1,2 @@\n+v: mine\n+shared\n"
+    )
+    co.commit_own(r, p, MSG)
+    assert sh(r, "show", "HEAD:n") == "v: mine\nshared\n"
+    assert "v: mine" not in sh(r, "show", ":n"), "two versions of one file were mixed in the shared index"
+
+
+def line_endings_changed_on_one_side(tmp):
+    r = repo(tmp)
+    f = tmp / "r" / "f"
+    lines = f.read_text().splitlines()
+    f.write_text("\r\n".join(lines) + "\r\n21-foreign\r\n")
+    sh(r, "add", "f")
+    p = tmp / "own.patch"
+    p.write_text("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -20,0 +21 @@\n+22-mine\n")
+    co.commit_own(r, p, MSG)
+    staged = [line.strip() for line in sh(r, "show", ":f").splitlines()]
+    assert staged.count("2") == 1, "unchanged lines doubled in the shared index"
+
+
 def trailers_as_second_m(tmp):
     r = repo(tmp)
     edit(r, 18, "18-mine")
@@ -213,5 +256,8 @@ for name, fn in [
     ("a failing pre-commit hook refuses the commit", hook_refuses),
     ("a failed index step names the commit and the repair", index_locked_after_commit),
     ("trailers as a second -m reach the message", trailers_as_second_m),
+    ("another session's staged lines at the same place keep both", foreign_staged_insert_at_same_place),
+    ("a new file both sessions add is never mixed", both_add_the_same_new_file),
+    ("a line-ending change is no pure addition", line_endings_changed_on_one_side),
 ]:
     case(name, fn)

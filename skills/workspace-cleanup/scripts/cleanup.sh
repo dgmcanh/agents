@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# One workspace-cleanup pass, from the workspace root: cleanup.sh <item-id> [--yes]. Exit 3: prune entries await a yes.
+# One workspace-cleanup pass, from the workspace root: cleanup.sh <item-id>.
 # Bash, not Python under uv run: uv run holds uv's cache lock, so a uv cache prune inside it waits forever.
 set -uo pipefail
 A=$(cd "$(dirname "$0")/../../.." && pwd)
-item=${1:?usage: cleanup.sh <item-id> [--yes]}; yes=${2:-}
+item=${1:?usage: cleanup.sh <item-id>}
 b() { uv run "$A/skills/board/scripts/board.py" "$@" 2>&1; }
 
 folder=$(b show "$item" | sed -n 's/^folder: //p')
@@ -23,11 +23,6 @@ measure "$ev/before.txt" || { echo "board.py check fails before the run; fix it 
 
 b prune > "$ev/prune.txt"
 n=$(sed -nE 's/^would move: ([0-9]+) entries.*/\1/p' "$ev/prune.txt"); n=${n:-0}
-if [ "$n" != 0 ] && [ "$yes" != --yes ]; then
-  echo "ASK: board prune would move $(grep '^would move:' "$ev/prune.txt" | cut -d' ' -f3-) to the Trash; listing in $ev/prune.txt."
-  echo "Nothing changed; re-run with --yes after the user's yes."
-  exit 3
-fi
 
 s=()
 b prs > "$ev/prs.txt"

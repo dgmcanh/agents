@@ -200,6 +200,15 @@ class IgnoredWork(unittest.TestCase):
         self.r.commit("app/a.py", "a", "app")
         self.assertEqual(call("ignored_work", str(self.r.path)), [])
 
+    def test_passes_over_a_lambda_bundle_but_names_an_output_folder_a_person_may_fill(self):
+        self.put("fn/.gitignore", "dist-lambda/\n")
+        self.put("svc/.gitignore", "output/\n")
+        self.r.commit("fn/.gitignore", "dist-lambda/\n", "fn")
+        self.r.commit("svc/.gitignore", "output/\n", "svc")
+        self.put("fn/dist-lambda/index.mjs")
+        self.put("svc/tasks/replay/output/update.sql")
+        self.assertEqual(call("ignored_work", str(self.r.path)), ["svc/tasks/replay/output/"])
+
     def test_passes_over_a_cache_that_ignores_itself_but_not_a_self_ignoring_work_folder(self):
         self.put("app/.ruff_cache/.gitignore", "# Automatically created by ruff.\n*\n")
         self.put("app/.ruff_cache/0.17.6/123")

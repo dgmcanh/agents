@@ -38,7 +38,7 @@ Every page starts here, per the house-style rule in `../agents/rules.md`.
 Written for a delivery plan; a findings page or a write-up uses the same spine with different sections. In this order — each earns its place by answering a question the one above it raises.
 
 1. **Masthead** — what the work is, in one paragraph a non-specialist finishes. Then a row of pull-request links, one per ticket, once they exist.
-2. **A number band** — only when the case rests on measured or specified figures, as stat tiles, plus a meter where a figure sits against a limit. A tile that counts things is not one; drop the band rather than fill it.
+2. **A number band** — only when the case rests on measured or specified figures, as stat tiles, plus a meter where a figure sits against a limit. A tile that counts things is not one; drop the band rather than fill it. On a page with charts, the band is one row: the headline split only, one tile per part, each with the chart's own label and colour swatch and its `n of N` beneath. A figure from another population goes in the sentence above the band, never in a second row of tiles. Pick a precision at which the group adds up to 100, and use it in the legends too. A legend's figure sits beside its label, never pushed to a stretched key's far edge.
 3. **Faults today** — a bullet list, one bullet per root cause: a bold lead, the cause, its `path:line`. Three or four, not ten.
 4. **The work itself** — a sticky spine listing each ticket, and a detail panel for the selected one. Put the before/after diagram at the top of the panel, then what changes, then the traps, then the acceptance checklist.
 5. **A mechanism table** — for each kind of change, the route it takes and what it costs. This is the section people come back for.
@@ -46,6 +46,8 @@ Written for a delivery plan; a findings page or a write-up uses the same spine w
 7. **Done criteria** — the checks, as a short list.
 
 **No heading is a question**, direct or indirect — not `What is broken today`, `How the flow gets its answer`, `Where each change ships`, `What changes`. Name the thing: `Faults today`, `Answer path options`, `Ship routes`, `Changes`.
+
+**Two charts over the same rows are one chart with one bar per row.** The main measure is the bar; the other is a figure column beside it, with its split as coloured words (`19, 3 caused elsewhere`), never a second bar column. Each column is headed by its period, and a dash marks a row with no value.
 
 **A list of short points is bullets, never cards.** Faults, decisions, gaps, checks: one bullet each, a bold lead then the text. A card is for a block the reader acts on as a unit, such as an option with its for and against.
 
@@ -110,4 +112,5 @@ It drives `agent-browser`, which must be on `PATH`; the `manual-test` skill's `r
 **The page stays local unless the user asks for a link** — "share", "publish", "artifact to share", "send to the team". This overrides the Artifact tool's own advice to publish finished work unasked.
 
 - **Write it into the workspace**, never the scratchpad: the path the ask names, or the board item's folder. Hand back that path.
+- **Check the Artifact tool exists before you promise a link**: `ToolSearch` with `select:Artifact`. `"enableArtifact": false` in any Claude Code settings file removes it for the session. The setting is the person's to change, so hand them the command, which takes effect in a new session.
 - **Publish on the user's ask only**, through the workspace's outbound rule. Republish from the same file path to keep the URL, and keep the page and its source doc in step.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3.14
-"""Exec claude on the next Claude account in turn, alteos on ~/.claude or versicorp on ~/.claude-versicorp, skipping a
+"""Exec claude on the next Claude account in turn, alteos on ~/.claude or ab1 on ~/.claude-ab1, skipping a
 full or disabled one; `claude-account <account> [args]` pins one.
 
 `claude-account disable <account> 'YYYY-MM-DD HH:MM'` keeps the turn off it until then; `claude-account enable <account>`
@@ -14,7 +14,7 @@ import sys
 import time
 
 HOME = pathlib.Path.home()
-ACCOUNTS = ("alteos", "versicorp")
+ACCOUNTS = ("alteos", "ab1")
 # what every account shares with ~/.claude; the sign-in, limits, caches and background jobs stay per account
 SHARED = [
     "CLAUDE.md",
@@ -40,7 +40,7 @@ SHARED = [
 
 
 def config_dir(account):
-    return HOME / (".claude-versicorp" if account == "versicorp" else ".claude")
+    return HOME / (".claude-ab1" if account == "ab1" else ".claude")
 
 
 def limits(account):
@@ -113,6 +113,7 @@ def link_shared(d):
         for f in (d / "sessions").glob("*.json"):
             if f.stem.isdigit() and alive(int(f.stem)):
                 return
+    d.mkdir(exist_ok=True)
     lock = d / ".link-lock"
     if lock.is_dir() and time.time() - lock.stat().st_mtime >= 120:
         lock.rmdir()
@@ -152,7 +153,7 @@ def link_shared(d):
 def toggle(argv):
     if len(argv) < 2 or argv[1] not in ACCOUNTS:
         print(
-            "usage: claude-account disable <alteos|versicorp> 'YYYY-MM-DD HH:MM' | enable <account>",
+            "usage: claude-account disable <alteos|ab1> 'YYYY-MM-DD HH:MM' | enable <account>",
             file=sys.stderr,
         )
         return 2
@@ -180,13 +181,13 @@ def main(argv):
     now = int(time.time())
     state = HOME / ".claude-last-account"
     last = state.read_text().strip() if state.is_file() else ""
-    nxt, other = ("alteos", "versicorp") if last == "versicorp" else ("versicorp", "alteos")
+    nxt, other = ("alteos", "ab1") if last == "ab1" else ("ab1", "alteos")
     # a full one skips to the other when that one is free or, both full, has the better score
     if full(nxt, now) and (not full(other, now) or score(other, now) > score(nxt, now)):
         nxt = other
     # a disabled one skips to the other unless both are disabled
     if disabled(nxt, now) and not disabled(other, now):
-        nxt = "alteos" if nxt == "versicorp" else "versicorp"
+        nxt = "alteos" if nxt == "ab1" else "ab1"
     # an account name as the first argument pins it, full or not
     if argv[:1] and argv[0] in ACCOUNTS:
         nxt, argv = argv[0], argv[1:]
@@ -195,8 +196,8 @@ def main(argv):
     if nxt == "alteos":
         os.environ.pop("CLAUDE_CONFIG_DIR", None)
     else:
-        os.environ["CLAUDE_CONFIG_DIR"] = str(config_dir("versicorp"))
-        link_shared(config_dir("versicorp"))
+        os.environ["CLAUDE_CONFIG_DIR"] = str(config_dir("ab1"))
+        link_shared(config_dir("ab1"))
     os.execvp("claude", ["claude", *argv])
 
 

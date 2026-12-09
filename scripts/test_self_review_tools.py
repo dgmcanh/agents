@@ -1,0 +1,211 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.14"
+# ///
+"""Critical paths of diff-mutants.py, port-diff.py and diff-callers.py. Run: uv run scripts/test_self_review_tools.py"""
+
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+BASE_SRC = "def next_delay(attempt):\n    return 2 ** attempt\n"
+CAPPED = (
+    "def next_delay(attempt, limit=5):\n"
+    "    if attempt > limit:\n"
+    "        raise ValueError(attempt)\n"
+    "    return 2 ** attempt\n"
+)
+WEAK = "import unittest\nfrom backoff import next_delay\n\nclass T(unittest.TestCase):\n    def test_doubles(self):\n        self.assertEqual(next_delay(3), 8)\n"
+STRONG = (
+    WEAK
+    + "\n    def test_refuses_past_the_limit(self):\n        with self.assertRaises(ValueError):\n            next_delay(6)\n\n    def test_takes_the_limit(self):\n        self.assertEqual(next_delay(5), 32)\n"
+)
+TEST_CMD = f"{sys.executable} -m unittest discover -s tests -t ."
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout
+
+
+def tool(name, repo, *args):
+    return subprocess.run([sys.executable, str(HERE / name), *args], cwd=repo, capture_output=True, text=True)
+
+
+def repo_with(files_before, files_after):
+    repo = pathlib.Path(tempfile.mkdtemp())
+    git(repo, "init", "-q", "-b", "main")
+    for path, text in files_before.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+    for path, text in files_after.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    return repo
+
+
+class DiffMutants(unittest.TestCase):
+    def setUp(self):
+        before = {"backoff.py": BASE_SRC, "tests/__init__.py": "", "tests/test_backoff.py": WEAK}
+        self.repo = repo_with(before, {"backoff.py": CAPPED})
+
+    def run_mutants(self):
+        return tool("diff-mutants.py", self.repo, "--base", "HEAD", "--test", TEST_CMD)
+
+    def test_a_guard_no_test_turns_red_on_is_reported_as_surviving(self):
+        p = self.run_mutants()
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("backoff.py:2", p.stdout)
+        self.assertIn("survived", p.stdout)
+
+    def test_a_guard_its_tests_pin_kills_every_mutant(self):
+        (self.repo / "tests/test_backoff.py").write_text(STRONG)
+        p = self.run_mutants()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_prose_in_a_docstring_or_a_comment_is_never_mutated(self):
+        (self.repo / "tests/test_backoff.py").write_text(STRONG)
+        documented = CAPPED.replace(
+            "limit=5):\n",
+            'limit=5):\n    """True past the limit raises.\n    True up to it doubles."""\n    # True for every caller\n',
+        )
+        (self.repo / "backoff.py").write_text(documented)
+        p = self.run_mutants()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertNotRegex(p.stdout, r"backoff\.py:[234] ")
+
+    def test_with_no_base_the_branch_since_origin_main_is_mutated(self):
+        git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "cap")
+        p = tool("diff-mutants.py", self.repo, "--test", TEST_CMD)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("backoff.py:2", p.stdout)
+
+    def test_a_file_with_crlf_endings_is_restored_byte_for_byte(self):
+        crlf = CAPPED.replace("\n", "\r\n").encode()
+        (self.repo / "backoff.py").write_bytes(crlf)
+        p = self.run_mutants()
+        self.assertIn("survived", p.stdout, p.stderr)
+        self.assertEqual((self.repo / "backoff.py").read_bytes(), crlf)
+
+    def test_an_edit_made_during_the_run_is_kept(self):
+        edit = f'{sys.executable} -c \'p = "backoff.py"; s = open(p).read(); ">=" in s and open(p, "a").write("# mine\\n")\''
+        p = tool("diff-mutants.py", self.repo, "--base", "HEAD", "--test", edit)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("backoff.py", p.stderr)
+        self.assertTrue((self.repo / "backoff.py").read_text().endswith("# mine\n"))
+        tool("diff-mutants.py", self.repo, "--restore")
+        self.assertTrue((self.repo / "backoff.py").read_text().endswith("# mine\n"))
+
+    def test_the_repo_root_as_path_mutates_the_whole_change(self):
+        p = tool("diff-mutants.py", self.repo, "--base", "HEAD", "--test", TEST_CMD, ".")
+        self.assertIn("backoff.py:2", p.stdout, p.stderr)
+
+    def test_a_repo_that_diffs_with_no_prefix_is_read(self):
+        git(self.repo, "config", "diff.noprefix", "true")
+        p = self.run_mutants()
+        self.assertIn("backoff.py:2", p.stdout, p.stderr)
+
+    def test_with_no_base_and_no_remote_the_working_tree_is_mutated(self):
+        p = tool("diff-mutants.py", self.repo, "--test", TEST_CMD)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("backoff.py:2", p.stdout)
+
+    def test_the_code_is_restored_after_the_run(self):
+        self.run_mutants()
+        self.assertEqual((self.repo / "backoff.py").read_text(), CAPPED)
+        self.assertEqual((self.repo / "tests/test_backoff.py").read_text(), WEAK)
+
+    def test_the_code_is_restored_when_a_mutant_hangs(self):
+        mutated = '"raise" not in s or ">=" in s'
+        hang = f"{sys.executable} -c 'import time; s = open(\"backoff.py\").read(); time.sleep(30 * ({mutated}))'"
+        p = tool("diff-mutants.py", self.repo, "--base", "HEAD", "--test", hang, "--timeout", "1")
+        self.assertIn("timeout", p.stdout)
+        self.assertEqual((self.repo / "backoff.py").read_text(), CAPPED)
+
+    def test_the_code_is_restored_when_the_run_is_stopped(self):
+        mutated = '"raise" not in s or ">=" in s'
+        hang = f"{sys.executable} -c 'import time; s = open(\"backoff.py\").read(); time.sleep(30 * ({mutated}))'"
+        cmd = [sys.executable, str(HERE / "diff-mutants.py"), "--base", "HEAD", "--test", hang, "--timeout", "60"]
+        p = subprocess.Popen(cmd, cwd=self.repo, stdout=subprocess.PIPE, text=True)
+        self.assertIn("mutants;", p.stdout.readline())
+        time.sleep(1)
+        p.terminate()
+        p.wait(timeout=10)
+        self.assertEqual((self.repo / "backoff.py").read_text(), CAPPED)
+
+
+class PortDiff(unittest.TestCase):
+    def setUp(self):
+        self.dir = pathlib.Path(tempfile.mkdtemp())
+        (self.dir / "old.sh").write_text('printf "%s\\n" "$1" > out.txt; echo "got $1"\n')
+        (self.dir / "cases.txt").write_text("hello\n'two words'\n")
+
+    def run_port(self, new_py):
+        (self.dir / "new.py").write_text(new_py)
+        old, new = f"sh {self.dir / 'old.sh'}", f"{sys.executable} {self.dir / 'new.py'}"
+        return tool("port-diff.py", self.dir, "--old", old, "--new", new, "--cases", str(self.dir / "cases.txt"))
+
+    def test_a_port_that_behaves_the_same_passes(self):
+        same = "import sys\nopen('out.txt', 'w').write(sys.argv[1] + '\\n')\nprint('got', sys.argv[1])\n"
+        p = self.run_port(same)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_a_port_that_prints_other_text_is_reported(self):
+        other = "import sys\nopen('out.txt', 'w').write(sys.argv[1] + '\\n')\nprint('got:', sys.argv[1])\n"
+        p = self.run_port(other)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("stdout", p.stdout)
+
+    def test_a_port_that_leaves_another_tree_is_reported(self):
+        base = "import os, sys\nopen('out.txt', 'w').write(sys.argv[1] + '\\n')\nprint('got', sys.argv[1])\n"
+        for label, extra, key in (
+            ("folder", "os.mkdir('d')\n", "d"),
+            ("mode", "os.chmod('out.txt', 0o755)\n", "out.txt"),
+        ):
+            with self.subTest(label):
+                p = self.run_port(base + extra)
+                self.assertEqual(p.returncode, 1, p.stdout)
+                self.assertIn(key, p.stdout)
+
+    def test_a_port_that_writes_another_file_content_is_reported(self):
+        other = "import sys\nopen('out.txt', 'w').write(sys.argv[1])\nprint('got', sys.argv[1])\n"
+        p = self.run_port(other)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("out.txt", p.stdout)
+
+
+class DiffCallers(unittest.TestCase):
+    def test_the_callers_of_a_changed_and_a_removed_function_are_listed(self):
+        before = {
+            "lib.py": "def charge(amount):\n    return amount\n\n\ndef refund(amount):\n    return -amount\n\n\ndef legacy():\n    pass\n",
+            "app.py": "from lib import charge, refund\n\ncharge(5)\nrefund(2)\n",
+        }
+        after = "def charge(amount):\n    return amount * 2\n\n\ndef unused_helper():\n    return 1\n"
+        repo = repo_with(before, {"lib.py": after})
+        p = tool("diff-callers.py", repo, "--base", "HEAD")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("app.py:3", p.stdout)
+        self.assertIn("app.py:4", p.stdout)
+        self.assertIn("unused_helper (changed in lib.py): 0 references", p.stdout)
+        self.assertIn("legacy (removed in lib.py): 0 references", p.stdout)
+
+    def test_the_callers_of_a_changed_typescript_method_are_listed(self):
+        cls = "export class Fee {\n  amount(x: number): number {\n    return x;\n  }\n}\n"
+        fn = "export function vat(x: number) {\n  return x;\n}\n"
+        repo = repo_with(
+            {"fee.ts": cls, "vat.ts": fn, "use.ts": "export function total(f) {\n  return f.amount(3);\n}\nvat(1);\n"},
+            {"fee.ts": cls.replace("x;", "x * 2;"), "vat.ts": fn.replace("x;", "x * 2;")},
+        )
+        p = tool("diff-callers.py", repo, "--base", "HEAD")
+        self.assertIn("use.ts:2", p.stdout, p.stderr)
+        self.assertIn("use.ts:4", p.stdout, p.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

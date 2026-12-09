@@ -162,7 +162,7 @@ def gh_texts(command, cwd):
         [next(bodies, "")] if w in ("<<", "<<-") else [next(bodies, "") for _ in range(w.count("<<") - w.count("<<<"))]
         for w in words
     ]
-    texts, segments, gh, i = [], [], None, 0
+    texts, segments, gh, i, here = [], [], None, 0, cwd
 
     def text(j, value):
         if owned[j]:
@@ -175,10 +175,12 @@ def gh_texts(command, cwd):
     while i < len(words):
         w, i = words[i], i + 1
         if w == "gh" and GH_WRITE.match(" ".join(words[i - 1 : i + 2])):
-            gh = {"files": [], "stdin": None}
+            gh = {"files": [], "stdin": None, "cwd": here}
             segments.append(gh)
         elif w and set(w) <= set(";&|()\n"):
             gh = None
+        elif gh is None and w == "cd" and i < len(words):
+            here, i = os.path.join(here, os.path.expanduser(words[i])), i + 1
         elif gh is None:
             i += w in ("<<", "<<-")
         elif w in ("<", "<<<", "<<", "<<-") and i < len(words):
@@ -205,7 +207,9 @@ def gh_texts(command, cwd):
             if f in STDIN and gh["stdin"] and gh["stdin"][0] == "text":
                 texts.append(gh["stdin"][1])
                 continue
-            path = os.path.join(cwd, os.path.expanduser((gh["stdin"][1] if gh["stdin"] else "") if f in STDIN else f))
+            path = os.path.join(
+                gh["cwd"], os.path.expanduser((gh["stdin"][1] if gh["stdin"] else "") if f in STDIN else f)
+            )
             try:
                 if not os.path.isfile(path):  # a pipe, a device or a FIFO would hang or read nothing
                     raise OSError

@@ -21,6 +21,7 @@ P=../agents/skills/peers/scripts/peerctl.py   # uv run $P, from the workspace ro
 - **Split** a change of size M or L (`.claude/docs/work-size.md`) whose plan is settled: every fork ruled, the board item in place.
 - **Build it in this session** when it is size S, when it edits files this session is editing, or when the plan leaves nothing to decide: the handoff then costs more than the build.
 - **One builder per item.** A second peer writing the same files makes conflicting choices.
+- **Review a size L plan before its peer starts.** A fresh `reviewer` reads it against the rulings, the research and the code, and its findings go into the plan first, since a gap costs a whole build round once a peer builds from it.
 
 ## 2. The brief
 
@@ -36,7 +37,7 @@ The peer loads the rules itself and none of this session's history, so the brief
 | Done | The Definition of Done section that applies, the evidence folder, each write that leaves the machine and whose prompt it is |
 | The report | The file to write last, `peer-report.md` beside the brief: what landed, each place it departed from the brief with the reason, the rulings it took alone, what is unproved, what it left running |
 
-- **Say who rules a new fork.** One the brief and the rulings do not settle is the peer's to rule inside their intent, logged on the board item.
+- **Say who rules a new fork.** One the brief and the rulings do not settle is the peer's to rule inside their intent, logged on the board item, except where a new deployed unit lives, which goes back to the user by the placement ask in `../agents/rules.md`.
 - **Start it**: `uv run $P start <name> --model <model>`, then `uv run $P type <name> "Read <brief path> and do the work it describes, end to end."`. Take the model the user names; with none named, take one that differs from this session's, since a second model misses different things.
 
 ## 3. Watching

@@ -11,11 +11,11 @@ export CLAUDE_LAUNCHER=~/.local/bin/claude-account
 cc() { $CLAUDE_LAUNCHER "$@"; }
 ```
 
-`cc versicorp` or `cc alteos` starts on that account, full or not; with no name, the launcher takes the next account in turn. The rest of the line goes to `claude`.
+`cc ab1` or `cc alteos` starts on that account, full or not; with no name, the launcher takes the next account in turn. The rest of the line goes to `claude`.
 
-**Disable an account for a while** with `claude-account disable <account> 'YYYY-MM-DD HH:MM'`, local time. The turn then skips it until that time, even when the other account is full; a pin by name still starts it. `claude-account enable <account>` ends it early. The time lives in `<config dir>/disabled-until` as an epoch. A request in words, such as "disable versicorp until tomorrow 8pm", becomes that command with the date worked out.
+**Disable an account for a while** with `claude-account disable <account> 'YYYY-MM-DD HH:MM'`, local time. The turn then skips it until that time, even when the other account is full; a pin by name still starts it. `claude-account enable <account>` ends it early. The time lives in `<config dir>/disabled-until` as an epoch. A request in words, such as "disable ab1 until tomorrow 8pm", becomes that command with the date worked out.
 
-Sign in once per account: `cc` starts the next account in turn, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. `uv run scripts/claude-account/test_claude_account.py` checks the linking on scratch home folders.
+Sign in once per account: `cc` starts the next account in turn, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. A new account takes its MCP servers from the default account's `~/.claude.json`, never from another account's, which can lack one: add each with `CLAUDE_CONFIG_DIR=<config dir> claude mcp add-json --scope user <name> '<entry>'`, then diff the `mcpServers` keys of both files. `uv run scripts/claude-account/test_claude_account.py` checks the linking on scratch home folders.
 
 ## How sessions on different accounts find each other
 

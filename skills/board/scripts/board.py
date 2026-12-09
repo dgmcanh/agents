@@ -4,6 +4,7 @@ Usage: board.py [--root DIR] ls|find|show|topic|add|mv|log|land|prs|view|url|jso
 
 import argparse
 import datetime
+import errno
 import glob
 import json
 import os
@@ -152,6 +153,9 @@ def add_log(conn, it, status, reason, owner, note, at=None):
     )
 
 
+SWEEPS = []  # items moved to done; main sweeps them once the command has committed
+
+
 def set_status(root, conn, it, status, reason=None, owner=None, note="", pr=None, evidence=None, drop_pr=()):
     status, reason = checked(status, reason)
     if missing := [u for u in drop_pr if u not in it.get("pr", "").split()]:
@@ -177,6 +181,7 @@ def set_status(root, conn, it, status, reason=None, owner=None, note="", pr=None
     add_log(conn, it, status, reason, it["owner"], note, it["since"])
     if status == "done":
         unblocked(conn, it["id"])
+        SWEEPS.append(it)
 
 
 def unblocked(conn, done_id):
@@ -433,6 +438,7 @@ def cmd_rename(root, conn, args):
 
 
 def land(root, conn, it, sha):
+    it["landed"] = sha
     conn.execute(
         "update item set landed = ? where topic = ? and block = ? and id = ?", (sha, it["topic"], it["block"], it["id"])
     )
@@ -778,28 +784,143 @@ def holds_scope(path, scoped):
     return any(k == path or k.startswith(path + os.sep) for k in scoped)
 
 
-def cmd_prune(root, conn, args):
-    """Moves to the Trash the screenshots, large binaries and scratch folders of work done --days ago, unless named or the only proof."""
-    art, its = os.path.join(root, "artifacts"), boardq.items(conn)
+def doc_text(root, extra=()):
+    """The markdown under the workspace's docs/ and .claude/, its root notes and the extra files, url-decoded."""
     ws = os.path.dirname(os.path.dirname(os.path.abspath(root)))
     sources = glob.glob(os.path.join(ws, "docs", "**", "*.md"), recursive=True)
     sources += glob.glob(os.path.join(ws, ".claude", "**", "*.md"), recursive=True) + glob.glob(
         os.path.join(ws, "*.md")
     )
-    text = urllib.parse.unquote(
-        "\n".join(pathlib.Path(p).read_text(encoding="utf-8", errors="ignore") for p in sources if os.path.isfile(p))
+    return urllib.parse.unquote(
+        "\n".join(
+            pathlib.Path(p).read_text(encoding="utf-8", errors="ignore")
+            for p in [*sources, *extra]
+            if os.path.isfile(p)
+        )
     )
-    linked = {m.rstrip("/") for m in re.findall(r"artifacts/([^\s)\]\"'`>#]+)", text)}
-    names = set(re.findall(r"[\w.-]+\.(?:png|jpe?g|gif|webp)", text, re.I))
+
+
+def pins(root, its, text):
+    """The paths no cleanup takes: each item's `evidence:` target and every artifacts path the text links."""
+    art = os.path.join(root, "artifacts")
     pinned = [
         os.path.normpath(os.path.join(folder(root, it), it["evidence"].partition("#")[0]))
         for it in its
         if it["evidence"]
     ]
-    pinned += [os.path.join(art, x) for x in linked]
+    pinned += [os.path.join(art, m.rstrip("/")) for m in re.findall(r"artifacts/([^\s)\]\"'`>#]+)", text)]
+    return lambda p: any(p == x or p.startswith(x + os.sep) or x.startswith(p + os.sep) for x in pinned)
 
-    def kept(p):
-        return any(p == x or p.startswith(x + os.sep) or x.startswith(p + os.sep) for x in pinned)
+
+def trash_dir(prefix):
+    base = os.environ.get("BOARD_TRASH") or os.path.expanduser("~/.Trash")
+    os.makedirs(base, exist_ok=True)
+    return tempfile.mkdtemp(prefix=f"{prefix}-{datetime.datetime.now():%Y-%m-%d-%H%M%S}-", dir=base)
+
+
+def footprint(p):
+    if os.path.isdir(p) and not os.path.islink(p):
+        return sum(os.lstat(os.path.join(dp, f)).st_size for dp, _, fs in os.walk(p) for f in fs)
+    return os.lstat(p).st_size
+
+
+def to_trash(trash, art, p):
+    """Moves p into trash under its path below artifacts/."""
+    dest = os.path.join(trash, os.path.relpath(p, art))
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    try:
+        os.rename(p, dest)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        try:
+            shutil.move(p, dest)  # another disk: a copy, then a delete
+        except OSError:
+            if os.path.lexists(p) and os.path.lexists(dest):
+                shutil.rmtree(dest) if os.path.isdir(dest) and not os.path.islink(dest) else os.remove(dest)
+            raise
+
+
+RUN_CAPTURES = {".argv", ".args", ".prompt", ".cwd", ".usage", ".calls", ".progress", ".kbdir", ".mode", ".path"}
+BUILT = {".pyc", ".so", ".dylib", ".whl", ".o", ".zip", ".tar", ".tgz", ".7z"}
+NAMED_ONLY = {".py", ".sh", ".mjs", ".cjs", ".js", ".ts", ".tsx", ".jsx", ".rs", ".c", ".h", ".css", ".map", ".md"}
+GONE_DIRS = {"node_modules", "__pycache__", ".git", ".venv", "venv", "site-packages", "bin", *CACHES}
+
+
+def waste(p, it, names, text):
+    """True for a file a done item keeps no use for: a run capture, a build, an archive, OS litter, a landed patch,
+    code or a note nothing names, or a binary."""
+    f = os.path.basename(p)
+    ext = os.path.splitext(f)[1].lower()
+    if f == ".DS_Store" or ext in RUN_CAPTURES | BUILT:
+        return True
+    if ext in (".patch", ".diff"):
+        return bool(it["landed"])
+    if ext in NAMED_ONLY:
+        return f not in (names if re.fullmatch(r"[\w.-]+", f) else text)
+    if not os.path.isfile(p):
+        return False
+    try:
+        with open(p, "rb") as fh:
+            return fh.read(4) in BINARY_MAGIC
+    except OSError:
+        return False
+
+
+def sweep(root, conn, it):
+    """On done, moves to the Trash what the item folder holds beside evidence/ that is neither proof nor reusable."""
+    d, art = folder(root, it), os.path.join(root, "artifacts")
+    if not os.path.isdir(d):
+        return
+    its = boardq.items(conn)
+    nested = [k for k in scopes(root, its) if k.startswith(d + os.sep)]
+    ev = os.path.join(d, "evidence")
+    proof = [os.path.join(dp, f) for dp, _, fs in os.walk(ev) for f in fs]
+    proof = [p for p in proof if os.path.isfile(p) and os.path.getsize(p) < MB]
+    text = doc_text(root, proof)
+    names, kept = set(re.findall(r"[\w.-]+\.\w+", text)), pins(root, its, text)
+    take = []
+    for dp, ds, fs in os.walk(d):
+        for x in list(ds):
+            p = os.path.join(dp, x)
+            if p == ev or holds_scope(p, nested):
+                ds.remove(x)
+            elif (x in GONE_DIRS or x.startswith("scratch-")) and not kept(p):
+                ds.remove(x)
+                take.append(p)
+        take += [
+            os.path.join(dp, f)
+            for f in fs
+            if not os.path.islink(os.path.join(dp, f))
+            and not kept(os.path.join(dp, f))
+            and waste(os.path.join(dp, f), it, names, text)
+        ]
+    if not take:
+        return
+    trash, moved, size = trash_dir(f"board-done-{it['id'].replace('/', '-')}"), 0, 0
+    for p in take:
+        n = footprint(p)
+        try:
+            to_trash(trash, art, p)
+        except OSError as e:
+            print(f"warn: kept {os.path.relpath(p, art)}: {e}")
+            continue
+        moved, size = moved + 1, size + n
+        up = os.path.dirname(p)
+        while up != d and not os.listdir(up):
+            os.rmdir(up)
+            up = os.path.dirname(up)
+    print(f"swept: {moved} entries, {size // 1024} KB, to {trash}")
+
+
+def cmd_prune(root, conn, args):
+    """Moves to the Trash the screenshots, large binaries and scratch folders of work done --days ago, unless named or the only proof."""
+    art, its = os.path.join(root, "artifacts"), boardq.items(conn)
+    ws = os.path.dirname(os.path.dirname(os.path.abspath(root)))
+    text = doc_text(root)
+    linked = {m.rstrip("/") for m in re.findall(r"artifacts/([^\s)\]\"'`>#]+)", text)}
+    names = set(re.findall(r"[\w.-]+\.(?:png|jpe?g|gif|webp)", text, re.I))
+    kept = pins(root, its, text)
 
     def old(it):
         days = age(it)
@@ -840,23 +961,15 @@ def cmd_prune(root, conn, args):
         if gone and not left and not links_proof(d, it) and it["status"] == "done" and not it["reason"]:
             take = [p for p in take if p not in gone]
 
-    base = os.environ.get("BOARD_TRASH") or os.path.expanduser("~/.Trash")
     if args.yes and take:
-        os.makedirs(base, exist_ok=True)
-        trash = tempfile.mkdtemp(prefix=f"board-prune-{datetime.datetime.now():%Y-%m-%d-%H%M%S}-", dir=base)
+        trash = trash_dir("board-prune")
     size = 0
     for p in take:
-        rel = os.path.relpath(p, art)
-        n = (
-            sum(os.lstat(os.path.join(dp, f)).st_size for dp, _, fs in os.walk(p) for f in fs)
-            if os.path.isdir(p)
-            else os.path.getsize(p)
-        )
+        n = footprint(p)
         size += n
         if args.yes:
-            os.makedirs(os.path.dirname(os.path.join(trash, rel)), exist_ok=True)
-            shutil.move(p, os.path.join(trash, rel))
-        print(f"{'moved' if args.yes else 'would move'} {rel} ({n // 1024} KB)")
+            to_trash(trash, art, p)
+        print(f"{'moved' if args.yes else 'would move'} {os.path.relpath(p, art)} ({n // 1024} KB)")
     print(
         f"{'moved' if args.yes else 'would move'}: {len(take)} entries, {size // MB} MB"
         + (f", to {trash}" if args.yes and take else "")
@@ -983,6 +1096,11 @@ def main():
         boardq.drop(open(gone, encoding="utf-8").read().split("\n"))
     conn = db(r, write=args.cmd in ("add", "mv", "log", "rename", "land", "prs", "rm"))
     globals()["cmd_" + args.cmd](r, conn, args)
+    for it in SWEEPS:
+        try:
+            sweep(r, conn, it)
+        except OSError as e:
+            print(f"warn: {it['id']} not swept: {e}")
 
 
 if __name__ == "__main__":

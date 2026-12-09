@@ -7,6 +7,7 @@ The patch is `git diff HEAD -U0 -- <files>` with the other session's hunks delet
 """
 
 import argparse
+import difflib
 import importlib.util
 import os
 import pathlib
@@ -71,6 +72,18 @@ def staged(repo, path):
     return out.split()[1] if out else None
 
 
+def adds_only(cur, old, new):
+    base = pathlib.Path(old).read_bytes().splitlines(keepends=True)
+    # An empty base, a file each side adds, would pass as additions and stage a mix of the versions.
+    return bool(base) and all(
+        op in ("equal", "insert")
+        for side in (cur, new)
+        for op, *_ in difflib.SequenceMatcher(
+            None, base, pathlib.Path(side).read_bytes().splitlines(keepends=True), autojunk=False
+        ).get_opcodes()
+    )
+
+
 def sync_index(repo, base, commit, paths):
     """The shared index takes each committed path at HEAD, merged with what another session staged there."""
     left = []
@@ -101,6 +114,9 @@ def sync_index(repo, base, commit, paths):
                     )
                     files.append(str(p))
                 merged = subprocess.run(["git", "merge-file", "-p", *files], capture_output=True)
+                if merged.returncode and adds_only(*files):
+                    # Both sides only add lines at one place, as two appends to a log do: keep both.
+                    merged = subprocess.run(["git", "merge-file", "-p", "--union", *files], capture_output=True)
                 if merged.returncode:
                     left.append(path)
                     continue
@@ -154,7 +170,7 @@ def commit_own(repo, patch, message, base=None):
         )
     if left:
         print(
-            f"the index of {', '.join(left)} still holds another session's staging that does not merge; check git diff --cached",
+            f"the index of {', '.join(left)} still holds another session's staging that does not merge, and a commit of it would undo this commit there; merge it by hand and restage it",
             file=sys.stderr,
         )
     return commit

@@ -174,6 +174,20 @@ class ExpandVars(unittest.TestCase):
         self.assertRegex(out, r"> \$\w+")
 
 
+class PyTargets(unittest.TestCase):
+    targets = staticmethod(load_hook().py_targets)
+
+    def test_a_self_or_cyclic_name_resolves_to_its_literal(self):
+        # sub(p, ...) passed p back to itself: each call was a branch, 600 s of hook per heredoc
+        self_ref = "def sub(p, a):\n    open(p, 'w').write(a)\np = 'x.md'\n" + "sub(p, 'a')\n" * 40
+        self.assertEqual(self.targets(self_ref), {"x.md"})
+        cycle = "a = 'x.md'\na = b\nb = a\nopen(a, 'w')\n" + "b = a\n" * 40
+        self.assertEqual(self.targets(cycle), {"x.md"})
+
+    def test_a_name_with_no_known_value_stays_unknown(self):
+        self.assertEqual(self.targets("x = x\nopen(x, 'w')"), {None})
+
+
 class Push(unittest.TestCase):
     def test_a_push_that_sets_an_upstream_is_refused_once(self):
         for command in (
@@ -252,6 +266,21 @@ class Commit(unittest.TestCase):
             ("option before commit", "git -c user.name=t -C .workspace/.wt/sm-1 commit -m a", SOURCE),
             ("worktree in a variable", "W=/Users/x/alteos/.workspace/.wt/sm-1; git -C $W commit -m a", SOURCE),
             ("second commit of two", "git add -A && git commit -m x; git -C source/pay commit -m a", SOURCE),
+            ("own-hunk commit", "uv run ../agents/scripts/commit-own.py source/monorepo p.patch -m a", SOURCE),
+            ("own-hunk commit from a repo", "uv run /x/agents/scripts/commit-own.py . p -m a", SOURCE + "/source/p"),
+            ("own-hunk commit by python", "/usr/bin/python3 /x/commit-own.py source/m p -m a", SOURCE),
+            ("own-hunk commit, uv option", 'uv run --with x "/x/commit-own.py" source/m p -m a', SOURCE),
+            ("own-hunk commit, python option", "uv run python3 -I /x/commit-own.py source/m p -m a", SOURCE),
+            ("own-hunk commit, message first", "uv run /x/commit-own.py -m 'fix: a b' source/m p", SOURCE),
+            ("own-hunk commit under a prefix", "env X=1 /opt/homebrew/bin/uv run /x/commit-own.py source/m p", SOURCE),
+            ("own-hunk commit, joined option", "uv run /x/commit-own.py --message=fix source/m /tmp/p", SOURCE),
+            ("own-hunk commit, line break", "uv run /x/commit-own.py \\\n source/m p -m a", SOURCE),
+            ("own-hunk commit, message with ;", 'uv run /x/commit-own.py -m "fix(a): b; c" source/m p', SOURCE),
+            ("own-hunk commit, short option", "uv run /x/commit-own.py --mess 'a b' -m a > /tmp/l source/m p", SOURCE),
+            ("own-hunk commit, message over lines", "uv run /x/commit-own.py -m 'fix: a\n\nb' source/m p", SOURCE),
+            ("own-hunk commit, open quote after", "uv run /x/commit-own.py -m 'a b' source/m p && echo don't", SOURCE),
+            ("own-hunk commit, # in message", "uv run /x/commit-own.py -m fix#1 source/m p", SOURCE),
+            ("commit after a lint", "uv run ruff check /x/commit-own.py && git commit -m a", SOURCE + "/source/m"),
         ):
             with self.subTest(label):
                 sid = uuid.uuid4().hex
@@ -275,6 +304,11 @@ class Commit(unittest.TestCase):
         for label, command, cwd in (
             ("workspace repo", "git add .workspace/board/board.db && git commit -m 'chore(a): b'", SOURCE),
             ("agents repo", "git -C /Users/x/agents commit -m 'chore(a): b'", "/Users/x/agents"),
+            ("own-hunk commit in the agents repo", "uv run scripts/commit-own.py . p -m a", "/Users/x/agents"),
+            ("own-hunk script's help", "uv run /x/commit-own.py --help 2>&1 | head", "/Users/x/self/source/m"),
+            ("own-hunk script linted", "uv run ruff check /x/commit-own.py && git status", "/Users/x/self/source/m"),
+            ("own-hunk script read under timeout", "timeout 5 cat /x/commit-own.py source/m", SOURCE),
+            ("own-hunk script read", "grep -n main /x/commit-own.py source/m", SOURCE),
             ("commit only in a heredoc", "cat > n.md <<'EOF'\ngit commit -m x\nEOF", "/Users/x/self/source/monorepo"),
         ):
             with self.subTest(label):
@@ -496,6 +530,7 @@ class SelfReview(unittest.TestCase):
 
     EDIT = use("Edit", file_path="/w/src/a.ts", old_string="a", new_string="b")
     WALK = use("Read", file_path="/w/.workspace/self-review/checklist.md")
+    CALLERS = use("Bash", command='cd /w && uv run "$HOME"/workspace/agents/scripts/diff-callers.py')
     REVIEWER = {"subagent_type": "reviewer", "prompt": "review the diff"}
 
     def test_a_review_after_a_code_edit_with_no_walk_is_refused_once(self):
@@ -533,16 +568,65 @@ class SelfReview(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("self-review/checklist.md", err)
 
-    def test_a_walk_after_the_last_code_edit_lets_the_review_through(self):
+    def test_a_walk_and_a_caller_search_after_the_last_code_edit_let_the_review_through(self):
         for label, walk in (
             ("read", self.WALK),
             ("shell read", use("Bash", command="cat .workspace/self-review/checklist.md")),
         ):
             with self.subTest(label):
-                self.assertEqual(self.call(self.REVIEWER, [USER, self.EDIT, walk])[0], 0)
+                self.assertEqual(self.call(self.REVIEWER, [USER, self.EDIT, walk, self.CALLERS])[0], 0)
+
+    def test_a_walk_with_no_caller_search_is_refused_and_names_the_search(self):
+        code, err = self.call(self.REVIEWER, [USER, self.EDIT, self.WALK])
+        self.assertEqual(code, 2)
+        self.assertIn("diff-callers.py", err)
+        self.assertNotIn("the walk of", err)
+
+    def test_a_port_from_shell_needs_an_old_against_new_run(self):
+        read_old = use("Read", file_path="/w/bin/guard-git.sh")
+        write_new = use("Write", file_path="/w/bin/guard-git.py", content="x")
+        port = [USER, read_old, write_new, self.WALK, self.CALLERS]
+        code, err = self.call(self.REVIEWER, port)
+        self.assertEqual(code, 2)
+        self.assertIn("port-diff.py", err)
+        ran = use("Bash", command='uv run "$HOME"/workspace/agents/scripts/port-diff.py --old a --new b --cases c')
+        self.assertEqual(self.call(self.REVIEWER, [*port, ran])[0], 0)
+
+    def test_a_mention_of_the_caller_search_is_not_a_run(self):
+        for cmd in ("git add scripts/diff-callers.py", "cat scripts/diff-callers.py"):
+            with self.subTest(cmd):
+                code, err = self.call(self.REVIEWER, [USER, self.EDIT, self.WALK, use("Bash", command=cmd)])
+                self.assertEqual(code, 2)
+
+    def test_a_port_read_in_any_order_or_by_shell_needs_an_old_against_new_run(self):
+        for label, calls in (
+            (
+                "written first",
+                [use("Write", file_path="/w/bin/x.py", content="x"), use("Read", file_path="/w/bin/x.sh")],
+            ),
+            (
+                "read by cat",
+                [use("Bash", command="cat /w/bin/x.sh"), use("Write", file_path="/w/bin/x.py", content="x")],
+            ),
+            (
+                "hyphen to underscore",
+                [use("Read", file_path="/w/bin/x-y.sh"), use("Write", file_path="/w/bin/x_y.py", content="x")],
+            ),
+        ):
+            with self.subTest(label):
+                code, err = self.call(self.REVIEWER, [USER, *calls, self.WALK, self.CALLERS])
+                self.assertEqual(code, 2)
+                self.assertIn("port-diff.py", err)
+
+    def test_a_python_file_with_no_shell_original_needs_no_port_run(self):
+        read_other = use("Read", file_path="/w/bin/other.sh")
+        write_new = use("Write", file_path="/w/bin/guard-git.py", content="x")
+        self.assertEqual(self.call(self.REVIEWER, [USER, read_other, write_new, self.WALK, self.CALLERS])[0], 0)
 
     def test_a_code_edit_after_the_walk_needs_a_new_walk(self):
-        self.assertEqual(self.call(self.REVIEWER, [USER, self.WALK, self.EDIT])[0], 2)
+        self.assertEqual(self.call(self.REVIEWER, [USER, self.WALK, self.CALLERS, self.EDIT])[0], 2)
+        shell_edit = use("Bash", command="sed -i '' 's/a/b/' /w/src/a.ts")
+        self.assertEqual(self.call(self.REVIEWER, [USER, self.WALK, self.CALLERS, shell_edit])[0], 2)
 
     def test_no_code_edit_or_no_checklist_or_another_agent_passes(self):
         doc_edit = use("Edit", file_path="/w/docs/a.md", old_string="a", new_string="b")

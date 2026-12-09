@@ -4,7 +4,6 @@ straight from the workspace, so a board write generates nothing but board.html."
 import collections
 import os
 import re
-import stat
 
 FILE_CAP = 100  # files listed per item
 SKIP_DIRS = {".terraform", "Code Cache", "Cache_Data", "GPUCache", "node_modules", ".git"}
@@ -16,28 +15,32 @@ def skipped(n):
 
 
 def files(top):
-    """Every regular file at or under top, sorted, as (path, stat); a socket, a FIFO or a dangling link is no file."""
-    out = []
-    walk = os.walk(top) if os.path.isdir(top) else [(os.path.dirname(top), [], [os.path.basename(top)])]
-    for p, ds, fs in walk:
-        ds[:] = sorted(d for d in ds if not skipped(d))
-        for f in sorted(fs):
-            path = os.path.join(p, f)
-            try:
-                st = os.stat(path)
-            except OSError:  # a dangling link, or a file gone mid-walk
-                continue
-            if not skipped(f) and stat.S_ISREG(st.st_mode):
-                out.append((path, st))
+    """Every regular file at or under top, sorted, each folder's files before its subfolders; a socket, a FIFO or a
+    dangling link is no file. Read from the directory entries, so only a symlink costs a stat."""
+    if not os.path.isdir(top):
+        return [top] if not skipped(os.path.basename(top)) and os.path.isfile(top) else []
+    try:
+        with os.scandir(top) as it:
+            es = sorted((e for e in it if not skipped(e.name)), key=lambda e: e.name)
+    except OSError:  # a folder gone mid-walk
+        return []
+    out = [e.path for e in es if e.is_file()]
+    for e in es:
+        if e.is_dir(follow_symlinks=False):
+            out += files(e.path)
     return out
 
 
 def grouped(found, base):
     """The files as {folder: [[name, size], ...]}, each folder relative to base and '' for base itself."""
     out = collections.defaultdict(list)
-    for p, st in found:
+    for p in found:
+        try:
+            size = os.stat(p).st_size
+        except OSError:  # a file gone mid-walk
+            continue
         rel = os.path.relpath(p, base)
-        out[os.path.dirname(rel)].append([os.path.basename(rel), st.st_size])
+        out[os.path.dirname(rel)].append([os.path.basename(rel), size])
     return out
 
 
@@ -70,16 +73,15 @@ def build(root, conn, items, folder):
         if outside and outside not in shared:
             far = files(ev)
             shared[outside] = [grouped(far[:FILE_CAP], ws), max(len(far) - FILE_CAP, 0)]
-        is_ev = lambda p: (
-            p.startswith(os.path.join(d, "evidence") + os.sep) or (ev and (p == ev or p.startswith(ev + os.sep)))
-        )
-        listed = sorted(found, key=lambda f: not is_ev(f[0]))[:FILE_CAP]
-        proofs, shown = (sum(1 for f in fs if is_ev(f[0])) for fs in (found, listed))
+        prefixes = (os.path.join(d, "evidence") + os.sep,) + ((ev + os.sep,) if ev else ())
+        is_ev = lambda p: p.startswith(prefixes) or p == ev
+        listed = sorted(found, key=lambda f: not is_ev(f))[:FILE_CAP]
+        proofs, shown = (sum(1 for f in fs if is_ev(f)) for fs in (found, listed))
         unlisted = [proofs - shown, len(found) - proofs - (len(listed) - shown)]
         det = dict(
             folder=os.path.relpath(d, ws),
-            evidence=grouped([f for f in listed if is_ev(f[0])], d),
-            artifacts=grouped([f for f in listed if not is_ev(f[0])], d),
+            evidence=grouped([f for f in listed if is_ev(f)], d),
+            artifacts=grouped([f for f in listed if not is_ev(f)], d),
             linked=outside,
             more=unlisted if any(unlisted) else None,
             docs=[],

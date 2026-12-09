@@ -29,12 +29,7 @@ ok "$(c run.1)" 1 "a check failing before the run stops it"
 ok "$(grep -c 'fails before the run' "$T/out")" 1 "the stop names the failing check"
 rmdir "$R/junk"
 
-ok "$(c run.1)" 3 "prune entries with no --yes stop the run"
-ok "$(grep -c '^ASK: board prune would move 1 entries' "$T/out")" 1 "the stop prints the ask with the totals"
-ok "$(test -f "$EV/shot.png" && echo kept)" kept "nothing moves without --yes"
-ok "$(st run.1)" "in progress" "the item stays in progress"
-
-ok "$(c run.1 --yes)" 0 "--yes runs the whole pass"
+ok "$(c run.1)" 0 "the whole pass, prune included, runs with no approval flag"
 ok "$(test -f "$EV/shot.png" || echo moved)" moved "the screenshot left the board"
 ok "$(find "$T/trash" -name shot.png | wc -l | tr -d ' ')" 1 "the screenshot sits in the Trash folder"
 ok "$(test -f "$EV/test-run.md" && echo kept)" kept "the only proof stays"
@@ -50,7 +45,7 @@ done
 ok "$(st run.1)" done "the item closes done"
 ok "$(b show run.1 | grep -c 'done.*board prune: moved: 1 entries')" 1 "the done log line carries the summary"
 
-ok "$(c run.1 --yes; grep -c 'nothing to move' "$T/out")" "0
+ok "$(c run.1; grep -c 'nothing to move' "$T/out")" "0
 1" "a re-run with nothing to prune still passes"
 rm -rf "$T"
 [ "$fail" = 0 ] && echo PASS

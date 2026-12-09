@@ -1,5 +1,5 @@
 #!/usr/bin/env -S uv run --script
-"""Board gate: a Bash write of a code file under a source tree is refused; an Edit or a Write of a code file in a git tree whose branch names a ticket
+"""Board gate: a Bash write of a code, style or markup file under a source tree is refused; an Edit or a Write of a code file in a git tree whose branch names a ticket
 needs an open board item holding that id, and one for an item sized M or L needs a `design*` file in its item or block folder (skills/board/SKILL.md)."""
 
 import importlib.util, json, os, re, sqlite3, subprocess, sys
@@ -53,6 +53,7 @@ DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
 OPEN = ("in progress", "in review")
 SOURCE_ROOT = re.compile(r"/(?:source|\.workspace/\.wt|bench)/|/workspace/agents/")
 GENERATED = re.compile(r"/(?:node_modules|dist|build|coverage|\.next)/")
+STYLE = re.compile(r"\.(css|scss|less|html|vue|svelte)$")
 PWD = re.compile(r"\$\{PWD\}|\$PWD\b|\$\(pwd\)|`pwd`")
 SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 # an unset variable: a path holding it stays unknown, never the hook's own environment
@@ -213,7 +214,7 @@ def statement(dod, part, here, out, bodies, depth):
     for t in (t for t in found if t):
         p = os.path.expanduser(os.path.expandvars(t.strip("()`").replace(HELD_PWD, here or UNKNOWN)))
         # a variable still unset here gets its value only at run time
-        if dod.CODE.search(p) and "$" not in p and "\0" not in p and (here or os.path.isabs(p)):
+        if (dod.CODE.search(p) or STYLE.search(p)) and "$" not in p and "\0" not in p and (here or os.path.isabs(p)):
             # no normpath: the kernel resolves a `..` after a symlink physically, and main's realpath does the same
             out.add(os.path.join(here or "/", p))
     return here

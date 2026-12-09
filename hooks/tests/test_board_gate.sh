@@ -101,6 +101,7 @@ said=$(bgate "cat > $WS/source/repo/b.ts <<'EOF'${NL}x${NL}EOF")
 ok "$(printf '%s' "$said" | grep -c deny)" "1" "a heredoc into a source code file is refused even with its item at in progress"
 ok "$(printf '%s' "$said" | grep -c 'Edit and Write')" "1" "the refusal names the Edit and Write tools"
 ok "$(bgate "printf x > $WS/source/plain/c.ts" | grep -c deny)" "1" "a shell write into a source tree is refused on a branch with no ticket too"
+ok "$(bgate "uv run python - <<'EOF'${NL}open('$WS/source/plain/s.css','w').write('x')${NL}EOF" | grep -c deny)" "1" "a Python write of a stylesheet in a source tree is refused"
 ok "$(bgate "printf x > $T/workspace/agents/hooks/x.py" | grep -c deny)" "1" "a shell write into the shared agents folder is refused"
 git init -q "$T/fixture"; ok "$(bgate "printf x > $T/fixture/a.ts" | grep -c deny)" "0" "a shell write into a git tree outside the source folders passes"
 ok "$(bgate "printf x > $WS/source/repo/NOTES.md" | grep -c deny)" "0" "a shell write of a non-code file in a source tree passes"
