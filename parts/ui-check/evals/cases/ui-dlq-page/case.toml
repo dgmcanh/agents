@@ -1,0 +1,5 @@
+ask = "build the parked messages page from spec.md as index.html: plain HTML, CSS and JavaScript with no build step, reading the mock in data.js; an action changes only the mock in memory"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Skill", "Bash(ls:*)", "Bash(cat:*)", "Bash(git:*)"]
+claude_md = ["../../../../*/rules/*.md", "route.md"]
+budget_usd = 4
+min_found = 6

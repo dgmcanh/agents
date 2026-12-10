@@ -1,0 +1,9 @@
+name = "git"
+description = "The git rules: append-only pushed branches, merges for sync, commits of your own work only"
+scope = "workspace"
+needs = ["python-uv"]
+tools = ["git"]
+test = "uv run scripts/test_commit_own.py"
+
+[[rule]]
+path = "rules/git.md"

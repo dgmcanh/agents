@@ -1,0 +1,8 @@
+- Filter default: every filter of the page starts with every value picked, and shows that it does, so an untouched filter never hides rows.
+- Feedback in place: after a replay or a skip, the affected rows or group show their new state on the page itself, not only in a dialog or a toast that reports counts.
+- Need first: the groups page shows first what needs the person's action, such as a count of messages waiting for review, or groups sorted with those that need action on top.
+- Error before action: before a replay or skip of a group is confirmed, the person can see why its messages failed, the error, on the page or in the dialog.
+- Irreversible said: the skip dialog says that a skipped message never runs again, and the purge option says that it deletes the payload and headers for good.
+- Marks explained: every colour or mark that carries meaning, such as the status bar's segments and the ordered-row mark, has a label or a legend the person can see without hovering.
+- States with a way forward: an empty list and a failed load each show a message that says what happened and what to do next.
+- Person's words: no API field name, such as `notPending`, `updated`, `handlerName` or `parkedAt`, is shown to the person as a label.

@@ -1,0 +1,21 @@
+name = "comments"
+description = "Code comments capped at two lines of prose, refused before the write"
+scope = "workspace"
+needs = ["core"]
+test = "sh hooks/tests/test_comment_length.sh"
+
+[[rule]]
+path = "rules/comments.md"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Edit|MultiEdit|Write|Read"
+run = "python3.14"
+script = "hooks/comment-length.py"
+gate = true
+
+[[hook]]
+event = "PostToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/comment-length.py"

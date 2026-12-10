@@ -1,0 +1,16 @@
+name = "housekeeping"
+description = "Freeing disk and removing what work left: workspace cleanup, project and Mac app removal, backups"
+scope = "workspace"
+needs = ["board"]
+
+[[skill]]
+path = "skills/workspace-cleanup"
+
+[[skill]]
+path = "skills/remove-project"
+
+[[skill]]
+path = "skills/mac-uninstall"
+
+[[skill]]
+path = "skills/backup"

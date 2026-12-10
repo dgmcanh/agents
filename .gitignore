@@ -1,3 +1,4 @@
 # Python bytecode from hooks and skill scripts
 __pycache__/
 *.pyc
+.DS_Store

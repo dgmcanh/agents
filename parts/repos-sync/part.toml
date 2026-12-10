@@ -1,0 +1,9 @@
+name = "repos-sync"
+description = "Sync every source checkout, bring open pull requests up to their base, prune merged branches"
+scope = "workspace"
+needs = ["python-uv", "git"]
+tools = ["gh", "git"]
+test = "uv run scripts/repos-sync/test_repos_sync.py"
+
+[[skill]]
+path = "skills/repos-sync"

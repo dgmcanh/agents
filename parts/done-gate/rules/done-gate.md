@@ -1,0 +1,4 @@
+# The Definition of Done and the work size, enforced at a push, a pull request, a review spawn, a status cell and a done claim
+
+- **Nothing is done until its Definition of Done holds.** `.claude/parts/done-gate/docs/definition-of-done.md` is the stop point of every unit you hand over: a code change, a test result, a defect, a doc, anything that leaves the machine, a finished job, a handover. Read its section before you mark, push, open or report done, meet every item yourself, and report only the items not met. `.claude/parts/done-gate/hooks/dod-gate.py` enforces it at the points that doc names.
+- **Size the work first.** `.claude/parts/done-gate/docs/work-size.md` gives the size, `S`, `M` or `L`, by the shape of the change, never by time; the size decides the design note and the independent checks `definition-of-done.md` names. Every size runs in this one session. Re-size when the work grows.

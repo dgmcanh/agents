@@ -1,0 +1,14 @@
+# Changing, syncing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass
+
+- **A lesson about how agents work is fixed by the session that meets it, with no ask.** The lesson is what would have saved this session a round: a gate that refused a call its rule does not ban, the gate that checks your own turn included, a skill that did not load when its job came up, a rule you broke that a gate, the tester or the reviewer caught, the user correcting how you work, a trap hit a second time. Run the pass in `.claude/parts/harness/docs/harness-lesson.md` yourself, at once when the lesson blocks the item in hand and otherwise before you report; the reply names each change with its commit, and never asks "do you want me to fix the hook?". A subagent reports the lesson to its caller instead.
+
+## Where a new rule goes
+
+Before you write a rule, a skill or a reference doc, test it once: does it name a repository, a service, a tracker, a project key, a local env, a board, a vendor, or a language stack that belongs to one workspace only?
+
+- **No** — it goes in a part of the `agents` source, which every workspace with that part on loads once `handbook apply` writes it: a standing rule in the part's `rules/`, a doc runbook in its `docs/`, a shared skill in its `skills/`, a reference file under that skill's own `references/`.
+- **Yes** — it goes in a part of that workspace's own source, or in its own `CLAUDE.md` or `docs/`.
+
+**One owner, one wording: never copy a rule into more than one file.** A workspace file that bends a shared rule states only the bend and names the rule it bends.
+
+**Load the `writing` skill before you write or edit a rule file** — this file, a workspace `CLAUDE.md`, `.claude/parts/writing/docs/doc-rules.md`, a `SKILL.md`, a hook's message. Its `references/rules-for-agents.md` owns how a rule is written, gated and sized.

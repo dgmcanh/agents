@@ -1,0 +1,14 @@
+name = "testing"
+description = "Test design and the manual test run every change passes before hand-back"
+scope = "workspace"
+tools = ["agent-browser"]
+docs = ["docs/test-case-reference.md"]
+
+[[skill]]
+path = "skills/test-design"
+
+[[skill]]
+path = "skills/manual-test"
+
+[[rule]]
+path = "rules/testing.md"

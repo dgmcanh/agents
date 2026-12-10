@@ -1,0 +1,243 @@
+#!/usr/bin/env -S uv run --script
+"""Owner of the React + Tailwind rule: Tailwind classes are written inline, never held in a constant.
+
+PreToolUse on Edit/MultiEdit/Write refuses a write that adds `const X = 'flex h-4 …'`, a constant built with `cn(…)` or
+a map of class strings, to a .tsx or .jsx file, or to a .ts or .js file of a project whose package.json declares
+tailwindcss; it states the rule once per session on the first such Read.
+PostToolUse on Bash blocks on the lines a shell write added. Fails open on any internal error.
+"""
+
+import json, os, re, sys, tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
+from _common import added_lines, command_started, generated, in_scope, touched  # noqa: E402
+
+FILES = re.compile(r"\.(tsx|jsx|ts|mts|cts|js|mjs|cjs)$")
+JSX = re.compile(r"\.(tsx|jsx)$")
+SKIP_PARTS = ("node_modules", ".git", "dist", "build", "vendor", "fixture", "fixtures")
+DECL = re.compile(r"^(\s*)(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+?)?=(?!=)\s*(.*)$")
+# a function or component, whose own declarations match on their own lines, or a cva / tailwind-variants recipe
+FUNC = re.compile(
+    r"^(?:async\s+)?(?:function\b|(?:\([^)]*\)|\w+)\s*(?::\s*[^=]+)?=>|(?:React\.)?(?:memo|forwardRef)\s*(?:<.*>)?\s*\(|(?:cva|tv)\s*\()"
+)
+# className="…", className={cn(…)} or { headerClassName: '…' }: classes handed to an element or a component API inline
+CLASS_KEY = re.compile(r"\b\w*[cC]lass(?:Name)?s?\s*[=:]\s*")
+LITERAL = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`((?:[^`\\]|\\.)*)`")
+TOKEN = re.compile(r"^!?-?[a-z][a-z0-9.-]*(?:-\[[^\s\]]+\])?(?:/[\w.%\[\]-]+)?!?$")
+STANDALONE = set(
+    "flex grid block inline inline-block inline-flex inline-grid hidden contents relative absolute fixed sticky static "
+    "truncate underline italic uppercase lowercase capitalize border rounded shadow outline ring grow shrink container "
+    "sr-only transition visible invisible antialiased isolate table".split()
+)
+PREFIXES = tuple(
+    "bg- text- font- p- px- py- pt- pb- pl- pr- ps- pe- m- mx- my- mt- mb- ml- mr- ms- me- w- h- size- min-w- min-h- "
+    "max-w- max-h- gap- space-x- space-y- flex- grid- col- row- items- justify- content- self- place- rounded- border- "
+    "ring- shadow- outline- opacity- z- top- bottom- left- right- inset- overflow- leading- tracking- whitespace- "
+    "break- duration- ease- delay- transition- animate- cursor- pointer-events- select- fill- stroke- object- aspect- "
+    "order- basis- divide- from- via- to- translate- scale- rotate- origin- line-clamp- decoration- backdrop- blur- "
+    "list- align- shrink- grow- appearance- accent- caret- scroll- snap- touch- will-change- columns- indent-".split()
+)
+
+
+def classy(text):
+    """True when a string reads as a Tailwind class list: shaped like utilities, mostly known ones."""
+    tokens = re.sub(r"\$\{[^}]*\}", " ", text).split()
+    if len(tokens) < 2:
+        return False
+    known = 0
+    for tok in tokens:
+        base = re.split(r":(?![^\[]*\])", tok)[-1]
+        if not TOKEN.match(base):
+            return False
+        base = base.lstrip("!-")
+        known += base in STANDALONE or base.startswith(PREFIXES)
+    return known >= 2 and known >= 0.8 * len(tokens)
+
+
+def nesting(text):
+    return sum(text.count(c) for c in "([{") - sum(text.count(c) for c in ")]}")
+
+
+def initializer(lines, i, indent, rest):
+    """The line numbers (0-based) a declaration's value spans: deeper-indented lines after it, plus its closing line."""
+    span = [i]
+    flat = LITERAL.sub("''", rest).rstrip()
+    if (
+        flat
+        and nesting(flat) <= 0
+        and "`" not in flat
+        and not flat.endswith(("=>", "?", ":", "&&", "||", "+", ",", "="))
+    ):
+        return span
+    for j in range(i + 1, len(lines)):
+        line = lines[j]
+        if not line.strip():
+            continue
+        lead = len(line) - len(line.lstrip())
+        if lead <= len(indent):
+            if line.lstrip()[:1] in "}])`'\"":
+                span.append(j)
+            break
+        span.append(j)
+    return span
+
+
+def literals(lines, span):
+    """Line indexes of class-like literals in the value, outside any class prop or key."""
+    out, depth, pending = [], 0, False
+    for j in span:
+        line = lines[j]
+        if pending:
+            pending = not line.rstrip().endswith(",") and line.lstrip()[:1] not in "}])"
+            continue
+        if depth == 0 and (m := CLASS_KEY.search(line)):
+            tail = LITERAL.sub("''", line[m.end() :])
+            depth = max(0, nesting(tail))
+            pending = not depth and not tail.strip()
+            continue
+        if depth:
+            depth = max(0, depth + nesting(LITERAL.sub("''", line)))
+            continue
+        for m in LITERAL.finditer(line):
+            if classy(next(g for g in m.groups() if g is not None)):
+                out.append(j)
+                break
+    return out
+
+
+def offences(text, only=None):
+    """[(line number, line)] of each declaration that holds Tailwind classes; only= limits to those line numbers."""
+    lines = text.splitlines()
+    found = {}
+    for i, line in enumerate(lines):
+        m = DECL.match(line)
+        if not m:
+            continue
+        indent, _, rest = m.groups()
+        if FUNC.match(rest):
+            continue
+        span = initializer(lines, i, indent, rest)
+        if only is not None and not set(j + 1 for j in span) & only:
+            continue
+        if literals(lines, span):
+            found[i + 1] = line
+    return sorted(found.items())
+
+
+RULE = (
+    "React + Tailwind rule, enforced on every .tsx and .jsx write, and on .ts and .js in a Tailwind project: never put Tailwind classes in a constant — a string "
+    "(`const HOVER_CLASSES = 'bg-red-500 h-4 flex'`), a `cn(…)` result, or a map of variant to classes "
+    "(`const TONES: Record<Tone, string> = {…}`), since the reader must then look elsewhere to see the element. Write "
+    "them in the element's className; a long list or a conditional class goes through the class helper, inline: "
+    "`className={cn('flex h-4 items-center gap-2', isOpen && 'bg-red-500', tone === 'muted' && 'text-onyx-70', className)}`. "
+    "Use the helper the project has (cn, cx, clsx, classnames); where it has none, add the clsx and tailwind-merge "
+    "packages and shadcn/ui's helper, `export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs))`. Classes "
+    "repeated across elements become a component. A cva or tailwind-variants (tv) recipe stays allowed, as does a class "
+    "prop handed to a component API (`{ label: 'Name', className: 'font-semibold' }`). Leave existing class constants "
+    "alone unless the ask touches them."
+)
+
+
+def refusal(path, found):
+    where = "; ".join(f"line {n}: {line.strip()[:100]}" for n, line in found)
+    return f"Refused: {path} adds a constant that holds Tailwind classes ({where}). {RULE}"
+
+
+def remind_once(data):
+    marker = os.path.join(tempfile.gettempdir(), "claude-tailwind-%s" % re.sub(r"\W", "", data.get("session_id", "")))
+    if os.path.exists(marker):
+        return
+    open(marker, "w").close()
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": RULE}}))
+
+
+def tailwind_project(path):
+    """True when a package.json from the file's folder up to its repo root declares tailwindcss."""
+    d = os.path.dirname(os.path.abspath(path))
+    while True:
+        try:
+            if '"tailwindcss"' in open(os.path.join(d, "package.json"), encoding="utf-8").read():
+                return True
+        except OSError:
+            pass
+        if os.path.exists(os.path.join(d, ".git")) or os.path.dirname(d) == d:
+            return False
+        d = os.path.dirname(d)
+
+
+def skip(path):
+    parts = path.replace("\\", "/").split("/")
+    if not FILES.search(path) or not in_scope(path) or any(p in SKIP_PARTS or p.startswith(".next") for p in parts):
+        return True
+    # a .ts or .js file outside a Tailwind project holds no class lists, whatever its strings look like
+    return not JSX.search(path) and not tailwind_project(path)
+
+
+def new_lines(before, after):
+    """1-based line numbers of after that before does not hold, matched by their stripped text."""
+    old = {l.strip() for l in before.splitlines()}
+    return {n for n, l in enumerate(after.splitlines(), 1) if l.strip() and l.strip() not in old}
+
+
+def pre(data):
+    ti = data.get("tool_input", {}) or {}
+    path = ti.get("file_path", "")
+    if skip(path):
+        return 0
+    if data.get("tool_name") == "Read":
+        remind_once(data)
+        return 0
+    try:
+        disk = open(path, encoding="utf-8", errors="replace").read()
+    except OSError:
+        disk = ""
+    after = ti["content"] if isinstance(ti.get("content"), str) else disk
+    for e in ([ti] if "new_string" in ti else []) + [e for e in (ti.get("edits") or []) if isinstance(e, dict)]:
+        old, new = e.get("old_string") or "", e.get("new_string") or ""
+        after = (
+            after.replace(old, new, -1 if e.get("replace_all") else 1) if old and old in after else after + "\n" + new
+        )
+    if generated(path, after):
+        return 0
+    found = offences(after, new_lines(disk, after))
+    if found:
+        print(refusal(path, found), file=sys.stderr)
+        return 2
+    remind_once(data)
+    return 0
+
+
+def post(data):
+    command = (data.get("tool_input", {}) or {}).get("command", "") or ""
+    cwd = data.get("cwd") or os.getcwd()
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+    reasons = []
+    for p in touched(command, cwd, project, FILES, skip, command_started(data)):
+        try:
+            text = open(p, encoding="utf-8", errors="replace").read()
+        except OSError:
+            continue
+        if generated(p, text):
+            continue
+        found = offences(text, added_lines(p))
+        if found:
+            reasons.append(refusal(os.path.relpath(p, project), found))
+    if reasons:
+        print(json.dumps({"decision": "block", "reason": " ".join(reasons)}))
+    return 0
+
+
+def main():
+    data = json.load(sys.stdin)
+    if data.get("hook_event_name") == "PostToolUse" or data.get("tool_name") == "Bash":
+        return post(data)
+    return pre(data)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        sys.exit(0)

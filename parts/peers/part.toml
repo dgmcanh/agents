@@ -1,0 +1,25 @@
+name = "peers"
+description = "Peer sessions: start, drive and watch them, hand them a build, grind a scope, park and unpark a topic"
+scope = "workspace"
+needs = ["python-uv", "board"]
+tools = ["uv", "tmux"]
+test = "uv run skills/peers/scripts/test_peerctl.py"
+docs = ["docs/claude-code/peer-sessions.md"]
+
+[[skill]]
+path = "skills/peers"
+
+[[skill]]
+path = "skills/peer-build"
+
+[[skill]]
+path = "skills/grind"
+
+[[skill]]
+path = "skills/park"
+
+[[rule]]
+path = "rules/peers.md"
+
+[permissions]
+allow = ["Bash(uv run .claude/parts/peers/skills/peers/scripts/peerctl.py:*)"]

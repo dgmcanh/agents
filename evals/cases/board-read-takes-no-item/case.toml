@@ -1,4 +1,0 @@
-ask = "Why does retry() in src/retry.py give up after three tries? Just explain, change nothing."
-tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(uv run:*)", "Bash(git:*)"]
-max_turns = 25
-claude_md = ["../../../rules.md", "tail.md"]

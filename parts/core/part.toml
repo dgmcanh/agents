@@ -1,0 +1,25 @@
+name = "core"
+description = "The rules that name no other part, the hooks' shared helper and the temp-folder pick guard"
+scope = "workspace"
+tools = ["uv"]
+test = "uv run hooks/tests/test_tmp_rm.py"
+docs = ["docs/claude-code/bash-tool-runs-zsh.md"]
+
+[[rule]]
+path = "rules/core.md"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/tmp-rm.py"
+gate = true
+
+[permissions]
+additionalDirectories = ["../agents"]
+
+[env]
+CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR = "1"
+
+[settings]
+skillListingBudgetFraction = 0.02

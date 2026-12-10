@@ -1,0 +1,21 @@
+name = "ui-check"
+description = "The usability and look pass of a rendered UI, and the UI rules stated on a session's first UI-file edit"
+scope = "workspace"
+needs = ["core", "testing"]
+test = "sh hooks/tests/test_ui_rules.sh"
+docs = ["docs/ui-check-reference.md"]
+
+[[skill]]
+path = "skills/ui-check"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Edit|MultiEdit|Write|Read"
+run = "python3.14"
+script = "hooks/ui-rules.py"
+
+[[hook]]
+event = "PostToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/ui-rules.py"

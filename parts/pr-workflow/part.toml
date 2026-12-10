@@ -1,0 +1,8 @@
+name = "pr-workflow"
+description = "How many pull requests, what happens before one opens, its description, and that a person merges"
+scope = "workspace"
+tools = ["gh"]
+docs = ["docs/pr-workflow.md", "docs/claude-code/ship-and-steward.md"]
+
+[[rule]]
+path = "rules/pr-workflow.md"

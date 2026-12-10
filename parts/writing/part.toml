@@ -1,0 +1,39 @@
+name = "writing"
+description = "How a text a person reads is built: the writing skill's references, the doc rules and the no-counting guard"
+scope = "workspace"
+needs = ["core"]
+test = "sh hooks/tests/test_no_counting.sh"
+docs = ["docs/doc-rules.md", "docs/plain-english-example.md"]
+
+[[skill]]
+path = "skills/writing"
+
+[[rule]]
+path = "rules/writing.md"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Edit|MultiEdit|Write|Read"
+run = "python3.14"
+script = "hooks/no-counting.py"
+gate = true
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/no-counting.py"
+gate = true
+
+[[hook]]
+event = "PreToolUse"
+matcher = "mcp__claude_ai_Slack__.*"
+run = "python3.14"
+script = "hooks/no-counting.py"
+gate = true
+
+[[hook]]
+event = "PostToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/no-counting.py"

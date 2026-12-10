@@ -1,0 +1,12 @@
+name = "git-guard"
+description = "Refuses a pull request merge, --no-verify, a bare stash pop and a commit line that is not Conventional Commits"
+scope = "workspace"
+needs = ["git"]
+test = "sh hooks/tests/test_git_guard.sh"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/git-guard.py"
+gate = true

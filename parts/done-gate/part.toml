@@ -1,0 +1,36 @@
+name = "done-gate"
+description = "The Definition of Done and the work size, enforced at a push, a pull request, a review spawn, a status cell and a done claim"
+scope = "workspace"
+needs = ["core", "testing", "board"]
+test = "uv run hooks/tests/test_dod_gate.py"
+docs = ["docs/definition-of-done.md", "docs/work-size.md", "docs/confidence.md", "docs/llm-confidence-reference.md"]
+
+[[rule]]
+path = "rules/done-gate.md"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Agent"
+run = "python3.14"
+script = "hooks/dod-gate.py"
+gate = true
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/dod-gate.py"
+gate = true
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Edit|MultiEdit|Write|Read"
+run = "python3.14"
+script = "hooks/dod-gate.py"
+gate = true
+
+[[hook]]
+event = "Stop"
+run = "python3.14"
+script = "hooks/dod-gate.py"
+gate = true

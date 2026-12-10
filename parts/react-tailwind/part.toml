@@ -1,0 +1,21 @@
+name = "react-tailwind"
+description = "React, Tailwind and TypeScript rules: no class constants, date-fns for date math"
+scope = "workspace"
+needs = ["core"]
+test = "uv run hooks/tests/test_tailwind_classes.py"
+
+[[rule]]
+path = "rules/react-tailwind.md"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Edit|MultiEdit|Write|Read"
+run = "python3.14"
+script = "hooks/tailwind-classes.py"
+gate = true
+
+[[hook]]
+event = "PostToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/tailwind-classes.py"

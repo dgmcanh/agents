@@ -1,0 +1,46 @@
+name = "harness"
+description = "Changing, syncing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass"
+scope = "workspace"
+needs = ["python-uv", "writing"]
+tools = ["uv", "claude", "handbook"]
+test = "sh hooks/tests/test_skill_lint.sh && sh hooks/tests/test_lookup_gate.sh && sh scripts/harness-learn/test_mine.sh && sh scripts/harness-learn/test_hook_bench.sh && uv run evals/test_run.py"
+docs = [
+  "docs/harness-lesson.md",
+  "docs/claude-code/instruction-loading.md",
+  "docs/claude-code/permission-prompt.md",
+  "docs/claude-code/rule-adherence-reference.md",
+  "docs/claude-code/test-a-rule-live.md",
+  "docs/claude-code/test-a-stop-hook-live.md",
+]
+
+[[skill]]
+path = "skills/harness-change"
+
+[[skill]]
+path = "skills/harness-learn"
+
+[[skill]]
+path = "skills/harness-sync"
+
+[[rule]]
+path = "rules/harness.md"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Edit|MultiEdit|Write|Read"
+run = "python3.14"
+script = "hooks/skill-lint.py"
+gate = true
+
+[[hook]]
+event = "PostToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/skill-lint.py"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Edit|MultiEdit|Write"
+run = "python3.14"
+script = "hooks/lookup-gate.py"
+gate = true

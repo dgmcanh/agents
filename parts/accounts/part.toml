@@ -1,0 +1,12 @@
+name = "accounts"
+description = "The Claude account launcher, its shell lines, and the second config folder linked to ~/.claude"
+scope = "user"
+test = "uv run scripts/claude-account/test_claude_account.py"
+docs = ["docs/claude-code/multi-account.md"]
+
+[[program]]
+name = "claude-account"
+path = "scripts/claude-account/claude-account"
+
+[shell]
+zsh = "shell/accounts.zsh"

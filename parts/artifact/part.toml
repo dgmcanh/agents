@@ -1,0 +1,9 @@
+name = "artifact"
+description = "HTML pages for a reader in the house style, kept local or published as an Artifact"
+scope = "workspace"
+
+[[skill]]
+path = "skills/artifact-write"
+
+[[rule]]
+path = "rules/artifact.md"

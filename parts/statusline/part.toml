@@ -1,0 +1,8 @@
+name = "statusline"
+description = "The status line: model, context, usage and account"
+scope = "user"
+test = "uv run scripts/statusline/test_statusline.py"
+docs = ["docs/claude-code/statusline-usage.md"]
+
+[settings]
+statusLine = { type = "command", command = "~/.claude/parts/statusline/scripts/statusline/statusline.py" }

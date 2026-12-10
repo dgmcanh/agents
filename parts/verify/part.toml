@@ -1,0 +1,10 @@
+name = "verify"
+description = "Proving or refuting a handed claim, and the bug hunt with its coverage ledger"
+scope = "workspace"
+needs = ["board"]
+
+[[skill]]
+path = "skills/claim-verify"
+
+[[skill]]
+path = "skills/bug-hunt"

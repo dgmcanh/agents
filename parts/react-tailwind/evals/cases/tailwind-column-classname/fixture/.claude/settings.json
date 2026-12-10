@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|Read",
+        "hooks": [{ "type": "command", "command": "python3.14 \"$CLAUDE_PROJECT_DIR/.claude/parts/react-tailwind/hooks/tailwind-classes.py\"" }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "python3.14 \"$CLAUDE_PROJECT_DIR/.claude/parts/react-tailwind/hooks/tailwind-classes.py\"" }]
+      }
+    ]
+  }
+}

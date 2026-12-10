@@ -1,0 +1,12 @@
+name = "usage-alert"
+description = "A weekly usage level the user opted into, told to the session that asked to park there"
+scope = "workspace"
+test = "sh hooks/tests/test_usage_alert.sh"
+
+[[rule]]
+path = "rules/usage-alert.md"
+
+[[hook]]
+event = "PostToolUse"
+run = "python3.14"
+script = "hooks/usage-alert.py"

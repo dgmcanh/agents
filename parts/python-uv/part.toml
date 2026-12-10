@@ -1,0 +1,17 @@
+name = "python-uv"
+description = "Python through uv on the pinned CPython: the python shim first on the PATH, the pin and the ruff config"
+scope = "workspace"
+tools = ["uv", "python3.14"]
+test = "sh bin/tests/test_python_shim.sh"
+bin = "bin"
+
+[[rule]]
+path = "rules/python-uv.md"
+
+[[file]]
+path = ".python-version"
+at = ".python-version"
+
+[[file]]
+path = "ruff.toml"
+at = "ruff.toml"

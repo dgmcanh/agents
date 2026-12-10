@@ -1,0 +1,34 @@
+name = "rust-tauri"
+description = "Rust and Tauri builds that do not fill the disk: the cargo profile, the target cap and the build guards"
+scope = "workspace"
+needs = ["core", "python-uv"]
+tools = ["cargo"]
+test = "uv run skills/tauri-builds/scripts/test_targets.py"
+
+[[skill]]
+path = "skills/tauri-builds"
+
+[[file]]
+path = "skills/tauri-builds/assets/cargo-config.toml"
+at = ".cargo/config.toml"
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/cargo-target.py"
+gate = true
+
+[[hook]]
+event = "PreToolUse"
+matcher = "Bash"
+run = "python3.14"
+script = "hooks/rustfmt-guard.py"
+gate = true
+
+[[hook]]
+event = "SessionStart"
+run = "python3.14"
+script = "skills/tauri-builds/scripts/cap-targets.py"
+timeout = 600
+async = true

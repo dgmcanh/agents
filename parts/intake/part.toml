@@ -1,0 +1,6 @@
+name = "intake"
+description = "The intake skill"
+scope = "workspace"
+
+[[skill]]
+path = "skills/intake"

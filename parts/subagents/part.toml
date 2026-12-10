@@ -1,0 +1,23 @@
+name = "subagents"
+description = "The researcher, tester and reviewer role cards, the agent types denied, and no nested spawns"
+scope = "workspace"
+docs = ["docs/subagent-reference.md", "docs/opus-5-5-effort-medium-vs-high-2026-10-24.md"]
+
+[[agent]]
+path = "agents/researcher.md"
+
+[[agent]]
+path = "agents/reviewer.md"
+
+[[agent]]
+path = "agents/tester.md"
+
+[[rule]]
+path = "rules/subagents.md"
+
+[permissions]
+deny = ["Agent(fork)", "Agent(Explore)", "Agent(Plan)"]
+
+[env]
+CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH = "1"
+CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES = "1"
