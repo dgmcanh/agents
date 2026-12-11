@@ -1,6 +1,7 @@
 name = "housekeeping"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "Freeing disk and removing what work left: workspace cleanup, project and Mac app removal, backups"
-scope = "workspace"
 needs = ["board"]
 
 [[skill]]

@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-FAILED = ("✗", "✖", "not ok", "(fail)", "×", "FAIL ")
+FAILED = ("✗", "✖", "not ok", "(fail)", "×", "FAIL ", "FAIL:", "ERROR:")
 
 
 def failed_lines(out: str) -> list[str]:

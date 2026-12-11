@@ -1,6 +1,7 @@
 name = "intake"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "The intake skill"
-scope = "workspace"
 
 [[skill]]
 path = "skills/intake"

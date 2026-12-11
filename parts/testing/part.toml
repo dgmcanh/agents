@@ -1,6 +1,7 @@
 name = "testing"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "Test design and the manual test run every change passes before hand-back"
-scope = "workspace"
 tools = ["agent-browser"]
 docs = ["docs/test-case-reference.md"]
 

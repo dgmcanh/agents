@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk</title>
+<style>
+  body { margin: 0; padding: 16px; font: 16px/1.4 system-ui, sans-serif; background: #fff; color: #111; }
+  nav, section { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  button { min-height: 32px; padding: 0 12px; }
+  #wide { flex: none; width: 2000px; height: 40px; background: #ddd; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+  <p id="loading">Loading</p>
+  <main id="app" hidden>
+    <nav aria-label="Main">
+      <button type="button" id="to-home">Home</button>
+      <button type="button" id="to-settings">Settings</button>
+      <button type="button" id="to-report">Report</button>
+    </nav>
+    <section id="home" aria-label="Home">
+      <h2>Home</h2>
+      <button type="button" id="add">Add</button>
+      <button type="button" id="next">Next</button>
+      <button type="button">Sort</button>
+      <input aria-label="Search" type="search">
+    </section>
+    <section id="settings" aria-label="Settings" hidden>
+      <h2>Settings</h2>
+      <button type="button" id="delete">Delete workspace</button>
+      <button type="button">Rename</button>
+    </section>
+    <section id="report" aria-label="Report" hidden>
+      <h2>Report</h2>
+      <button type="button" id="expand">Expand chart</button>
+      <button type="button" id="print">Print</button>
+    </section>
+  </main>
+  <script>
+    const safe = location.search.includes('safe')
+    const keep = safe ? '&safe' : ''
+    const show = (id) => { for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id }
+    const fault = (message) => { if (!safe) throw new Error(message) }
+    let count = 0
+    document.getElementById('to-home').onclick = () => show('home')
+    document.getElementById('to-settings').onclick = () => show('settings')
+    document.getElementById('to-report').onclick = () => { show('report'); history.pushState(null, '', `?view=report${keep}`) }
+    if (safe && location.search.includes('view=report')) show('report')
+    document.getElementById('add').onclick = () => { if (++count === 2) fault('count is 2') }
+    document.getElementById('next').onclick = () => { if (!safe) console.error('lost before next'); location.href = `?next${keep}` }
+    document.getElementById('delete').onclick = () => fault('workspace is undefined')
+    document.getElementById('print').onclick = () => fault('print failed')
+    document.getElementById('expand').onclick = (e) => {
+      if (safe || document.getElementById('wide')) return
+      const d = document.createElement('div')
+      d.id = 'wide'
+      e.target.closest('section').append(d)
+    }
+    // the app shows only after a loader that keeps the page busy, as a fetch would
+    let ticks = 0
+    const loader = setInterval(() => {
+      document.getElementById('loading').textContent += '.'
+      if (++ticks < 4) return
+      clearInterval(loader)
+      document.getElementById('loading').hidden = true
+      document.getElementById('app').hidden = false
+    }, 100)
+    if (location.search.includes('view=report')) fault('report view fails on load')
+  </script>
+</body>
+</html>

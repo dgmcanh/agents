@@ -1,6 +1,7 @@
 name = "done-gate"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "The Definition of Done and the work size, enforced at a push, a pull request, a review spawn, a status cell and a done claim"
-scope = "workspace"
 needs = ["core", "testing", "board"]
 test = "uv run hooks/tests/test_dod_gate.py"
 docs = ["docs/definition-of-done.md", "docs/work-size.md", "docs/confidence.md", "docs/llm-confidence-reference.md"]

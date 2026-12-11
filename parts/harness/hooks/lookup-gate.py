@@ -10,7 +10,7 @@ from _common import shell_commands
 
 HOW = (
     "Before you edit a part file, run from the workspace root `handbook find '<words>'` (again per synonym) and "
-    "`handbook status`: they show what already covers the change and the strays no part brings, in both scopes. "
+    "`handbook status`: they show what already covers the change and the external pieces no part brings, in both scopes. "
     "Then make the edit."
 )
 

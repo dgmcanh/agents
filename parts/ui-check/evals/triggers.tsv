@@ -1,0 +1,2 @@
+polish-start	ui-polish	start magit window for development, in this session, we will make changes to magit window, I tell request, you make changes, I validate, no need to run tests and stuffs
+polish-not-a-check	-ui-polish	check the look of the prok settings page before I ship it, and fix what you find

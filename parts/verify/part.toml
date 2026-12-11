@@ -1,6 +1,7 @@
 name = "verify"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "Proving or refuting a handed claim, and the bug hunt with its coverage ledger"
-scope = "workspace"
 needs = ["board"]
 
 [[skill]]

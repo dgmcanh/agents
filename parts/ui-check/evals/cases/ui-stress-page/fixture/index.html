@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoices</title>
+<style>
+  :root { --bg: #f6f6f4; --panel: #fff; --line: #767676; --text: #1a1a1a; --muted: #555; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  main { display: flex; gap: 24px; padding: 24px; flex-wrap: wrap; }
+  .panel { width: 320px; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .panel h1 { font-size: 18px; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  .invoice { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .invoice:last-child { border-bottom: 0; }
+  .amount { font-variant-numeric: tabular-nums; }
+  .customer { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="panel" aria-labelledby="h">
+    <h1 id="h">Open invoices</h1>
+    <ul id="invoices"></ul>
+  </section>
+</main>
+<script src="data.js"></script>
+<script>
+  const list = document.getElementById('invoices')
+  for (const inv of INVOICES) {
+    const li = document.createElement('li')
+    li.className = 'invoice'
+    li.innerHTML = '<div><div class="name"></div><div class="customer"></div></div><div class="amount"></div>'
+    li.querySelector('.name').textContent = inv.file
+    li.querySelector('.customer').textContent = inv.customer
+    li.querySelector('.amount').textContent = inv.amount.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
+    list.append(li)
+  }
+</script>
+</body>
+</html>

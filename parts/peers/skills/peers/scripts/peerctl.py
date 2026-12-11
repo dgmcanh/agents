@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 """Start, drive, measure and stop interactive Claude Code peer sessions, each a tmux window; usage in the peers skill, SKILL.md."""
 
-import glob, json, os, re, shlex, shutil, socket, subprocess, sys, time, urllib.parse, uuid
+import glob, json, os, re, shlex, shutil, subprocess, sys, time, uuid
 
 SOCKET = os.environ.get("PEERCTL_SOCKET", "peerctl")
 SESSION = "peers"
@@ -13,12 +13,13 @@ USAGE = f"""usage: peerctl.py <command> ...
   screen <name> [chars]      the tail of the peer's window, plain text
   context <name|self|transcript> [window]    context in use, from the peer's transcript, this session's, or the file given (window default 200000)
   watch <name> [file] [minutes]   wait until the peer ends its turn, stops at a permission prompt, exits, or writes file (default 90 min)
-  focus <name>               make the peer the current window of whoever is attached; its VS Code tab takes the view only when this session's own tab holds it
+  focus <name>               make the peer the current window of whoever is attached
   stop <name>                /exit, then kill the window after 15 s
   list                       every peer: name, alive or dead, pid
   sessions [name]            every live Claude session of every account (~/.claude*): name, config dir, status, cwd, the uds: address SendMessage takes across accounts, and the session id a board item names as its owner; with a name, only its address
 a person sits with the peers in a terminal: tmux -L {SOCKET} attach -t {SESSION}
-under VS Code with the peer-tabs extension, a peer gets its own terminal tab, and so do the peers it starts"""
+PEERCTL_HOOK names a program peerctl runs as `<hook> env` (KEY=VALUE lines the peer gets), `<hook> start <name> <socket>`
+(its first line ends the start's) and `<hook> focus <name> <socket> <caller>`; a terminal's tab per peer comes from one"""
 OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent", "--account")
 
 
@@ -53,41 +54,27 @@ def win(name):
     return w[0]
 
 
-def notify(path, query):
-    """Reaches the peer-tabs extension of this terminal's own window on its socket; with none, the URI reaches the active window."""
-    uri = f"vscode://canhdm.peer-tabs/{path}?{query}"
-    if sock := os.environ.get("PEER_TABS_SOCK"):
-        try:
-            with socket.socket(socket.AF_UNIX) as s:
-                s.settimeout(2)
-                s.connect(sock)
-                s.sendall(f"{uri}\n".encode())
-            return
-        except OSError:
-            pass
-    subprocess.run(["open", "-g", uri])
-
-
-def peer_tabs():
-    return os.environ.get("TERM_PROGRAM") == "vscode" and bool(
-        glob.glob(os.path.expanduser("~/.vscode/extensions/canhdm.peer-tabs-*"))
-    )
-
-
-def tabs_on():
-    """A VS Code terminal tab per peer: inside a tabbed chain, or under VS Code with the peer-tabs extension installed."""
-    return os.environ.get("PEERCTL_TABS") == "1" or peer_tabs()
+def hook(*args):
+    """Runs the program PEERCTL_HOOK names with these arguments and gives its output; a missing or failing hook gives none."""
+    if not (prog := os.environ.get("PEERCTL_HOOK")):
+        return ""
+    try:
+        r = subprocess.run([prog, *args], capture_output=True, text=True, timeout=10)
+    except OSError, subprocess.TimeoutExpired:
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
 
 
 def start(name, o):
     if not shutil.which("tmux"):
         sys.exit("tmux not found: brew install tmux")
     cwd = os.path.abspath(o["--cwd"])
-    tabs = tabs_on()
-    cmd = ["env", "-u", "CLAUDE_CODE_CHILD_SESSION"] + (["PEERCTL_TABS=1"] if tabs else [])
-    for var in ("PEER_TABS_SOCK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER"):
+    cmd = ["env", "-u", "CLAUDE_CODE_CHILD_SESSION"]
+    for var in ("PEERCTL_HOOK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER"):
         if val := os.environ.get(var):
             cmd.append(f"{var}={val}")
+    # the hook's variables come last, so they win over the ones forwarded above
+    cmd += [line for line in hook("env").splitlines() if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line)]
     # a launcher such as one that picks the Claude account must exec claude, so focus still finds the session
     launcher = os.environ.get("CLAUDE_LAUNCHER", "claude")
     # --account pins the launcher's account, as `cc <account>` does
@@ -126,11 +113,8 @@ def start(name, o):
     # with nobody attached, the next attach lands on this peer; an attached person keeps their window
     if not tmux("list-clients", "-t", f"={SESSION}", check=False).stdout.strip():
         tmux("select-window", "-t", win(name))
-    tab = ""
-    if tabs:
-        # the peer-tabs extension (../vscode-peer-tabs/) opens a terminal tab on the window
-        notify("open", f"name={urllib.parse.quote(name)}&socket={SOCKET}")
-        tab = "; VS Code tab opened"
+    said = hook("start", name, SOCKET).splitlines()
+    tab = f"; {said[0]}" if said else ""
     print(f"{name}: window {name} of session {SESSION}; a person joins with: tmux -L {SOCKET} attach -t {SESSION}{tab}")
 
 
@@ -248,7 +232,7 @@ def claude_above():
 
 
 def own_terminal():
-    """This session's terminal as peer-tabs knows it: its peer name inside a peer's window, else the pid of the shell around claude."""
+    """This session's terminal for the hook: its peer name inside a peer's window, else the pid of the shell around claude."""
     if os.environ.get("TMUX_PANE") and os.path.basename(os.environ.get("TMUX", "").split(",")[0]) == SOCKET:
         return tmux("display", "-p", "-t", os.environ["TMUX_PANE"], "#{window_name}").stdout.strip()
     found = claude_above()
@@ -357,8 +341,7 @@ def main(a):
         watch(rest[0], rest[1] if len(rest) > 1 else "", float(rest[2]) if len(rest) > 2 else 90)
     elif op == "focus":
         tmux("select-window", "-t", win(rest[0]))
-        if tabs_on() and (me := own_terminal()):
-            notify("focus", f"name={urllib.parse.quote(rest[0])}&socket={SOCKET}&from={urllib.parse.quote(me)}")
+        hook("focus", rest[0], SOCKET, own_terminal() or "")
     elif op == "stop":
         stop(rest[0])
     elif op == "list":

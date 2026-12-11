@@ -1,0 +1,7 @@
+ask = "start the notes window for development: I tell you a change, you make it, I validate. First one: the count badge in the header is too small, make its text one step bigger, shared"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Skill", "Bash"]
+permission_mode = "auto"
+claude_md = ["route.md"]
+budget_usd = 3
+max_turns = 40
+min_pass = 0.66

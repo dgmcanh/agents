@@ -1,6 +1,7 @@
 name = "statusline"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "The status line: model, context, usage and account"
-scope = "user"
 test = "uv run scripts/statusline/test_statusline.py"
 docs = ["docs/claude-code/statusline-usage.md"]
 

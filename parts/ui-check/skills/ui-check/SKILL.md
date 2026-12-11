@@ -29,10 +29,13 @@ A model reading a screenshot misses most UI faults, so the pass below measures f
 - **A boxed control keeps 4px from its bar's line, or sits flush on it**: take the control size that fits the bar, or the bar height that fits the control.
 - **A joined group is one control**: one appearance for every part, the group's corner on its first and last part, and dimmed whole or not at all.
 - **Boxes that stack take a gap, or join with square corners and one shared border**: two rounded boxes that touch show the ground as a notch.
+- **A scroll bar sits on the edge of its window, its pane or its dialog**: the scroller spans that box's full width and runs to its top and bottom, and the content's cap and padding sit inside the scroller, never on a box around it, which leaves the bar short of the edge. A capped column pads the scroller to it, such as `px-[max(--spacing(6),calc((100cqw-var(--container-6xl))/2))]` under an `@container`.
 
 ## The pass, before any hand-back
 
 1. **The matrix.** Every page the change renders, in light and in dark, on a fine pointer at desktop width and on a coarse one at phone width (the project's own phone mode where it has one, `--touch` always), and under reduced motion where the change adds motion; every state the spec names (open, hover, pressed, focus, disabled, invalid, picked). The `manual-test` skill's `references/browser.md` drives the browser.
+
+   **The data is a row of the matrix too**, since a page fed only its sample values hides the box that cannot take a real one. At desktop and at phone width, on a fresh load each, run `look.stress(kind)` and then `look()`, for each kind: `unbroken` (one long word, the shape of a file name, a URL or a German compound), `long` (each text four times over) and `intl` (Vietnamese, CJK and emoji). It rewrites the page's data text in place, and leaves alone a control's own label and any text with no letter, such as an amount or a date.
 2. **The probe**, one command per cell of the matrix, over the CDP port of your agent-browser session:
 
    ```bash
@@ -64,6 +67,7 @@ A model reading a screenshot misses most UI faults, so the pass below measures f
 5. **The screenshot read**, after the numbers: one shot per cell of the matrix at device scale 1, under 2,576px on the long edge, and one crop per changed region, and the `contact.png` of every transition; read them in pairs, before against after, light against dark, desktop against phone, with the checklist below, and report only what no number covered (a fill missing, a corner poking out, a hierarchy that reads wrong). Never draw a grid on the shot: it makes the read worse. A tester reads them at `model: "opus"`.
 6. **The phone.** Headless proves nothing about the soft keyboard (iOS Safari leaves the layout viewport alone and covers a fixed sheet), the rubber-band scroll, or Safari's paint. Name these in the reply as the checks the user runs on the phone, never as passes.
 7. **The task walk**, on a change that adds a screen or changes a task's steps: a fresh agent walks each task and every state of the task table, by `references/usability.md`, with the table and the running app, never the code or the spec.
+8. **The random walk**, on the same changes, for the paths no task takes: `uv run "$P"/walk.py <url> <out dir> --seed 1 --roundtrip` clicks, fills, goes back and reloads at random from the seed, and at every state it reaches checks for an uncaught page error, a console error, a new `broken` line from `look()`, a state with no control left, and, after a URL change, a reload that shows other headings. Each failure lands in `walk.json` cut to the fewest actions that still show it, with a screenshot; the same seed walks the same path, so a fix is re-checked on that seed. It exits 1 on any failure.
 
 A tester's brief hands over the matrix, the commands and the pages, never the builder's counts or conclusions.
 
@@ -85,6 +89,7 @@ The look rules the spec does not carry are the rounds the user spends from the p
 - **Restate the reading in one line** in the user's terms before the measure: "the number centred in its cell". A short ruling with two readings ("50% faster") takes the likely one and names the other in the same line.
 - **Measure before and after**, in both pointer modes and both schemes, and run the probe on each: a fix in one mode has broken the other, and a fix in one region shifts its neighbours.
 - **Give the link** to the page on the port the user follows, with every claim about its look.
+- **A box inside a zooming dialog measures scaled.** `getBoundingClientRect` includes an ancestor's `scale` and `offsetWidth` does not, so a position read with one and set in the other lands off its target while the zoom runs.
 
 ## The checklist
 
@@ -97,6 +102,7 @@ The look rules the spec does not carry are the rounds the user spends from the p
 | Text contrast | axe `color-contrast` | 4.5:1; 3:1 from 24px, or 18.66px bold | broken |
 | A text control's boundary, its border or its fill | `look`: `boundary-contrast`; a pixel read for a custom control | 3:1 against the surface, or the step the spec accepts | bad |
 | Target size | `look`: `tap-target` | 24×24 CSS px, or spaced so no other target sits inside its 24px circle; 44×44 on a touch screen; a box that takes focus only to scroll by its keys is no target | broken when crowded; bad when spaced or under 44 on touch |
+| A toast or a status layer painted over a control | `look`: `covered-control`, read at the control's centre and inset corners; a layer with `pointer-events: none` is not seen | no point covered while the layer shows | broken when whole (WCAG 2.4.11), else bad |
 | A control under an open popover that Tab can still reach | `look`: `covered-tabbable` names the control; Tab through to confirm | Tab never lands on it; a modal makes the page inert | bad; broken once Tab lands on it |
 | Focus visible on every tabbable element | Tab through, shoot focused and unfocused | a visible change, 2px of ring at least | broken |
 | The background scrolls behind a modal sheet | read `scrollTop` before and after a drag on the scrim | unchanged; `overscroll-behavior: contain` on the sheet | broken |

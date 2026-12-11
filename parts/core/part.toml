@@ -1,6 +1,7 @@
 name = "core"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "The rules that name no other part, the hooks' shared helper and the temp-folder pick guard"
-scope = "workspace"
 tools = ["uv"]
 test = "uv run hooks/tests/test_tmp_rm.py"
 docs = ["docs/claude-code/bash-tool-runs-zsh.md"]

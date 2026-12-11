@@ -70,7 +70,7 @@ A **task walk** proves the rules above on the running screen. It runs before han
 
    It also counts the steps, screenshots each "no", and keeps the whole walk in mind, since a confusion on one screen carries over to the next.
 3. **It opens every state on the list**, most frequent first, and asks whether the person can tell what happened and where to go next. A task or state it cannot reach, such as a native file picker, an outside service or a loading state too quick to catch, is listed as unwalked, never read as a pass.
-4. **A finding names the task, the step it blocks or slows down, and what the person expected instead.** Looks and conventions are not findings by themselves: a model reviewer raises many of those, and most are not real problems.
+4. **A finding names the task, the step it blocks or slows down, and what the person expected instead**, cut down to the fewest steps that still show it, so the fix starts from the fault and not from the walk. Looks and conventions are not findings by themselves: a model reviewer raises many of those, and most are not real problems.
 5. **Each evidence shot shows the state its name claims.** `shasum <dir>/*.png | awk '{n[$1]++; f[$1]=f[$1]" "$2} END {for (h in n) if (n[h]>1) print f[h]}'` prints each set of shots that are the same picture. Each one is a capture that missed its state.
 
 A model walker finishes tasks that people fail, and misses most of the places where people stumble. It also misses visual weight, such as which item looks loudest or what a toast covers, which stays with the pass's screenshot read. So the walk is a floor, not proof. The reply names what the walk could not show, and a screen people will use every day gets a person's look before it is done.

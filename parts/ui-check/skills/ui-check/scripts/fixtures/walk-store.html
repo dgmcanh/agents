@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Store</title>
+<main>
+  <h1>Store</h1>
+  <button id="add">Add</button>
+  <button>Other</button>
+</main>
+<script>
+  if (location.search.includes('boom')) throw new Error('boom on load')
+  // kept in memory and saved as the page goes away, as a persist library does
+  let count = Number(localStorage.getItem('count') || 0)
+  addEventListener('pagehide', () => localStorage.setItem('count', count))
+  document.getElementById('add').onclick = () => {
+    count += 1
+    if (count >= 2) throw new Error('stored count is 2')
+  }
+</script>

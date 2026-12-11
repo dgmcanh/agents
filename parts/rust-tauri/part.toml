@@ -1,6 +1,7 @@
 name = "rust-tauri"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "Rust and Tauri builds that do not fill the disk: the cargo profile, the target cap and the build guards"
-scope = "workspace"
 needs = ["core", "python-uv"]
 tools = ["cargo"]
 test = "uv run skills/tauri-builds/scripts/test_targets.py"

@@ -61,6 +61,14 @@ with tempfile.TemporaryDirectory() as tmp:
         text=True,
     )
     assert quiet.stdout.startswith("BITES exit=101 value.txt"), quiet.stdout
+    # Python's unittest names a failed test as `FAIL: <name>`, and a test that raised as `ERROR: <name>`
+    for word in ("FAIL", "ERROR"):
+        caught = subprocess.run(
+            [*plain, f'grep -q "^2$" value.txt || {{ echo "{word}: test_value_is_two (t.T)"; exit 1; }}'],
+            capture_output=True,
+            text=True,
+        )
+        assert caught.stdout.startswith("BITES exit=1 value.txt"), (word, caught.stdout)
     # cargo's own failure line, and a target/ the copy leaves behind but reaches through CARGO_TARGET_DIR
     (repo / "Cargo.toml").write_text("[workspace]\n")
     for target in (repo / "target", repo / "crate" / "target"):

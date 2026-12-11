@@ -96,6 +96,7 @@
     const n = v.endsWith('%') ? (parseFloat(v) / 100) * Math.min(r.width, r.height) : px(v)
     return Math.min(n, Math.min(r.width, r.height) / 2)
   }
+  const LIVE = '[aria-live]:not([aria-live=off]), [role=status], [role=alert]'
   const POINTER = 'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=option], [role=menuitem]'
   const INTERACTIVE = `${POINTER}, [tabindex]`
   const LABELLED = 'button, label, h1, h2, h3, h4, h5, h6, summary, a[href], [role=tab], [role=option], [role=menuitem]'
@@ -160,7 +161,9 @@
     const cards = [], painted = []
     // a radio or checkbox hidden by sr-only styling is tapped through its label, so the label is the target
     const hiddenBox = [...root.querySelectorAll('input[type=radio], input[type=checkbox]')].filter((i) => !all.includes(i) && !i.disabled && i.closest('label') && visible(i.closest('label'))).map((i) => i.closest('label'))
-    const targets = [...all, ...new Set(hiddenBox)].filter((el) => (el.matches(INTERACTIVE) || hiddenBox.includes(el)) && !el.disabled && !el.closest('[inert]') && (el.tabIndex >= 0 || hiddenBox.includes(el)) && !(el.matches('a') && prose(el))).map((el) => {
+    // an open modal makes the rest of the page inert, so only its own controls are targets
+    const modal = document.querySelector(':modal')
+    const targets = [...all, ...new Set(hiddenBox)].filter((el) => (el.matches(INTERACTIVE) || hiddenBox.includes(el)) && !el.disabled && !el.closest('[inert]') && (!modal || modal.contains(el)) && (el.tabIndex >= 0 || hiddenBox.includes(el)) && !(el.matches('a') && prose(el))).map((el) => {
       const box = el.matches('input[type=radio], input[type=checkbox]') && el.closest('label') ? rect(el.closest('label')) : rect(el)
       const r = box.width < 44 || box.height < 44 ? hitRect(el, box) : box
       // a box that takes focus only so its keys scroll it is no pointer target
@@ -172,7 +175,7 @@
       if ((rgb(c.backgroundColor)[3] > 0 || (px(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && rgb(c.borderTopColor)[3] > 0)) && r.width >= 16 && r.height >= 16) painted.push({ el, c, r })
       if (painted.at(-1)?.el === el && r.width >= 24 && CORNERS.some((k) => px(c[k]) >= 2)) cards.push(painted.at(-1))
       // what the box cuts off
-      const spills = (side) => t || [...el.children].some((k) => visible(k) && (side === 'x' ? rect(k).right > r.right + 1 : rect(k).bottom > r.bottom + 1))
+      const spills = (side) => t || [...el.querySelectorAll('*')].some((k) => visible(k) && (side === 'x' ? rect(k).right > r.right + 1 : rect(k).bottom > r.bottom + 1))
       if (/hidden|clip/.test(c.overflowX) && el.scrollWidth > el.clientWidth + 1 && c.textOverflow !== 'ellipsis' && spills('x')) say('clipped', t ? 'broken' : 'bad', el, { axis: 'x', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, text: t.slice(0, 40) }, `${el.scrollWidth - el.clientWidth}px of content is cut at the right edge of a ${c.overflowX} box${t ? ' holding text' : ''}`)
       if (/hidden|clip/.test(c.overflowY) && el.scrollHeight > el.clientHeight + 1 && c.webkitLineClamp === 'none' && spills('y')) say('clipped', t ? 'broken' : 'bad', el, { axis: 'y', scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, text: t.slice(0, 40) }, `${el.scrollHeight - el.clientHeight}px of content is cut at the bottom of a ${c.overflowY} box${t ? ' holding text' : ''}`)
       if (de.scrollWidth <= de.clientWidth + 1 && (r.right > innerWidth + 1 || r.left < -1) && !inScroller(el, 'x')) say('offscreen', 'bad', el, { left: Math.round(r.left), right: Math.round(r.right), innerWidth }, `the box runs past the viewport edge (${Math.round(r.left)} to ${Math.round(r.right)} in ${innerWidth}px) and is cut at the window`)
@@ -223,6 +226,12 @@
           say('tap-target', crowded ? 'broken' : 'bad', el, { width: w, height: h, crowded }, `a ${w}×${h}px target${crowded ? ' with another target inside its 24px circle' : ', spaced'}; WCAG 2.5.8 asks 24×24${unread}`)
         } else if (coarse && !tg.scroll && (w < 44 || h < 44)) say('tap-target', 'bad', el, { width: w, height: h, coarse: true }, `a ${w}×${h}px target on a touch screen; 44×44 is the platform floor${tg.r.unread ? '; only its box was read' : ''}`)
         for (const { d, r: tr } of tops) if (!d.contains(el) && r.left < tr.right - 4 && r.right > tr.left + 4 && r.top < tr.bottom - 4 && r.bottom > tr.top + 4) say('covered-tabbable', 'bad', el, { under: path(d) }, `a focusable control sits under the open ${d.tagName.toLowerCase()}: Tab must not land on it while the ${d.tagName.toLowerCase()} is open`)
+        // a toast or status painted over the control, sampled at its centre and inset corners; a pointer-events: none layer is not seen
+        const pts = [[(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]].filter(([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight)
+        // a corner point off a rounded control's shape does not hit it, so only the points that reach the control count
+        const reads = pts.map(([x, y]) => { const s = document.elementsFromPoint(x, y), i = s.findIndex((e) => e === el || el.contains(e)); return i < 0 ? null : s.slice(0, i).map((e) => e.closest(LIVE)).find((l) => l && !l.contains(el) && visible(l)) || false }).filter((v) => v !== null)
+        const covers = reads.filter(Boolean)
+        if (covers.length) say('covered-control', covers.length === reads.length ? 'broken' : 'bad', el, { by: path(covers[0]), points: `${covers.length}/${reads.length}` }, `${covers.length === reads.length ? 'the whole control' : 'part of the control'} sits under ${path(covers[0])}, a toast or status layer: move the layer off it, since a focused control hidden whole fails WCAG 2.4.11`)
       }
       // the words
       if (t && el.matches(LABELLED) && !(el.matches('a') && prose(el))) {
@@ -565,6 +574,23 @@
     }
     for (const [id, d] of drift) if (Math.abs(d.top) >= 1) report('anchor-drift', id, d.el, { top: +d.top.toFixed(1), height: +d.h.toFixed(1), ms: ms(d.f) }, `its top moves ${d.top.toFixed(1)}px while its height changes ${d.h.toFixed(1)}px, from +${ms(d.f)}ms; an open popover, menu or list holds the edge it opened from and grows away from it`)
     return out
+  }
+  // rewrites the page's data text in place, so look() reads the layout under real-world values; a reload undoes it
+  // a control's label and text with no letter (an amount, a date, a code) stay, since their extremes come from the mock
+  const STRESS = {
+    long: (t) => `${t} ${t} ${t} ${t}`,
+    unbroken: (t) => `${t} ${'Rechtsschutzversicherungsgesellschaften'.repeat(3)}`,
+    intl: (t) => `${t} Nguyễn Thị Phương Thảo 東京都渋谷区神南一丁目 👩🏽‍💻🇻🇳`,
+  }
+  const COPY = 'button, [role=button], label, th, summary, option, [role=tab], [role=menuitem], [role=option], script, style, noscript, textarea'
+  look.stress = (kind = 'unbroken', root = document.body) => {
+    const grow = Object.hasOwn(STRESS, kind) && STRESS[kind]
+    if (!grow) throw new Error(`look.stress: kind is one of ${Object.keys(STRESS).join(', ')}`)
+    const w = document.createTreeWalker(typeof root === 'string' ? document.querySelector(root) : root, NodeFilter.SHOW_TEXT)
+    const hits = []
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (/\p{L}/u.test(n.textContent) && !n.parentElement.closest(COPY) && visible(n.parentElement)) hits.push(n)
+    for (const n of hits) n.textContent = n.textContent.replace(/\S(.*\S)?/s, grow)
+    return hits.length
   }
   window.look = look
   return 'look ready'

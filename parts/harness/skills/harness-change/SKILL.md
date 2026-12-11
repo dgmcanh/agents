@@ -16,13 +16,13 @@ Search the whole harness, never only the part you expect the rule in. Take the k
 ```bash
 handbook find '<word>'                          # every part file and manifest entry of both scopes, as <part> and path:line; again per synonym
 handbook show <part>                            # each part found: its surfaces, what it needs, what needs it
-handbook status                                 # the strays no part brings and the hand edits, in both scopes
+handbook status                                 # the external pieces no part brings and the hand edits, in both scopes
 ```
 
 Then read, for the same words:
 
 - the scope's own `CLAUDE.md`, and the user-level `CLAUDE.md` of your Claude account (the folder that holds your memory folder's `projects/`);
-- each stray and hand edit the two `status` calls list: the file at its path, or the value at its settings pointer (`settings.json#/permissions/allow/3`);
+- each external piece and hand edit the `status` calls list: the file at its path, or the value at its settings pointer (`settings.json#/permissions/allow/3`);
 - the memory folder your system prompt names, and its `MEMORY.md`;
 - this session's system prompt and tool descriptions, which are Claude Code's own defaults.
 

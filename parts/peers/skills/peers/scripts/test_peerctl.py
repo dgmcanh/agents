@@ -54,8 +54,8 @@ def listed() -> str:
 
 def setUpModule() -> None:
     exe(FAKE / "claude", FAKE_CLAUDE)
-    exe(FAKE / "open", "#!/bin/sh\n")  # no peer-tabs URI reaches the real VS Code
-    for k in ("TERM_PROGRAM", "PEERCTL_TABS", "CLAUDE_LAUNCHER", "PEER_TABS_SOCK", "PEERCTL_PARENT"):
+    exe(FAKE / "open", "#!/bin/sh\n")  # nothing opens a URI on the real machine
+    for k in ("TERM_PROGRAM", "PEERCTL_TABS", "CLAUDE_LAUNCHER", "PEER_TABS_SOCK", "PEERCTL_PARENT", "PEERCTL_HOOK"):
         os.environ.pop(k, None)
     os.environ["PEERCTL_SOCKET"] = SOCK
     os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
@@ -142,6 +142,33 @@ class Drive(unittest.TestCase):
         start("pc-acct", "--account", "alteos", CLAUDE_LAUNCHER=str(FAKE / "launch"))
         self.assertIn("first=alteos", out("screen", "pc-acct"))
         run("stop", "pc-acct")
+
+
+class Hook(unittest.TestCase):
+    """PEERCTL_HOOK gives the peer its variables, hears each start and focus, and adds its line to the start's."""
+
+    def test_the_hook_hears_the_start_and_the_focus_and_the_peer_carries_its_variables(self):
+        log = FAKE / "hook.log"
+        exe(
+            FAKE / "hook",
+            f'#!/bin/sh\necho "$*" >> {log}\n'
+            f'[ "$1" = env ] && echo CLAUDE_CONFIG_DIR=/hooked\n[ "$1" = start ] && echo "tab opened"\nexit 0\n',
+        )
+        r = start("pc-hook", PEERCTL_HOOK=str(FAKE / "hook"))
+        self.assertIn("; tab opened", r.stdout)
+        self.assertIn("cfg=/hooked", out("screen", "pc-hook"))
+        run("focus", "pc-hook", PEERCTL_HOOK=str(FAKE / "hook"))
+        lines = log.read_text().splitlines()
+        self.assertEqual(lines[:2], ["env", f"start pc-hook {SOCK}"])
+        self.assertTrue(lines[2].startswith(f"focus pc-hook {SOCK}"), lines)
+        run("stop", "pc-hook")
+
+    def test_a_failing_hook_never_stops_the_peer(self):
+        exe(FAKE / "bad-hook", "#!/bin/sh\nexit 1\n")
+        r = start("pc-badhook", PEERCTL_HOOK=str(FAKE / "bad-hook"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("pc-badhook alive", listed())
+        run("stop", "pc-badhook")
 
 
 class Stop(unittest.TestCase):

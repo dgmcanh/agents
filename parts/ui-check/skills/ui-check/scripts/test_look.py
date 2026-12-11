@@ -88,6 +88,58 @@ class Look(unittest.TestCase):
         d = ev("JSON.stringify(look({ coarse: false }))")
         self.assertEqual([(f["kind"], f["where"]) for f in d["findings"]], [("offscreen", "#past")])
 
+    def test_a_toast_over_a_control_is_found_whole_or_in_part_and_nothing_else_is(self):
+        load("data.html")
+        got = {
+            f["where"]: f["severity"]
+            for f in ev("JSON.stringify(look({ coarse: false }))")["findings"]
+            if f["kind"] == "covered-control"
+        }
+        self.assertEqual(got, {"#under": "broken", "#pill": "broken", "#half": "bad"})
+
+    def test_stress_keeps_the_spaces_between_words_and_refuses_an_unknown_kind(self):
+        load("data.html")
+        ev("look.stress('long')")
+        self.assertEqual(json.loads(A("eval", "document.getElementById('spaced').textContent")).count("  "), 0)
+        self.assertNotIn("soontoday", json.loads(A("eval", "document.getElementById('spaced').textContent")))
+        for kind in ("toString", "constructor", "nope"):
+            with self.subTest(kind=kind):
+                threw = A(
+                    "eval",
+                    f"(() => {{ try {{ look.stress('{kind}'); return 'no throw' }} catch {{ return 'threw' }} }})()",
+                )
+                self.assertEqual(json.loads(threw), "threw")
+
+    def test_generated_data_breaks_a_box_that_cannot_shrink_and_spares_one_that_can(self):
+        def boxes() -> set[str]:
+            found = ev("JSON.stringify(look({ coarse: false }))")["findings"]
+            return {f["where"].split(" ")[0] for f in found if f["where"].endswith("-box") or "-box " in f["where"]}
+
+        load("data.html")
+        self.assertEqual(boxes(), set())
+        for kind in ("unbroken", "long", "intl"):
+            with self.subTest(kind=kind):
+                load("data.html")
+                self.assertGreater(ev(f"look.stress('{kind}')"), 0)
+                self.assertEqual(json.loads(A("eval", "document.getElementById('amount').textContent")), "€1.200,00")
+                got = boxes()
+                self.assertNotIn("#tight-box", got)
+                if kind == "unbroken":
+                    self.assertIn("#loose-box", got)
+
+    def test_a_target_behind_an_open_modal_is_not_judged(self):
+        load("data.html")
+        where = lambda: {f["where"] for f in ev("JSON.stringify(look({ coarse: false }))")["findings"]}  # noqa: E731
+        self.assertIn("#behind-a", where())
+        A("eval", "document.getElementById('modal').showModal(); 'ok'")
+        self.assertFalse({"#behind-a", "#behind-b"} & where())
+
+    def test_a_box_that_cuts_off_a_grandchild_is_found_clipped(self):
+        load("data.html")
+        ev("look.stress('unbroken')")
+        found = {(f["kind"], f["where"]) for f in ev("JSON.stringify(look({ coarse: false }))")["findings"]}
+        self.assertIn(("clipped", "#loose-box"), found)
+
     def test_composition_kinds_are_found_and_no_c_row_fires(self):
         load("compose.html")
         kinds = ("mixed-controls", "notch", "cramped", "joined-end", "joined-strength")

@@ -1,12 +1,16 @@
 name = "ui-check"
-description = "The usability and look pass of a rendered UI, and the UI rules stated on a session's first UI-file edit"
-scope = "workspace"
+version = "1.0.1"
+model = "claude-opus-5-5"
+description = "The usability and look pass of a rendered UI, the UI rules stated on a session's first UI-file edit, and the live polish session"
 needs = ["core", "testing"]
 test = "sh hooks/tests/test_ui_rules.sh"
 docs = ["docs/ui-check-reference.md"]
 
 [[skill]]
 path = "skills/ui-check"
+
+[[skill]]
+path = "skills/ui-polish"
 
 [[hook]]
 event = "PreToolUse"

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data and overlays</title>
+<style>
+  body { margin: 0; font: 16px/1.4 system-ui, sans-serif; background: #fff; color: #111; }
+  button { height: 32px; padding: 0 12px; }
+  .abs { position: absolute; }
+  #toast { position: fixed; top: 10px; left: 10px; width: 300px; height: 60px; background: #222; color: #fff; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 0 8px; box-sizing: border-box; }
+  #bar { position: fixed; top: 0; left: 500px; width: 300px; height: 60px; background: #eee; z-index: 10; }
+  .box { position: absolute; left: 20px; width: 360px; overflow: hidden; border: 1px solid #999; }
+  .box > div { display: grid; grid-template-columns: 1fr 1fr; }
+  #tight-box > div > div { min-width: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+  <button id="under" class="abs" style="left: 40px; top: 24px;">Refresh</button>
+  <button id="half" class="abs" style="left: 270px; top: 24px; width: 100px;">Export</button>
+  <button id="clear" class="abs" style="left: 400px; top: 24px;">Filter</button>
+  <button id="scrolled" class="abs" style="left: 600px; top: 14px;">Scrolled</button>
+  <button id="pill" class="abs" style="left: 150px; top: 24px; border-radius: 999px;">Sort</button>
+  <button id="ghostbtn" class="abs" style="left: 440px; top: 410px;">Ghost</button>
+  <div id="ghost" role="status" style="position: fixed; top: 400px; left: 420px; width: 200px; height: 60px; background: #222; opacity: 0;"></div>
+  <div id="toast" aria-live="polite"><span>Replayed 3 rows</span><button id="toast-close">Close</button></div>
+  <header id="bar"></header>
+
+  <div id="loose-box" class="box" style="top: 120px;"><div><div>Invoice 2026-001</div><div>Paid</div></div></div>
+  <div id="tight-box" class="box" style="top: 200px;"><div><div>Invoice 2026-002</div><div>Open</div></div></div>
+  <p id="amount" class="abs" style="top: 280px; left: 20px;">€1.200,00</p>
+  <p id="spaced" class="abs" style="top: 320px; left: 20px;">Due <b>soon</b> today</p>
+  <div class="abs" style="top: 360px; left: 20px;"><button id="behind-a" style="height: 18px;">A</button><button id="behind-b" style="height: 18px;">B</button></div>
+  <dialog id="modal"><button id="modal-ok">OK</button></dialog>
+</body>
+</html>

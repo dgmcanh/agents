@@ -27,7 +27,7 @@ handbook on core --with-needs
 handbook apply
 ```
 
-The first command writes `.claude/handbook.toml`, which the others find. `handbook apply` stops at a change it holds for the person, such as a grant, and prints the `handbook approve <id>` line the person runs in their own terminal. Turn on each other part the workspace wants the same way, then `handbook apply` again. `handbook status` lists what is on and not applied, hand edits and strays.
+The first command writes `.claude/handbook.toml`, which the others find. `handbook apply` stops at a change it holds for the person, such as a grant, and prints the `handbook approve <id>` line the person runs in their own terminal. Turn on each other part the workspace wants the same way, then `handbook apply` again. `handbook status` lists what is on and not applied, hand edits and external pieces.
 
 ## Adding or changing a rule
 

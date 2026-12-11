@@ -1,6 +1,7 @@
 name = "writing"
+version = "1.0.1"
+model = "claude-opus-5-5"
 description = "How a text a person reads is built: the writing skill's references, the doc rules and the no-counting guard"
-scope = "workspace"
 needs = ["core"]
 test = "sh hooks/tests/test_no_counting.sh"
 docs = ["docs/doc-rules.md", "docs/plain-english-example.md"]
