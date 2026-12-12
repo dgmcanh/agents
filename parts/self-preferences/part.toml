@@ -1,0 +1,14 @@
+name = "self-preferences"
+version = "1.0.1"
+model = "claude-opus-5-5"
+description = "The self workspace's own allow rules: gh, npx, pnpm, wrangler and the annotated run scripts"
+
+[permissions]
+allow = [
+  "Bash(/Users/canhdm/workspace/self/.workspace/board/artifacts/monorepo/annotated/*/run-*.sh *)",
+  "Bash(gh *)",
+  "Bash(gh pr merge:*)",
+  "Bash(npx *)",
+  "Bash(pnpm *)",
+  "Bash(wrangler *)",
+]

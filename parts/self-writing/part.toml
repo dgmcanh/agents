@@ -1,0 +1,13 @@
+name = "self-writing"
+version = "1.0.1"
+model = "claude-opus-5-5"
+description = "The self workspace's writing router, doc rules and source trust"
+needs = ["writing"]
+docs = ["docs/doc-rules.md", "docs/source-trust.md"]
+
+[[skill]]
+path = "skills/writing"
+
+[[file]]
+path = "docs/source-trust.md"
+at = ".claude/docs/source-trust.md"

@@ -49,6 +49,8 @@ await server.listen()
 ## Gotchas from the first run
 
 - **The plugin's `fill` throws on a `<textarea>`** (`The HTMLInputElement.value setter can only be used on instances of HTMLInputElement`), and a plain value assignment is swallowed by React's value tracker besides. Fill a React field through `locator.evaluate`: the `HTMLTextAreaElement.prototype` (or `HTMLInputElement.prototype`) value setter, then `dispatchEvent(new Event("input", { bubbles: true }))`.
+- **The plugin's raw `eval` takes one expression.** A list of statements sent as `{ type: "eval", script }` never answers and the client times out after 30 seconds with no error from the page; wrap them as `(async () => { …; return x })()`.
+- **`cd <dir> && <app> &` records the subshell's PID in `$!`, not the app's**, so a stop by that PID leaves the window running. Put the `cd` on its own line before the backgrounded command.
 - **The installed release and the dev build under test can run at once.** The pointer driver and window listings match by name, so pick windows by title or by the labels the plugin reports, and never kill by a name pattern.
 - **A failed spec is the harness's bite proof**: the first run failed on the textarea fill before anything passed, which is the expected-fail evidence the testing runbook asks for.
 

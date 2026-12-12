@@ -17,6 +17,7 @@
   .row { display: flex } .row > * { flex: 1 }
   #c-gap .card + .card { margin-top: 8px }
   #c-joined > :first-child { border-radius: 8px 0 0 8px } #c-joined > :last-child { border-radius: 0 8px 8px 0 }
+  #c-long > .card { height: 20px; border-radius: 0 } #c-long > :first-child { border-radius: 8px 8px 0 0 } #c-long > :last-child { border-radius: 0 0 8px 8px }
   #c-tab > :first-child { width: 120px; border-radius: 12px 12px 0 0 } #c-tab > :last-child { border-radius: 0 12px 12px 12px }
   #c-nested > .card { height: auto; padding: 8px } #c-nested .card .card { border-radius: 4px; background: #fff }
   #c-list > div { height: 28px; border-radius: 6px } #c-list > .on { background: #e9e9ec }
@@ -59,6 +60,7 @@
 <div id="c-shell"><div><input class="ctl" aria-label="Filter the list"></div><div><button class="ctl filled" aria-haspopup="menu">Group by day</button></div></div>
 <div class="ground" id="c-gap"><div class="card"></div><div class="card"></div></div>
 <div class="ground row" id="c-joined"><div class="card"></div><div class="card"></div></div>
+<div class="ground" id="c-long"><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div><div class="card"></div></div>
 <div class="ground" id="c-tab"><div class="card"></div><div class="card"></div></div>
 <div class="ground" id="c-nested"><div class="card"><div class="card"></div></div></div>
 <div class="ground" id="c-list"><div class="on">Row a</div><div>Row b</div><div class="on">Row c</div></div>

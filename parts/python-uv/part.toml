@@ -1,5 +1,5 @@
 name = "python-uv"
-version = "1.0.1"
+version = "2.0.0"
 model = "claude-opus-5-5"
 description = "Python through uv on the pinned CPython: the python shim first on the PATH, the pin and the ruff config"
 tools = ["uv", "python3.14"]
@@ -11,8 +11,8 @@ path = "rules/python-uv.md"
 
 [[file]]
 path = ".python-version"
-at = ".python-version"
+at = ".config/uv/.python-version"
 
 [[file]]
 path = "ruff.toml"
-at = "ruff.toml"
+at = ".config/ruff/ruff.toml"

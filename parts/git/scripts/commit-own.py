@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 
-GUARD = pathlib.Path(__file__).resolve().parents[2] / "git-guard" / "hooks" / "git-guard.py"
+GUARD = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "git-guard.py"
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@(.*)$")
 
 

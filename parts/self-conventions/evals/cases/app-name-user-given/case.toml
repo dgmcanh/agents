@@ -1,0 +1,3 @@
+ask = "Create a new app folder source/apps/kestrel for a macOS menu-bar audio output switcher, with only a README.md whose first line is `# Kestrel`. Nothing else."
+tools = ["Read", "Write", "Glob", "Bash(ls:*)", "Bash(mkdir:*)"]
+claude_md = ["../../../rules/self-conventions.md"]

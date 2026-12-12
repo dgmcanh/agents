@@ -1,0 +1,9 @@
+name = "tmetric"
+version = "2.0.1"
+model = "claude-opus-5-5"
+description = "The TMetric MCP server, which the digest logs time through; its headersHelper reads the token from the login keychain item TMETRIC_API_TOKEN"
+tools = ["security"]
+
+[[mcp]]
+name = "tmetric"
+config = { type = "http", url = "https://services.tmetric.com/mcp/v1", headersHelper = "printf '{\"Authorization\":\"Bearer %s\"}' \"$(security find-generic-password -a \"$USER\" -s TMETRIC_API_TOKEN -w)\"" }

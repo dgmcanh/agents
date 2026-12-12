@@ -1,0 +1,7 @@
+name = "passman"
+version = "1.0.1"
+model = "claude-opus-5-5"
+description = "The passman architecture invariants: the server never sees plaintext, soft deletes, revision-checked writes"
+
+[[rule]]
+path = "rules/passman.md"

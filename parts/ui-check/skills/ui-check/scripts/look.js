@@ -313,7 +313,7 @@
       const across = side === 'right' || side === 'left', back = { right: 'left', left: 'right', bottom: 'top', top: 'bottom' }[side]
       const next = (x) => painted.find((n) => n !== x && Math.abs(n.r[back] - x.r[side]) <= 1 && (across ? Math.abs(n.r.top - x.r.top) <= 1 && Math.abs(n.r.bottom - x.r.bottom) <= 1 : Math.abs(n.r.left - x.r.left) <= 1 && Math.abs(n.r.right - x.r.right) <= 1) && !x.el.contains(n.el) && !n.el.contains(x.el))
       let last = a, n = 0
-      for (let x = next(a); x && n < 12; x = next(x)) { last = x; n++ }
+      for (let x = next(a); x && n < painted.length; x = next(x)) { last = x; n++ }
       const faint = n && [a, last].map((x) => +x.c.opacity)
       if (n && faint[0] !== faint[1] && !(dimmed.has(a.el) && dimmed.has(last.el)) && dimmed.add(a.el).add(last.el)) say('joined-strength', 'bad', last.el, { starts: path(a.el), opacity: faint }, `the parts of one joined control show at two strengths, opacity ${faint.join(' and ')}; a joined group takes one appearance, so dim it whole or not at all`)
       if (!n || !edgeOn(last, end, false) || !seen(last, bgOf(last.el.parentElement))) continue

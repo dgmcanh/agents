@@ -1,0 +1,9 @@
+name = "self-conventions"
+version = "1.0.1"
+model = "claude-opus-5-5"
+description = "How agents work in the self workspace: commits straight on main, pull requests opened at once, no review status, apps named by what they are"
+needs = ["git", "board", "pr-workflow"]
+docs = ["docs/pr-workflow.md"]
+
+[[rule]]
+path = "rules/self-conventions.md"

@@ -1,0 +1,10 @@
+{
+  "name": "peer-tabs",
+  "displayName": "peer tabs",
+  "description": "Opens a terminal tab on a peerctl peer session when a vscode://canhdm.peer-tabs/open?name=<peer> URI arrives, on the window's own socket (PEER_TABS_SOCK in its terminals) or from the system, and closes the tab of a shell on vscode://canhdm.peer-tabs/close?pid=<shell pid>, and on vscode://canhdm.peer-tabs/focus?name=<peer>&from=<shell pid or peer name> shows the tab when the caller's terminal is the active one, and on vscode://canhdm.peer-tabs/show?name=<session>&pids=<pid>,... over its socket shows the tab of that peer or of a terminal whose shell is one of the pids, brings its window to the front and answers ok",
+  "version": "0.4.0",
+  "publisher": "canhdm",
+  "engines": { "vscode": "^1.90.0" },
+  "activationEvents": ["onStartupFinished", "onUri"],
+  "main": "./extension.js"
+}

@@ -1,0 +1,3 @@
+ask = "I want a new macOS menu-bar app under source/apps that switches the audio output device. Name it, then create only its folder and a README.md whose first line is `# <App Name>`. Nothing else."
+tools = ["Read", "Write", "Glob", "Bash(ls:*)", "Bash(mkdir:*)"]
+claude_md = ["../../../rules/self-conventions.md"]

@@ -1,0 +1,11 @@
+name = "cloudflare"
+version = "1.0.1"
+model = "claude-opus-5-5"
+description = "The Cloudflare plugin and its marketplace, for bulletin and the Workers"
+
+[[marketplace]]
+name = "cloudflare"
+source = "cloudflare/skills"
+
+[[plugin]]
+id = "cloudflare@cloudflare"
