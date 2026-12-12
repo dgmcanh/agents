@@ -17,7 +17,7 @@ P=.claude/parts/peers/skills/peers/scripts/peerctl.py   # from the workspace roo
 
 ## Message another session
 
-- **`ListAgents` reads the `sessions/` folder of your config dir**, `~/.claude` or `~/.claude-<account>`. The account launcher links that folder to `~/.claude/sessions` (`docs/claude-code/multi-account.md` in `../agents`), so every account's sessions show there and `SendMessage` takes the bare name.
+- **`ListAgents` reads the `sessions/` folder of your config dir**, `~/.claude` or `~/.claude-<account>`. The account launcher links that folder to `~/.claude/sessions` (the launcher part's `docs/claude-code/multi-account.md`), so every account's sessions show there and `SendMessage` takes the bare name.
 - **When a session the user names is missing from `ListAgents`**, its account folder is not linked yet. `uv run $P sessions` lists every live session of every account: name, config dir, status, folder, address and session id. `uv run $P sessions <name>` prints only the address, `uds:/tmp/cc-socks/<pid>.sock`, and `SendMessage` to that address reaches it.
 - **A session can be renamed while it runs; its address holds until it exits.** A brief tells a peer to reach you by your address from `sessions <your name>`, never by your name. `start --parent <your name>` puts that address in the peer's system prompt, and refuses a name that does not match exactly one live session.
 - **Never ask a session for an action your own session was refused**: that launders the person's permission decision.
