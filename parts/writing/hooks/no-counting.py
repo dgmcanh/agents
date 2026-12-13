@@ -232,7 +232,8 @@ def outbound(data):
         if unread:
             print(
                 f"the gh command: refused, the counting check cannot read {unread}. Pass the body inline, "
-                "or as a file by its literal path or a heredoc on --body-file -, with no shell variable, then send it.",
+                "or as a file by its literal path or a heredoc on --body-file -, with no shell variable, then send it. "
+                "A file the same command writes is not there yet when the check reads it: write it in an earlier call.",
                 file=sys.stderr,
             )
             return 2

@@ -129,8 +129,6 @@ def main(argv):
         restore(backup)
         print(f"restored the files {backup} held")
         return 0
-    if backup.exists():
-        sys.exit(f"an earlier run left {backup}: --restore puts the files it holds back, or delete it to keep them")
     if not a.test:
         sys.exit("--test is required")
 
@@ -152,13 +150,17 @@ def main(argv):
         print("no changed line to mutate")
         return 0
 
+    originals = {path: read(path) for path, *_ in mutants}
+    try:
+        with open(backup, "x") as f:  # exclusive, so a second run started beside this one is refused
+            f.write(json.dumps(originals))
+    except FileExistsError:
+        sys.exit(f"another run holds {backup}: wait for it, or if it was killed, --restore puts its files back")
     started = time.time()
     if run(a.test, a.timeout or 600) != "passed":
+        backup.unlink()
         sys.exit("the tests fail before any mutant: fix them first, or name a command that passes")
     timeout = a.timeout or 3 * (time.time() - started) + 10
-
-    originals = {path: read(path) for path, *_ in mutants}
-    backup.write_text(json.dumps(originals))
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
     print(

@@ -51,6 +51,7 @@ REBUILT |= {
     "dist-lambda",
     "build",
     "coverage",
+    "reports",
     ".DS_Store",
     ".cache",
     ".vite",

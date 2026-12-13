@@ -19,7 +19,7 @@ uv run "$S"/repos_sync.py update [<pr-url> ...]          # phase 2 alone
 uv run "$S"/repos_sync.py prune [--branches | --yes]     # phase 3 alone; no flag only reports
 ```
 
-Run from the workspace root. The scripts do the git work, with `scripts/repos-sync/gitops.py` holding the git checks they share with the `pr-land` skill's `clean-merged.py`; this page is what their output means and what stays yours.
+Run from the workspace root. The scripts do the git work, with `scripts/repos-sync/gitops.py` holding the git checks that other parts' scripts share with them; this page is what their output means and what stays yours.
 
 Self-check after changing a script: `uv run "$S"/test_repos_sync.py`. Each case builds a throwaway repo; the update cases push only to a local bare repo.
 

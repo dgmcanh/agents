@@ -10,7 +10,7 @@ HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
 
 def git(*args, check=True):
     return subprocess.run(
-        ["git", "-c", "core.quotePath=false", *args], capture_output=True, text=True, check=check
+        ["git", "-c", "core.quotePath=false", *args], capture_output=True, text=True, errors="replace", check=check
     ).stdout
 
 

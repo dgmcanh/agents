@@ -346,6 +346,7 @@ class TestFileWrite(unittest.TestCase):
             ("Write", "/w/apps/portal/src/Page.test.tsx"),
             ("MultiEdit", "/w/scripts/test_backup.py"),
             ("Write", "/w/apps/api/test/app.e2e-spec.ts"),
+            ("Edit", "/w/crates/handbook-cli/tests/apply.rs"),
         ):
             with self.subTest(path):
                 sid = uuid.uuid4().hex

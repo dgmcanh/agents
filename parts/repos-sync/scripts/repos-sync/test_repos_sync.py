@@ -209,6 +209,12 @@ class IgnoredWork(unittest.TestCase):
         self.put("svc/tasks/replay/output/update.sql")
         self.assertEqual(call("ignored_work", str(self.r.path)), ["svc/tasks/replay/output/"])
 
+    def test_passes_over_the_test_reports_folder_an_app_ignores(self):
+        self.put("app/.gitignore", "/reports\n")
+        self.r.commit("app/.gitignore", "/reports\n", "app")
+        self.put("app/reports/coverage/index.html")
+        self.assertEqual(call("ignored_work", str(self.r.path)), [])
+
     def test_passes_over_a_cache_that_ignores_itself_but_not_a_self_ignoring_work_folder(self):
         self.put("app/.ruff_cache/.gitignore", "# Automatically created by ruff.\n*\n")
         self.put("app/.ruff_cache/0.17.6/123")

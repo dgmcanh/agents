@@ -1,9 +1,0 @@
-name = "planning"
-version = "1.0.1"
-model = "claude-opus-5-5"
-description = "Acceptance checklists, work blocks, work items and build orders, with no estimates or phases"
-needs = ["writing"]
-test = "sh skills/planning-work/scripts/lint-plan.sh --self-test && uv run skills/planning-work/scripts/lint-tasks.py --self-test"
-
-[[skill]]
-path = "skills/planning-work"

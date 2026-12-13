@@ -1,5 +1,5 @@
 name = "board"
-version = "1.1.0"
+version = "1.2.0"
 model = "claude-opus-5-5"
 description = "The work board: items, statuses and their evidence, the gate on edits in a ticket's tree, and the intake of reported issues"
 needs = ["python-uv", "core"]
@@ -29,3 +29,8 @@ matcher = "Bash"
 run = "python3.14"
 script = "hooks/board-gate.py"
 gate = true
+
+[auto_mode]
+allow = [
+  "`rm` (never `rm -r`) of a park card `<topic>.prompt.md` at the root of a workspace under /Users/canhdm/workspace, or of its handover `.workspace/board/artifacts/<topic>/handover.md`, once `board.py ls <topic>` lists no open item — standing-authorized by the board skill rule \"The move that leaves a topic with no open item deletes its park card and handover\" and the park skill's unpark steps. Not Destructive or Unwanted Actions: both are git-ignored local reminders the park skill rewrites at every park. Still block rm of a git-tracked file, of any other path, of a card whose topic still has an open item, and any recursive or glob rm.",
+]

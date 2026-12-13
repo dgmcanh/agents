@@ -1,8 +1,8 @@
 name = "repos-sync"
-version = "1.0.1"
+version = "1.0.3"
 model = "claude-opus-5-5"
 description = "Sync every source checkout, bring open pull requests up to their base, prune merged branches"
-needs = ["python-uv", "git"]
+needs = ["python-uv"]
 tools = ["gh", "git"]
 test = "uv run scripts/repos-sync/test_repos_sync.py"
 

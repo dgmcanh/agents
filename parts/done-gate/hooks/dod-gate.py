@@ -25,7 +25,9 @@ COMMIT = re.compile(
 )
 CD = re.compile(r"(?:^|[;&|(]\s*)cd\s+(\S+)")
 CODE_REPO = re.compile(r"/(?:source|\.workspace/\.wt)/")
-TEST_FILE = re.compile(r"[.-](?:spec|test)\.[cm]?[jt]sx?$|(?:^|/)test_[\w-]+\.(?:py|sh)$|_test\.(?:py|go)$")
+TEST_FILE = re.compile(
+    r"[.-](?:spec|test)\.[cm]?[jt]sx?$|(?:^|/)test_[\w-]+\.(?:py|sh)$|_test\.(?:py|go)$|(?:^|/)tests/[\w/-]+\.rs$"
+)
 UNDESIGNED = (
     "Rule `Write the test first, its cases chosen with the test-design skill`: this is a test file, and this session "
     "has not loaded the `test-design` skill. Nothing was written. Load it and check the case against it: a change "

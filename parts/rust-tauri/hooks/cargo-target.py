@@ -13,7 +13,7 @@ NAME = "CARGO_TARGET_DIR="
 
 
 def parser():
-    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "git", "hooks", "git-guard.py")
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "alteos-git", "hooks", "git-guard.py")
     spec = importlib.util.spec_from_file_location("git_guard", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

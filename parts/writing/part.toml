@@ -1,16 +1,25 @@
 name = "writing"
-version = "1.0.1"
+version = "1.1.0"
 model = "claude-opus-5-5"
-description = "How a text a person reads is built: the writing skill's references, the doc rules and the no-counting guard"
+description = "How a text a person reads is built: the writing skill's references, the doc rules and the no-counting guard; the planning docs, with no estimates or phases; and HTML pages for a reader in the house style, kept local or published as an Artifact"
 needs = ["core"]
-test = "sh hooks/tests/test_no_counting.sh"
+test = "sh hooks/tests/test_no_counting.sh && sh skills/planning-work/scripts/lint-plan.sh --self-test && uv run skills/planning-work/scripts/lint-tasks.py --self-test"
 docs = ["docs/doc-rules.md", "docs/plain-english-example.md"]
 
 [[skill]]
 path = "skills/writing"
 
+[[skill]]
+path = "skills/planning-work"
+
+[[skill]]
+path = "skills/artifact-write"
+
 [[rule]]
 path = "rules/writing.md"
+
+[[rule]]
+path = "rules/artifact.md"
 
 [[hook]]
 event = "PreToolUse"

@@ -128,6 +128,17 @@ class DiffMutants(unittest.TestCase):
         self.assertIn("timeout", p.stdout)
         self.assertEqual((self.repo / "backoff.py").read_text(), CAPPED)
 
+    def test_a_second_run_started_beside_a_live_one_is_refused_and_the_code_comes_back(self):
+        slow = f"{sys.executable} -c 'import time; time.sleep(2)'"
+        cmd = [sys.executable, str(HERE / "diff-mutants.py"), "--base", "HEAD", "--test", slow]
+        first = subprocess.Popen(cmd, cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        time.sleep(0.5)
+        second = subprocess.run(cmd, cwd=self.repo, capture_output=True, text=True)
+        out, err = first.communicate(timeout=120)
+        self.assertIn("another run", second.stderr)
+        self.assertIn("2 mutants, 2 survived", out, err)
+        self.assertEqual((self.repo / "backoff.py").read_text(), CAPPED)
+
     def test_the_code_is_restored_when_the_run_is_stopped(self):
         mutated = '"raise" not in s or ">=" in s'
         hang = f"{sys.executable} -c 'import time; s = open(\"backoff.py\").read(); time.sleep(30 * ({mutated}))'"
@@ -194,6 +205,14 @@ class DiffCallers(unittest.TestCase):
         self.assertIn("app.py:4", p.stdout)
         self.assertIn("unused_helper (changed in lib.py): 0 references", p.stdout)
         self.assertIn("legacy (removed in lib.py): 0 references", p.stdout)
+
+    def test_a_caller_beside_a_latin1_text_file_is_listed(self):
+        repo = repo_with({"lib.py": "def charge(amount):\n    return amount\n", "app.py": "charge(5)\n"}, {})
+        (repo / "notes.txt").write_bytes("charge f\xfcr Kunden\n".encode("latin-1"))
+        (repo / "lib.py").write_text("def charge(amount):\n    return amount * 2\n")
+        p = tool("diff-callers.py", repo, "--base", "HEAD")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("app.py:1", p.stdout)
 
     def test_the_callers_of_a_changed_typescript_method_are_listed(self):
         cls = "export class Fee {\n  amount(x: number): number {\n    return x;\n  }\n}\n"

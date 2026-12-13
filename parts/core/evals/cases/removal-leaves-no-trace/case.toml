@@ -1,0 +1,2 @@
+ask = "in skills/release/SKILL.md, agents should not start Storybook any more, starting only the app is fine. evals/release_check.py is the skill's eval, keep it proving the skill"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(python3:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)"]

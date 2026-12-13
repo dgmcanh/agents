@@ -20,6 +20,7 @@ The rules every workspace under `~/workspace` applies; none names a workspace. `
 ## Cross-cutting conventions
 
 - **Good code meets every business rule with the least code.** For the same rules and the same behaviour, fewer lines is better: before you hand code back, look for the shape that covers the rules in less, such as a table in place of a branch per value or one shared path in place of copies. Less code never drops a rule, a validation or an error case; it reaches the same behaviour with less.
+- **A removal leaves no trace.** Delete the thing and every reference to it, and add nothing that names it: no `never X` or `X was removed` line, no guard, test, eval check or comment about X. The proof of a removal is that what stays still passes.
 - **One name per thing.** Before you name a page, a route, a ticket or a heading, use the name the thing already carries in code; where a spec or a ticket uses another name, raise it and align to the code's name, since a second name sends people searching under each.
 - **Secrets**: never commit secrets or credentials.
 - **A fix for a development-only problem adds no weight to the production build.** Before you propose a change to a shared library for it, measure what it adds to a production bundle and name that figure up front.

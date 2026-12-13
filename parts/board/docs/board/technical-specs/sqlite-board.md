@@ -34,7 +34,7 @@ The `board` skill's `SKILL.md` owns the layout, the statuses and the commands, a
 
 - **`alteos`**: `board.db` and `.jira-site` are tracked; the `artifacts/` folder stays ignored; the `_status/`, `**/*.md`, `runs/`, `evidence/` and `work/` lines of the board's `.gitignore` block go. `.gitattributes` holds `.workspace/board/board.db diff=sqlite3`, and the clone's `.git/config` holds `diff.sqlite3.textconv` as `sh -c 'sqlite3 "$0" .dump'`, so `git diff` and `git show` print SQL for the database.
 - **`self`**: no git repo, nothing to track.
-- **A board commit** stays `chore(board): <what moved> [<ticket or DPT-0>]`.
+- **A board commit** stays `chore(board): <what moved>`.
 
 ## Migration
 
