@@ -278,6 +278,7 @@ cases = {
     "sudo command -v qq": set(),
     "echo $'it\\'s; qq'; pp": {"echo", "pp"},
     "cat <<\\EOF\nqq\nEOF\npp": {"cat", "pp"},
+    "cat <<'A' > f && cat <<'B' > g\nx\nA\nqq\nB\npp": {"cat", "pp"},
     "cat <<< \"x\"\nqq\nx\npp": {"cat", "qq", "x", "pp"},
     "sudo -uroot pp": {"pp"},
     "env -uLS_COLORS pp": {"pp"},

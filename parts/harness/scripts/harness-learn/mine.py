@@ -14,6 +14,9 @@ mine.py use [N]                every piece the parts on bring, read from Handboo
 
 import collections, glob, itertools, json, os, re, subprocess, sys, time
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "core", "hooks"))
+from _common import unheredoc  # noqa: E402
+
 HITS = {
     "hook refusal": r"hook (?:error|blocking error)",
     "counting": r"counts the things it names",
@@ -564,7 +567,6 @@ PREFIX |= {
     "nice": ("-n", "--adjustment"),
     "stdbuf": ("-i", "-o", "-e", "--input", "--output", "--error"),
 }
-HEREDOC = re.compile(r"((?<!<)<<(?!<)-?\s*\\?['\"]?([^\s'\"<>;&|\\]+)['\"]?[^\n]*)\n(?:.*?\n)?\s*\2(?=\n|$)", re.S)
 
 
 def handbook_parts():
@@ -831,7 +833,7 @@ def simple_commands(s):
 
 def ran(command):
     """The program names a shell command runs at a command position, past the variables it sets and a prefix's options."""
-    cmds, inner = simple_commands(HEREDOC.sub(r"\1", command))
+    cmds, inner = simple_commands(unheredoc(command))
     out = set().union(*map(ran, inner))
     for words in cmds:
         words = [w for w in words if not re.fullmatch(r"[A-Za-z_]\w*=.*", w, re.S)]

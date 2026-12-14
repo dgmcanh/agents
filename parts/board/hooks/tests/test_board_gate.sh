@@ -65,6 +65,9 @@ ok "$(bgate "uv run python - <<'EOF'${NL}open('$WS/source/repo/b.ts', 'w').write
 ok "$(bgate "cat $WS/source/repo/a.ts" | grep -c deny)" "0" "a shell read is not gated"
 ok "$(bgate "python3 run.py <<'EOF'${NL}open('a.ts', 'w')${NL}EOF" "$WS/source/repo" | grep -c deny)" "0" "a heredoc fed to a python script as data is no write"
 ok "$(bgate "cat <<'EOF'${NL}echo x > a.ts${NL}EOF" "$WS/source/repo" | grep -c deny)" "0" "a heredoc body read by cat is no write"
+for c in "python3 -s run.py <<'EOF'${NL}open('a.ts', 'w')${NL}EOF" "cat <<'X' | grep open${NL}open('a.ts', 'w')${NL}X"; do
+  ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "0" "a heredoc that a script or a filter reads as data is no write: \`$c\`"
+done
 for c in "grep -q bash <<EOF${NL}echo hi > a.ts${NL}EOF" "which bash <<EOF${NL}echo hi > a.ts${NL}EOF" \
   "kubectl exec -i pod -- bash <<EOF${NL}psql -c 'select 1' > a.ts${NL}EOF" "grep python <<EOF${NL}open('a.ts','w')${NL}EOF" \
   "cat > notes.python <<EOF${NL}open('a.ts','w')${NL}EOF"; do
@@ -72,7 +75,18 @@ for c in "grep -q bash <<EOF${NL}echo hi > a.ts${NL}EOF" "which bash <<EOF${NL}e
 done
 ok "$(bgate "uv run --with x python3 <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" "$WS/source/repo" | grep -c deny)" "1" "a python heredoc through uv run is refused"
 ok "$(bgate "sudo bash <<'EOF'${NL}echo x > a.ts${NL}EOF" "$WS/source/repo" | grep -c deny)" "1" "a shell heredoc behind a wrapper is refused"
-ok "$(bgate "printf x > $WS/source/repo/NOTES.md" | grep -c deny)" "0" "a shell write of a non-code file is not gated"
+for c in "python3 - 2>&1 <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" "python3 2>/dev/null <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" \
+  "time uv run python - <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" "sudo -n bash <<'EOF'${NL}echo x > a.ts${NL}EOF" \
+  "python3 - \"\$F\" <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" "bash <<< 'echo x > a.ts'" \
+  "python3 - 2 <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" "uv run - <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" \
+  "cat <<'X' | python3 -${NL}open('a.ts', 'w').write('x')${NL}X" "cat <<'X' | bash${NL}echo x > a.ts${NL}X"; do
+  ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "1" "a script heredoc behind a redirect, a wrapper, an option or an operand is refused: \`$c\`"
+done
+ok "$(bgate "printf x > $WS/source/repo/NOTES.md" | grep -c deny)" "1" "a shell write of a doc in a source tree is refused"
+ok "$(bgate "uv run python - <<'EOF'${NL}open('public/icon.svg', 'w').write('x')${NL}EOF" "$WS/source/repo" | grep -c deny)" "1" "a python heredoc write of an image file is refused"
+ok "$(bgate "sed -i '' 's/1.0.0/1.0.1/' part.toml" "$WS/source/repo" | grep -c deny)" "1" "a sed -i on a config file is refused"
+ok "$(bgate "cat > caps.json <<'EOF'${NL}{}${NL}EOF" "$WS/source/repo" | grep -c deny)" "1" "a heredoc write of a json file is refused"
+ok "$(bgate "npm install > install.log" "$WS/source/repo" | grep -c deny)" "0" "a command's log written into a source tree is not a source file"
 ok "$(HOME=$T bgate 'echo x > ~/ws/source/repo/c.ts' | grep -c deny)" "1" "a redirect through ~ is refused"
 ok "$(HOME=$T bgate "sed -i '' s/x/y/ \"\$HOME\"/ws/source/repo/a.ts" | grep -c deny)" "1" "a sed -i through \$HOME is refused"
 ok "$(bgate "cat $WS/source/repo/a.ts > $T/out.ts" | grep -c deny)" "0" "a code file read beside a write outside the tree is not gated"
@@ -104,7 +118,7 @@ ok "$(bgate "printf x > $WS/source/plain/c.ts" | grep -c deny)" "1" "a shell wri
 ok "$(bgate "uv run python - <<'EOF'${NL}open('$WS/source/plain/s.css','w').write('x')${NL}EOF" | grep -c deny)" "1" "a Python write of a stylesheet in a source tree is refused"
 ok "$(bgate "printf x > $T/workspace/agents/hooks/x.py" | grep -c deny)" "1" "a shell write into the shared agents folder is refused"
 git init -q "$T/fixture"; ok "$(bgate "printf x > $T/fixture/a.ts" | grep -c deny)" "0" "a shell write into a git tree outside the source folders passes"
-ok "$(bgate "printf x > $WS/source/repo/NOTES.md" | grep -c deny)" "0" "a shell write of a non-code file in a source tree passes"
+ok "$(bgate "printf x > $WS/source/repo/NOTES.txt" | grep -c deny)" "0" "a shell write of a file that is neither code nor source text passes"
 for c in "cd source/repo && echo x > a.ts" "(cd $WS/source/repo && echo x > a.ts)" "pushd source/repo; sed -i '' s/a/b/ a.ts" "echo \"\$(echo x > $WS/source/repo/a.ts)\"" 'echo `echo x > source/repo/a.ts`'; do
   ok "$(bgate "$c" "$WS" | grep -c deny)" "1" "a source write the shell reaches by \`$c\` is refused"
 done
@@ -175,6 +189,123 @@ for c in "false || cd $WS/source/plain; echo x > a.ts" "[ -d nope ] || cd $WS/so
 done
 for c in "x=\"\$(bash <<'EOF'${NL}echo x > $WS/source/plain/a.ts${NL}EOF${NL})\"" "x=\"\$(python3 <<'EOF'${NL}open('$WS/source/plain/a.py', 'w').write('x')${NL}EOF${NL})\""; do
   ok "$(bgate "$c" "$T" | grep -c deny)" "1" "a quoted-tag script heredoc inside a quoted substitution is still read: \`$c\`"
+done
+P="--- a/a.ts${NL}+++ b/a.ts${NL}@@ -1 +1 @@${NL}-x${NL}+y${NL}"
+printf '%s' "$P" > "$T/code.patch"; printf 'diff --git a/a.ts b/c.ts\nsimilarity index 100%%\ncopy from a.ts\ncopy to c.ts\n' > "$T/copy.patch"
+printf 'diff --git a/e.ts b/e.ts\nnew file mode 100644\nindex 0000000..e69de29\n' > "$T/empty.patch";
+printf 'diff --git a/a.ts b/c.ts\nsimilarity index 100%%\nrename from a.ts\nrename to c.ts\n' > "$T/rename.patch"
+printf 'diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n' > "$T/mode.patch"
+printf -- '--- a/README.txt\n+++ b/README.txt\n@@ -1,2 +1 @@\n x\n--- see notes in setup.sh\n' > "$T/notes.patch";
+printf -- '--- a/guide.txt\n+++ b/guide.txt\n@@ -1,3 +1,3 @@\n --- a/src/app.ts\n +++ b/src/app.ts\n-old\n+new\n' > "$T/example.patch";
+printf -- '--- a/a.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n' > "$T/del.patch"; printf -- '--- /dev/null\n+++ b/n.ts\n@@ -0,0 +1 @@\n+x\n' > "$T/new.patch";printf -- '--- a/my file.ts\t\n+++ b/my file.ts\t\n@@ -0,0 +1 @@\n+y\n' > "$T/space.patch";printf -- '--- a/README.md\n+++ b/README.md\n@@ -0,0 +1 @@\n+y\n' > "$T/docs.patch"; printf x > "$T/x.ts"
+mkdir -p "$T/gen2"; printf x > "$T/gen2/k.ts"
+for c in "perl -pi -e 's/x/y/' a.ts" "perl -i.bak -pe 's/x/y/' a.ts" "perl -0777 -pi -e 's/x/y/' a.ts" "ruby -i -pe 'gsub(/x/, \"y\")' a.ts" "ruby -pi -e 'gsub(/x/, \"y\")' a.ts" "perl -I lib -pi -e 's/x/y/' a.ts" \
+  "cp $T/x.ts b.ts" "cp $T/x.ts ." "cp -t . $T/x.ts" "install -m 644 $T/x.ts b.ts" "git apply $T/code.patch" "git apply <<'EOF'${NL}${P}EOF" "patch -p1 < $T/code.patch" "patch -p1 -i $T/code.patch" "patch a.ts $T/docs.patch" \
+  "patch -p1 < $T/code.patch 2>&1" "patch -p1 --input=$T/code.patch" "patch -p1 -i$T/code.patch" "patch -o b.ts -i $T/docs.patch" \
+  "timeout 30 git apply $T/code.patch" "sudo -u me cp $T/x.ts b.ts" "install -m 644 $T/gen gen.ts" \
+  "cat $T/code.patch | git apply" "cat <<'EOF' | git apply${NL}${P}EOF" "git apply --stat --apply $T/code.patch" \
+  "patch --fuzz 3 -p1 < $T/code.patch" "patch -g 0 -p1 < $T/code.patch" \
+  "cat $T/code.patch | git apply -" "cat $T/code.patch | patch -p1 -i -" \
+  "cat > $T/new.patch <<'EOF'${NL}${P}EOF${NL}git apply $T/new.patch" "cat > $T/new2.patch <<'EOF' && patch -p1 -i $T/new2.patch${NL}${P}EOF" \
+  "mkdir -p src/new && cp $T/x.ts src/new" "< $T/code.patch patch -p1" "patch -Ri $T/code.patch" "git --git-dir .git apply $T/code.patch" \
+  "time -p cp $T/x.ts b.ts" "echo x | time -p tee b.ts" "perl -C -pi -e 's/x/y/' a.ts" \
+  "perl -lpi -e 's/x/y/' a.ts" "perl -0pi -e 's/x/y/' a.ts" "perl -0777pi -e 's/x/y/' a.ts" "perl -0x1Fpi -e 's/x/y/' a.ts" "perl -Ilib -pi -e 's/x/y/' a.ts" \
+  "mkdir -p src/new/sub && cp $T/x.ts src/new" "mkdir -m 755 src/made; cp $T/x.ts src/made" \
+  "mkdir -p src/{a,b} && cp $T/x.ts src/a" "cp a.ts{.bak,}" "mkdir -p src/new && cp $T/gen2/* src/new" "perl -pi -e 's/x/y/' *" "sed -i '' 's/x/y/' *" \
+  "install -d src/d2 && install -m 644 $T/x.ts src/d2" "command -p cp $T/x.ts b.ts" \
+  "patch lib/c.py $T/code.patch" "patch index.ts $T/code.patch" "ruby --disable gems -i -pe 'x' a.ts" "ruby -X . -i -pe 'x' a.ts" \
+  "patch -x 1 -p1 < $T/code.patch" "cat $T/code.patch | git apply -p 1" "git apply --whitespace fix <<'EOF'${NL}${P}EOF" \
+  "timeout 5 cat $T/code.patch | git apply" "cat $T/code.patch |${NL}  git apply" \
+  "cd src ||${NL}  cd $T${NL}cp $T/x.ts b.ts" "/bin/cat $T/code.patch | patch -p1" "time -p bash <<'EOF'${NL}echo x > a.ts${NL}EOF" "git apply $T/new.patch" "git apply -R $T/del.patch" \
+  "install -dm 755 src/d3 && install -m 644 $T/x.ts src/d3" "install -dv src/d4 && cp $T/x.ts src/d4" "git apply $T/space.patch" "patch -p1 < $T/space.patch" \
+  "git apply $T/copy.patch" "git apply $T/empty.patch" "perl -pi -e 's/x/y/' [^z]*.ts" \
+  "git apply --check <<'A' && git apply <<'B'${NL}x${NL}A${NL}${P}B" "cat > $T/n.md <<'A'; python3 - <<'B'${NL}x${NL}A${NL}open('a.py', 'w').write('x')${NL}B" \
+  "cat > $T/n.md <<'A' && cat <<'B' | git apply${NL}x${NL}A${NL}${P}B" "python3 - <<'A'${NL}A = 1${NL}open('a.ts', 'w').write('x')${NL}A" \
+  "n=\$((1<<4)); python3 - <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" "echo 'a<<b' > $T/n.md; python3 - <<'EOF'${NL}open('a.ts', 'w').write('x')${NL}EOF" \
+  "bash <<\\EOF${NL}echo x > a.ts${NL}EOF" "(cd /tmp && ls); m=\$(cat <<'EOF'${NL}note${NL}EOF)${NL}echo x > a.ts${NL}cat > $T/n.md <<'EOF'${NL}y${NL}EOF" \
+  "m=\$(cat <<'EOF'${NL}note${NL}EOF) && python3 - <<'B'${NL}open('a.ts', 'w').write('x')${NL}B" "m=\$(cat <<'EOF'${NL}note${NL}EOF) && git apply <<'B'${NL}${P}B"; do
+  ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "1" "an in-place, copy or patch write into a source code file is refused: \`$c\`"
+done
+ok "$(bgate "cat > $T/a.md <<'A' && cat > $T/b.md <<'B'${NL}x${NL}A${NL}echo y > a.ts${NL}B" "$WS/source/repo" | grep -c deny)" "0" "a second heredoc's text on one line is text, not a write"
+ok "$(bgate "cat > $T/n.md <<'A'${NL}A note${NL}echo x > a.ts${NL}A" "$WS/source/repo" | grep -c deny)" "0" "a body line that starts with the tag does not end the heredoc"
+ok "$(bgate "git -C $WS/source/repo apply $T/code.patch" "$T" | grep -c deny)" "1" "a git apply run on a source tree from outside it is refused"
+ok "$(bgate "patch -d $WS/source/repo -p1 < $T/code.patch" "$T" | grep -c deny)" "1" "a patch run on a source tree from outside it is refused"
+mkdir -p "$T/other"; printf '%s' "$P" > "$WS/source/plain/only.patch"
+ok "$(bgate "git -C $WS/source/plain apply only.patch" "$T/other" | grep -c deny)" "1" "a git apply reads a relative patch path in the folder -C names"
+ok "$(HOME=$T bgate "git -C ~/ws/source/plain apply only.patch" "$T/other" | grep -c deny)" "1" "a git apply on a -C folder under ~ is refused"
+for c in "git apply ~/code.patch" "patch -p1 -i ~/code.patch" "patch -p1 < ~/code.patch"; do
+  ok "$(HOME=$T bgate "$c" "$WS/source/repo" | grep -c deny)" "1" "a patch path under ~ is read: \`$c\`"
+done
+for c in "cat \$HOME/code.patch | git apply" "cat > \$HOME/fresh.patch <<'X'${NL}${P}X${NL}git apply \$HOME/fresh.patch"; do
+  ok "$(HOME=$T bgate "$c" "$WS/source/repo" | grep -c deny)" "1" "a patch a cat reads or writes through a variable is read: \`$c\`"
+done
+ok "$(bgate "builtin command cd source/repo; echo x > a.ts" "$WS" | grep -c deny)" "1" "a cd behind builtin and command moves the folder"
+ok "$(HOME=$T bgate "command -V cd; echo x > a.ts" "$WS/source/repo" | grep -c deny)" "1" "a lookup of cd does not move the folder"
+for c in "perl -pi -e 's/x/y/' ~/a.ts" "echo x > ~/a.ts" "sed -i '' s/x/y/ ~/a.ts \"\$NOPE\"" \
+  "python3 -c \"import os; open(os.path.expanduser('~/a.ts'), 'w').write('x')\""; do
+  ok "$(HOME=$WS/source/repo bgate "$c" "$T/other" | grep -c deny)" "1" "a source path under ~ is refused from outside the tree: \`$c\`"
+done
+rm "$WS/source/plain/only.patch"; mkdir -p "$T/lib/three.js"
+bgate "git -C" "$WS/source/repo" > /dev/null; bgate "patch -p1 -i $T/code.patch -o" "$WS/source/repo" > /dev/null
+mkfifo "$T/fifo"; s=$(date +%s); bgate "cat $T/fifo | grep x" "$WS/source/repo" > /dev/null; rm "$T/fifo"
+ok "$(( $(date +%s) - s < 3 ))" "1" "a cat of a FIFO piped on does not block the gate"
+R=$WS/source/repo; mkdir -p "$R/app/[id]" "$R/lib2"; printf x > "$R/app/[id]/page.tsx"; printf x > "$R/lib2/u.ts"
+ok "$(bgate "perl -pi -e 's/x/y/' *" "$R/app/[id]" | grep -c deny)" "1" "a glob run inside a folder whose name holds brackets is refused"
+for c in "perl -pi -e 's/x/y/' 'app/[id]'/*" "sed -i '' s/x/y/ lib2/**/*"; do
+  ok "$(bgate "$c" "$R" | grep -c deny)" "1" "a glob over a bracket folder or a ** glob is refused: \`$c\`"
+done
+{ printf -- '--- a/pnpm-lock.yaml\n+++ b/pnpm-lock.yaml\n@@ -1 +1 @@\n-'; head -c 1100000 /dev/zero | tr '\0' x; printf '\n+y\n%s' "$P"; } > "$T/big.patch"
+ok "$(bgate "git apply $T/big.patch" "$R" | grep -c deny)" "1" "a patch over 1 MB whose code file comes late is refused"
+G=$T/gen-tree; git init -q "$G"; git -C "$G" checkout -q -b chore-many; for n in $(seq 800); do : > "$G/f$n.ts"; done
+s=$(date +%s); ok "$(bgate "sed -i '' s/x/y/ *.ts" "$G" | grep -c deny)" "0" "a glob over a tree outside the sources on a branch with no ticket passes"
+ok "$(( $(date +%s) - s < 3 ))" "1" "a glob over many files of one tree is checked within the hook's time"
+git -C "$G" checkout -q -b fix/DPT-90-many
+ok "$(bgate "sed -i '' s/x/y/ f1*.ts" "$G" | grep -c deny)" "1" "a glob over a ticket tree with no item is refused"
+for c in "git apply $T/cod*.patch" "cat $T/cod*.patch | git apply" "patch -p1 < $T/cod*.patch" "git apply $T/{code,docs}.patch" "cp -S $T/x.ts b.ts"; do
+  ok "$(bgate "$c" "$R" | grep -c deny)" "1" "a patch named by a glob or a brace, or a cp flag, is read: \`$c\`"
+done
+M=$WS/source/mono; for p in a b c; do mkdir -p "$M/$p/node_modules"; printf x > "$M/$p/i.ts"; done
+for p in a b c; do for q in a b c; do [ $p = $q ] || ln -s "../../$q" "$M/$p/node_modules/$q"; done; done
+s=$(date +%s); ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$M" | grep -c deny)" "1" "a ** glob over linked workspace packages is refused"
+ok "$(( $(date +%s) - s < 3 ))" "1" "a ** glob does not follow linked folders, so it ends within the hook's time"
+python3.14 -c 'import sys; f = open(sys.argv[1], "wb"); f.seek(2 << 30); f.write(b"x")' "$T/blob"
+s=$(date +%s); bgate "cat $T/blob $T/blob $T/blob $T/blob > $T/joined.bin" "$R" > /dev/null; rm "$T/blob"
+ok "$(( $(date +%s) - s < 2 ))" "1" "a cat of big files into another, read by no patch tool, is not read by the gate"
+N=$WS/source/next; mkdir -p "$N/src/api" "$N/node_modules/types"; printf x > "$N/src/api/route.ts"
+D=$WS/source/dotted; mkdir -p "$D/.cache"; printf x > "$D/.cache/x.ts"
+M=$WS/source/many; mkdir -p "$M"; for n in $(seq 200); do : > "$M/file-with-a-long-name-$n.ts"; done
+ok "$(bgate "perl -pi -e 's/x/y/' *.ts" "$M" | grep deny | wc -c | awk '{print ($1 < 2000)}')" "1" "a refusal over a glob names a few of its files, not every one"
+ok "$(bgate "sed -i '' s/a/b/ a.ts ./a.ts src/../a.ts" "$WS/source/repo" | grep -o 'repo/a\.ts' | wc -l | tr -d ' ')" "1" "a refusal names a file written by several spellings once"
+ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$D" | grep -c deny)" "0" "a ** glob does not enter a dot folder, as zsh does not"
+ok "$(bgate "echo x > 'app/[slug]/page.tsx'" "$R" | grep -c deny)" "1" "a new file under a bracket folder is refused by its literal name"
+mkdir -p "$WS/source/repo/web"; printf x > "$WS/source/repo/web/page.tsx"
+ok "$(bgate "find . -type f -name '*.tsx' -exec sed -i '' 's/x/y/g' {} +" "$WS/source/repo" | grep -c deny)" "1" "a find that runs sed -i on each match is refused, though its quoted -name glob matches nothing where it runs"
+ok "$(bgate "for c in \"x > '**/*.ts'\" \"cat > p <<EOF${NL}x${NL}EOF${NL}y\"; do echo \"\$c\"; done" "$WS" | grep -c deny)" "0" "a glob inside quoted text the shell parse cannot read is not expanded"
+printf x > "$T/gen"
+for c in "install -cm 644 $T/gen gen.ts" "install -pm 0644 $T/gen gen.ts" "install -h sha256 $T/gen gen.ts"; do
+  ok "$(bgate "$c" "$R" | grep -c deny)" "1" "an install whose option cluster ends in a letter that takes a value is read: \`$c\`"
+done
+python3.14 -c 'import sys; [open(f"{sys.argv[1]}/m{i}.d.ts", "w").close() for i in range(11000)]' "$N/node_modules/types"
+s=$(date +%s); ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$N" | grep -c deny)" "1" "a ** glob from a root whose node_modules holds many matches is refused"
+ok "$(( $(date +%s) - s < 3 ))" "1" "a ** glob skips node_modules, so it ends within the hook's time"
+ok "$(bgate "perl -pi -e 's/x/y/' /*.ts" "$R" | grep -c deny)" "0" "a glob at the filesystem root is read there, not in the working folder"
+bgate "cat $T/self.patch > $T/self.patch; git apply $T/self.patch" "$R" > /dev/null
+ok "$([ -e "$T/crashed" ] && echo crashed || echo ran)" "ran" "a cat of a patch file into itself does not crash the gate"
+python3.14 "$B" --root "$WS/.workspace/board" add t DPT-90 --title x --status in-progress --owner me --size M > /dev/null
+S=$(for n in $(seq 20); do printf '%s ' "s$n.css"; done)
+ok "$(bgate "echo x | tee $S z.ts" "$G" | grep -c 'design note')" "1" "a write of style and code files for a size M item with no design note is refused"
+W=$(python3.14 -c 'print("src/x" + "{a,}" * 1100 + ".ts")'); s=$(date +%s); d=$(bgate "cp $T/x.ts $W" "$R" | grep -c deny)
+ok "$([ -e "$T/crashed" ] && echo crashed || echo ran) $(( $(date +%s) - s < 3 )) $d" "ran 1 1" "a word of many braces is refused as typed, with no crash or stall"
+for c in "perl -ne 'print if /x/' a.ts" "perl -Mstrict -pe 1 a.ts" "ruby -ne 'print' a.ts" "cp a.ts $T/out.ts" "cp $T/logo.png ." "git apply --check $T/code.patch" "patch --dry-run -p1 < $T/code.patch" "git apply $T/missing.patch" "git add $T/code.patch" \
+  "cp a.ts $T/out.ts 2>/dev/null" "cp a.ts $T/out.ts 2>&1" "ruby --disable-gems -ne 'print' a.ts" "install -m 644 $T/x.ts notes.txt" \
+  "patch -o - -p1 < $T/code.patch" "perl -pi -e 's/x/y/' < a.ts" "cp -R $T/lib/three.js lib/" "patch -C -p1 -i $T/code.patch" "ruby -i -E utf-8 tool.rb notes.txt" \
+  "cp $T/x.ts .git/hooks/pre-commit" "install -m 755 $T/x.ts bin/run" "cp a.ts backup" "perl -lne 'print' a.ts" "cp a.ts{,.bak}" \
+  "git apply $T/rename.patch" "git apply $T/mode.patch" "git apply $T/notes.patch" "git apply $T/example.patch" "git apply $T/del.patch" "git apply -R $T/new.patch" \
+  "patch -Cp1 -i $T/code.patch"; do
+  ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "0" "a read, a copy out, a non-code target or a patch that writes nothing passes: \`$c\`"
+done
+for c in "git apply $T/docs.patch" "cat $T/docs.patch | git apply"; do
+  ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "1" "a patch to a doc in a source tree is refused: \`$c\`"
 done
 nul=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"echo x > %s/source/plain/a\\u0000.ts"}}' "$WS" "$WS" | CLAUDE_PROJECT_DIR=$WS BOARD_GATE_STRICT=1 python3.14 "$H/hooks/board-gate.py" 2>&1)
 ok "$(printf '%s' "$nul" | grep -c deny)" "1" "a NUL in a command is dropped as the shell drops it, so the write it splits is refused"

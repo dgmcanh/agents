@@ -14,12 +14,13 @@ The user is ending a session with work still open. Every park writes the **card*
 
 | File | Where | For | Written | Deleted |
 | --- | --- | --- | --- | --- |
-| The card | `<workspace root>/<topic>.prompt.md`; for one ticket's work, `<KEY>-<slug>.prompt.md` (`ABC-123-refund-key.prompt.md`) | The person: the topic is still open, and the line to paste | At every park | When its ticket's or topic's work is done, by the session that closes its last open item |
+| The card | `<workspace root>/<topic>.prompt.md`; for one ticket's work whose topic has no card, `<KEY>-<slug>.prompt.md` (`ABC-123-refund-key.prompt.md`) | The person: the topic is still open, and the line to paste | At every park | When its ticket's or topic's work is done, by the session that closes its last open item |
 | The handover | `.workspace/board/artifacts/<topic>/handover.md` | The next session: the state the board cannot hold | When there is such state: a worktree, a tree that does not build, a claim on a shared env, an open PR chain | Once its state is back on the board |
 
 `<topic>` is the topic's own name, the one its `docs/` folder carries — `rig`, `dunning`,
 `flow-filter`. One card per ticket, or per topic for work with no ticket, and one handover per
-topic, each overwritten at every park, never a second one beside it. **The workspace root is the
+topic, each overwritten at every park, never a second one beside it. **A ticket whose topic already
+has a card parks on that card**: add its lines there, never a ticket card beside it (ruled 2026-12-15). **The workspace root is the
 only place a card goes**, so every open topic sits together. A topic whose whole state is on the
 board, in its docs and in git gets the card alone, and the Definition of Done's handover list holds
 the rest.

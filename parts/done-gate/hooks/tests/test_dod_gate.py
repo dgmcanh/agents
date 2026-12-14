@@ -310,6 +310,11 @@ class Commit(unittest.TestCase):
             ("own-hunk script read under timeout", "timeout 5 cat /x/commit-own.py source/m", SOURCE),
             ("own-hunk script read", "grep -n main /x/commit-own.py source/m", SOURCE),
             ("commit only in a heredoc", "cat > n.md <<'EOF'\ngit commit -m x\nEOF", "/Users/x/self/source/monorepo"),
+            (
+                "commit only in a second heredoc",
+                "cat > a.md <<'A' && cat > b.md <<'B'\nx\nA\ngit commit -m x\nB",
+                "/Users/x/self/source/monorepo",
+            ),
         ):
             with self.subTest(label):
                 self.assertEqual(self.commit(command, cwd, other)[0], 0)
@@ -484,6 +489,66 @@ class Stop(unittest.TestCase):
             ("python stdin script", py.format("open('src/a.ts','w')")),
             ("python path known at run time", py.format("import sys\nopen(sys.argv[1],'w').write('see src/a.ts')")),
             ("python path built by join", py.format("from pathlib import Path\n(Path('src')/'a.ts').write_text('x')")),
+            ("python script in a second heredoc", "cat > n.md <<'A' && python3 - <<'B'\nx\nA\nopen('src/a.ts','w')\nB"),
+            ("python script after an arithmetic shift", "n=$((1<<4)); python3 - <<'EOF'\nopen('src/a.ts','w')\nEOF"),
+            ("python script past a line starting with the tag", "python3 - <<'A'\nA = 1\nopen('src/a.ts','w')\nA"),
+            ("python stdin script with stderr joined", "python3 - 2>&1 <<'EOF'\nopen('src/a.ts','w')\nEOF"),
+            ("python stdin script with output dropped", "python3 - &>/dev/null <<'EOF'\nopen('src/a.ts','w')\nEOF"),
+            ("python stdin script with a quoted pipe", "python3 - 'a|b' <<'EOF'\nopen('src/a.ts','w')\nEOF"),
+            (
+                "python stdin script with a quoted semicolon",
+                "uv run python - --sep ';' <<'EOF'\nopen('src/a.ts','w')\nEOF",
+            ),
+            ("python stdin script with a clobber redirect", "python3 - >| out.txt <<'EOF'\nopen('src/a.ts','w')\nEOF"),
+            (
+                "python script opened on a substitution's end line",
+                "m=$(cat <<'EOF'\nnote\nEOF) && python3 - <<'B'\nopen('src/a.ts','w').write('x')\nB",
+            ),
+        ):
+            with self.subTest(label):
+                self.assertEqual(after_shell(command), "block")
+
+    def test_a_python_stdin_script_with_a_substitution_among_its_arguments_counts_as_work(self):
+        for prefix in (
+            "python3 - $(ls src) <<PY",
+            "uv run python - $(pwd)/src <<'PY'",
+            "python3 - <(echo x) <<PY",
+            "python3 - >(cat) <<PY",
+            "python3 - ${x:-$(pwd)} <<PY",
+        ):
+            with self.subTest(prefix):
+                self.assertEqual(after_shell(prefix + "\nopen('src/b.ts', 'w').write('y')\nPY"), "block")
+
+    def test_a_write_after_a_heredoc_closed_inside_a_substitution_counts_as_work(self):
+        tail = "\necho x > src/a.ts\ncat > n.md <<'EOF'\ny\nEOF"
+        for label, command in (
+            ("after a subshell", "(cd /tmp && ls); m=$(cat <<'EOF'\nnote\nEOF)" + tail),
+            ("in backticks", "x=`cat <<'EOF'\nbody\nEOF`" + tail),
+            ("in a process substitution", "diff <(cat <<'EOF'\nbody\nEOF) /dev/null" + tail),
+            ("in a substitution opened on an earlier line", "x=$(\ncat <<'EOF'\nnote\nEOF)" + tail),
+            ("python script after a quoted ((", "echo '((1+2)*3)' | bc; python3 - <<'EOF'\nopen('src/a.ts','w')\nEOF"),
+            ("python script under a quoted tag of any characters", "python3 - <<'PY!'\nopen('src/a.ts','w')\nPY!"),
+            ("python script under an unquoted tag of any characters", "python3 - <<PY!\nopen('src/a.ts','w')\nPY!"),
+            (
+                "python script with a quoted pipe inside an option",
+                "python3 - --exclude='*.ts|*.js' <<'EOF'\nopen('src/a.ts','w')\nEOF",
+            ),
+            (
+                "python script with a quoted && inside an option",
+                "uv run python - --where=\"a=1 && b=2\" <<'EOF'\nopen('src/a.ts','w')\nEOF",
+            ),
+            (
+                "python script in a subshell opened as ((",
+                "((cd src && ls) && python3 - <<'EOF'\nopen('src/a.ts','w')\nEOF\n)",
+            ),
+            (
+                "python script whose body holds an earlier substitution's tag",
+                "R=$(cat <<'EOF'\n/x\nEOF)\npython3 - <<'PY'\nopen('src/a.ts','w').write('''\ncat <<EOF\nhi\nEOF\n''')\nPY",
+            ),
+            (
+                "python script in a substitution with a quoted paren on its line",
+                "out=$(python3 - <<'EOF' 2>&1 | grep -v \")\"\nopen('src/a.ts','w')\nEOF\n)",
+            ),
         ):
             with self.subTest(label):
                 self.assertEqual(after_shell(command), "block")
@@ -500,6 +565,14 @@ class Stop(unittest.TestCase):
                 py.format("import pathlib\np = pathlib.Path('board') / 'n.md'\np.write_text('fixed in a.service.ts')"),
             ),
             ("python read of code", py.format("print(open('src/a.ts').read())")),
+            (
+                "notes heredoc after a python stdin script on one line",
+                "python3 - <<'A'; cat > notes.md <<'B'\nprint(1)\nA\nFix: open('src/a.ts','w') was wrong\nB",
+            ),
+            (
+                "second heredoc text naming a code write",
+                "cat > a.md <<'A' && cat > b.md <<'B'\nx\nA\necho y > src/a.ts\nB",
+            ),
         ):
             with self.subTest(label):
                 self.assertEqual(after_shell(command), "pass")
@@ -573,9 +646,28 @@ class SelfReview(unittest.TestCase):
         for label, walk in (
             ("read", self.WALK),
             ("shell read", use("Bash", command="cat .workspace/self-review/checklist.md")),
+            ("read after a cd", use("Bash", command="cd /w && sed -n 1,40p .workspace/self-review/checklist.md")),
         ):
             with self.subTest(label):
                 self.assertEqual(self.call(self.REVIEWER, [USER, self.EDIT, walk, self.CALLERS])[0], 0)
+
+    def test_a_shell_command_that_only_names_the_checklist_is_not_a_walk(self):
+        for cmd in (
+            "git diff HEAD -- .workspace/self-review/checklist.md",
+            "git add .workspace/self-review/checklist.md",
+            "git log -1 --oneline -- .workspace/self-review/checklist.md",
+            "git diff HEAD -- .workspace/self-review/checklist.md | head -40",
+            "git log -p -- .workspace/self-review/checklist.md | less",
+            "git add .workspace/self-review/checklist.md && cat README.md",
+            "cat > .workspace/self-review/checklist.md <<'EOF'\nx\nEOF",
+            "sed -i '' s/a/b/ .workspace/self-review/checklist.md",
+            "sed -ie s/a/b/ .workspace/self-review/checklist.md",
+            "sed -Ei '' s/a/b/ .workspace/self-review/checklist.md",
+        ):
+            with self.subTest(cmd):
+                code, err = self.call(self.REVIEWER, [USER, self.EDIT, use("Bash", command=cmd), self.CALLERS])
+                self.assertEqual(code, 2)
+                self.assertIn("the walk of", err)
 
     def test_a_walk_with_no_caller_search_is_refused_and_names_the_search(self):
         code, err = self.call(self.REVIEWER, [USER, self.EDIT, self.WALK])
@@ -635,19 +727,6 @@ class SelfReview(unittest.TestCase):
         self.assertEqual(self.call({"subagent_type": "researcher", "prompt": "x"}, [USER, self.EDIT])[0], 0)
         self.checklist.unlink()
         self.assertEqual(self.call(self.REVIEWER, [USER, self.EDIT])[0], 0)
-
-    def test_a_direct_write_to_the_defect_log_is_refused(self):
-        log = f"{self.root}/.workspace/self-review/defect-log.jsonl"
-        for tool, ti in (
-            ("Edit", {"file_path": log, "old_string": "a", "new_string": "b"}),
-            ("Write", {"file_path": log, "content": "x"}),
-        ):
-            with self.subTest(tool):
-                code, err = self.call(ti, [USER], tool=tool)
-                self.assertEqual(code, 2)
-                self.assertIn("defect-log.py", err)
-        checklist = {"file_path": str(self.checklist), "old_string": "a", "new_string": "b"}
-        self.assertEqual(self.call(checklist, [USER], tool="Edit")[0], 0)
 
 
 class SettledAsk(unittest.TestCase):

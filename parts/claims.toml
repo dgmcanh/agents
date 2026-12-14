@@ -8,7 +8,7 @@ files = [".gitignore", "README.md"]
 pieces = ["setting alteos:hooks/SessionStart//[ -z \"$CLAUDE_ENV_FILE\" ] || printf 'export PATH=\"%s/../agen", "setting self:hooks/SessionStart//[ -z \"$CLAUDE_ENV_FILE\" ] || printf 'export PATH=\"%s/../agen"]
 
 [done-gate]
-checks = ["dod-gate:self-review", "dod-gate:commit-untested", "dod-gate:leaves", "dod-gate:test-design", "dod-gate:defect-log-direct", "dod-gate:status-rows", "dod-gate:stop-claim", "dod-gate:settled-ask"]
+checks = ["dod-gate:self-review", "dod-gate:commit-untested", "dod-gate:leaves", "dod-gate:test-design","dod-gate:status-rows", "dod-gate:stop-claim", "dod-gate:settled-ask"]
 
 [accounts]
 pieces = ["user ~/.claude-versicorp"]

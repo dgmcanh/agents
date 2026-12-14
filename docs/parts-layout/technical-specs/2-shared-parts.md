@@ -62,7 +62,6 @@ The Definition of Done and the work size, enforced at a push, a pull request, a 
 - **Instructions**: `rules/done-gate.md`
 - **Knowledge**: `docs/definition-of-done.md`; `docs/work-size.md`; `docs/confidence.md`; `docs/llm-confidence-reference.md`
 - **Enforcement**: hook on `PreToolUse`: `Agent hooks/dod-gate.py`, a gate; hook on `PreToolUse`: `Bash hooks/dod-gate.py`, a gate; hook on `PreToolUse`: `Edit|MultiEdit|Write|Read hooks/dod-gate.py`, a gate; hook on `Stop`: `hooks/dod-gate.py`, a gate
-- **State**: `.workspace/self-review/defect-log.jsonl`
 
 ### `harness`
 

@@ -73,7 +73,7 @@ Load the `writing` skill and follow `references/rules-for-agents.md`. Write in t
 
 - `handbook check --load` in the workspace: each new or changed skill and rule is loaded. Then, since that check runs on haiku, whose smaller window shrinks the skill listing, `uv run .claude/parts/harness/scripts/harness-learn/mine.py listing 1` after the next session on the workspace's own model: each changed skill keeps its description, and the listing stays inside its budget.
 - A rule you added, changed or cut gets the live before-and-after runs of `.claude/parts/harness/docs/claude-code/test-a-rule-live.md`.
-- A hook gets its own test, then one real call that it refuses and one it passes.
+- A hook gets its own test, then one real call that it refuses and one it passes. An edit to a part's hook is live in every session at once, through the `~/.handbook/parts` links, so a gate under edit judges its own reviewer's Bash calls: the review brief puts probe commands in a script file the reviewer runs. A brief for a gate that parses shell sets its bar up front: a finding blocks only when the old code refused a command an agent would plausibly write and the new code lets it through, and a reviewer lists an input built to break the parser apart, since no regex matches bash on every such input. The brief runs every fuzz or generated-input probe under `uv run .claude/parts/harness/scripts/memcap.py 2048 -- <cmd>`: macOS bounds no process's memory, and one exponential input once grew a fuzz to 80 GB.
 
 ## 6. Commit and reply
 

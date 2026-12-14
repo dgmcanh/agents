@@ -1,8 +1,10 @@
 #!/usr/bin/env -S uv run --script
-"""Board gate: a Bash write of a code, style or markup file under a source tree is refused; an Edit or a Write of a code file in a git tree whose branch names a ticket
+"""Board gate: a Bash write of a code file or of source text (style, markup, docs, config) under a source tree is refused; an Edit or a Write of a code file in a git tree whose branch names a ticket
 needs an open board item holding that id, and one for an item sized M or L needs a `design*` file in its item or block folder (skills/board/SKILL.md)."""
 
 import importlib.util, json, os, re, sqlite3, subprocess, sys
+from itertools import islice, takewhile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "skills", "board", "scripts")]
@@ -46,21 +48,40 @@ WRAPPER_VALUED = {
     "-d",
     "-a",
 } | {"--user", "--group", "--signal", "--kill-after", "--unset", "--chdir", "--adjustment", "--class", "--classdata"}
+FLAG_ONLY = (
+    {("time", "-p"), ("command", "-p")}
+    | {("sudo", f) for f in ("-n", "-s", "-k", "-P")}
+    | {("doas", "-n"), ("doas", "-s")}
+)
 KEYWORDS = {"if", "while", "until", "then", "do", "else", "elif", "{", "!"}
 SHELLS = {"sh", "bash", "zsh", "dash"}
 PYTHON = re.compile(r"python[\d.]*")
 UV_VALUED = {"--with", "--python", "-p", "--project", "--directory", "--env-file", "--group", "--extra"}
 DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
+# per interpreter: the script letters, the letters whose value may be the next word, those that take only a glued value, one option
+INPLACE = {"perl": ("eE", "I", "MmxdDCF", r"0(?:x[\da-fA-F]*|[0-7]*)|l[0-7]*|."), "ruby": ("e", "IrCEX", "FxWTK", ".")}
+# ruby's long options whose value may be the next word
+LONG_VALUED = {"--encoding", "--external-encoding", "--internal-encoding", "--enable", "--disable", "--dump"}
+PATCH_VALUED = {"-i": "-i", "--input": "-i", "-d": "-d", "--directory": "-d", "-o": "-o", "--output": "-o"}
+PATCH_VALUED |= {k: k for k in ("-p", "--strip", "-r", "--reject-file", "-D", "-B", "-F", "-V", "-z", "-Y", "-g", "-x")}
+PATCH_VALUED |= {k: k for k in ("--get", "--debug", "--fuzz", "--suffix", "--prefix", "--basename-prefix", "--ifdef")}
+PATCH_VALUED |= {k: k for k in ("--version-control", "--reject-format", "--quoting-style")}
+GIT_APPLY_VALUED = {"-p", "-C", "--directory", "--whitespace", "--exclude", "--include", "--build-fake-ancestor"}
 OPEN = ("in progress", "in review")
 SOURCE_ROOT = re.compile(r"/(?:source|\.workspace/\.wt|bench)/|/workspace/agents/")
-GENERATED = re.compile(r"/(?:node_modules|dist|build|coverage|\.next)/")
-STYLE = re.compile(r"\.(css|scss|less|html|vue|svelte)$")
+BUILT = {"node_modules", "dist", "build", "coverage"}
+GENERATED = re.compile(rf"/(?:{'|'.join(BUILT)}|\.next)/")
+# the text a source tree keeps beside its code, which Edit and Write make as well
+TEXT = re.compile(r"\.(css|scss|less|html|vue|svelte|md|mdx|json|jsonc|toml|ya?ml|svg|xml|ini|cfg)$")
 PWD = re.compile(r"\$\{PWD\}|\$PWD\b|\$\(pwd\)|`pwd`")
 SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 # an unset variable: a path holding it stays unknown, never the hook's own environment
 UNKNOWN = "$__BOARD_GATE_UNKNOWN__"
 # `$PWD` held unresolved through `written`, so a shell string it returns resolves it after its own `cd`
 HELD_PWD = "$__BOARD_GATE_PWD__"
+# the staged key of the folders a `mkdir` earlier in the command makes; no path can equal it
+MADE = "\0mkdir"
+BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 
 
 def tree_of(path):
@@ -125,8 +146,11 @@ def deny(reason):
 
 
 def shell_paths(data):
-    """The code paths a Bash call names when it writes a code file, resolved against its cwd."""
-    spec = importlib.util.spec_from_file_location("dod_gate", os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "done-gate", "hooks", "dod-gate.py"))
+    """The code and source text paths a Bash call writes, resolved against its cwd."""
+    spec = importlib.util.spec_from_file_location(
+        "dod_gate",
+        os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "done-gate", "hooks", "dod-gate.py"),
+    )
     dod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dod)
     out = set()
@@ -136,23 +160,22 @@ def shell_paths(data):
     return sorted(p for p in out if not dod.SCRATCH.search(os.path.realpath(p)))
 
 
-def walk(dod, command, here, out, depth=0, bodies=None):
+def walk(dod, command, here, out, depth=0, bodies=None, staged=None):
     """Adds the code paths a command writes to out, statement by statement, following each `cd` from folder here.
     A substitution walked inside it shares bodies, since its text holds the tags of heredocs held by the outer walk."""
     bodies = [] if bodies is None else bodies
+    staged = {} if staged is None else staged
 
-    def hold(m):
+    def hold(word, block):
         """Holds a heredoc's body aside and leaves a tag after its `<<WORD`, keeping the rest of the opener line in the walk."""
-        opener = m.group(0)[: m.start(2) - m.start() - 1]
-        cut = re.match(r"<<-?\s*['\"]?\w+['\"]?", opener).end()
-        bodies.append(m.group(0)[len(opener) :])
+        bodies.append(block)
         # shell_paths drops every NUL from the command, so no command can type a tag
-        return f"{opener[:cut]}\0{len(bodies) - 1}\0{opener[cut:]}"
+        return f"{word}\0{len(bodies) - 1}\0"
 
-    text, safe = uncommented(re.sub(r"\\\n", " ", dod.HEREDOC.sub(hold, command)))
+    text, safe = uncommented(re.sub(r"\\\n", " ", dod.unheredoc(command, hold)))
     # a backtick body is walked whole as a substitution, so its operators do not split this line
     safe = re.sub(r"`[^`]*`", lambda m: re.sub(r"[;&|()\n]", "_", m.group(0)), safe)
-    stack, start, orelse, prev = [], 0, False, ""
+    stack, start, orelse, prev, piped = [], 0, False, "", None
     for i, c in enumerate(safe + ";"):
         # `2>&1`, `&>` and `>|` keep their `&` and `|`
         near = safe[i - 1 : i] + (safe[i + 1 : i + 2] if c == "&" else "")
@@ -161,10 +184,20 @@ def walk(dod, command, here, out, depth=0, bodies=None):
         # a `cd` before a lone `&` or `|` runs in its own process; one after `cd … ||` runs only when that cd failed
         lone = c in "&|" and c not in safe[i - 1 : i] + safe[i + 1 : i + 2]
         part = text[start:i]
-        moved, start = statement(dod, part, here, out, bodies, depth), i + 1
+        moved, start = statement(dod, part, here, out, bodies, depth, piped, staged), i + 1
+        # a `cat` piped on hands the next statement the text a `git apply` or `patch` reads on stdin, read only then
+        # a line break after `|` leaves a blank statement, which hands the piped text on to the next line
+        if part.strip() or not piped:
+            piped = (lambda p=part, h=here: cat_text(dod, p, h, bodies, staged)) if c == "|" and lone else None
+        target = cat_target(dod, part, here)
+        if target and here:
+            # a patch file a `cat >` writes is not on disk yet when the hook runs, so a later read takes its text, read only then
+            path = os.path.normpath(os.path.join(here, os.path.expanduser(target)))
+            staged[path] = lambda p=part, h=here, before=dict(staged): cat_text(dod, p, h, bodies, before)
         here = here if lone or orelse else moved
         prev = part if part.strip() else prev
-        orelse = c == "|" and safe[i - 1 : i] == "|" and is_cd(dod, prev)
+        # a line break after `||` leaves a blank statement, which keeps the `||` for the next line
+        orelse = orelse if c == "\n" and not part.strip() else c == "|" and safe[i - 1 : i] == "|" and is_cd(dod, prev)
         if c == "(":
             stack.append(here)
         elif c == ")" and stack:
@@ -179,13 +212,36 @@ def command_words(dod, part):
     return words
 
 
+def cat_words(dod, part, here):
+    """A `cat` statement's words as the shell hands them over: variables set, wrappers with their options dropped."""
+    words = unwrapped(dod.shell_words(os.path.expandvars(held_pwd(part, here or UNKNOWN))) or [])
+    return [words[0].rsplit("/", 1)[-1]] + words[1:] if words else words
+
+
 def is_cd(dod, part):
     """True when the statement is a `cd` or `pushd` whose success skips a following `||`; a `!` flips that."""
     raw = [w for w in dod.shell_words(part) or [] if w not in KEYWORDS - {"!"}]
     return raw[:1] != ["!"] and command_words(dod, part)[:1] in (["cd"], ["pushd"])
 
 
-def statement(dod, part, here, out, bodies, depth):
+def cat_text(dod, part, here, bodies, staged=None):
+    """What a `cat` statement prints: its heredocs whole and its files' patch header lines; None for any other statement."""
+    words = cat_words(dod, part, here)
+    if words[:1] != ["cat"] or here is None:
+        return None
+    files = [w for n, w in enumerate(words) if n and w[:1] not in "-<>" and "\0" not in w and words[n - 1][:1] != ">"]
+    docs = [bodies[int(n)] for n in re.findall(r"\0(\d+)\0", part)]
+    return "".join(docs + [read_text(os.path.join(here, e), staged) for f in files for e in expanded(here, f)])
+
+
+def cat_target(dod, part, here):
+    """The file a `cat` statement writes with `>`, or None."""
+    words = cat_words(dod, part, here)
+    outs = [words[n + 1] for n, w in enumerate(words[:-1]) if w in (">", ">|")] if words[:1] == ["cat"] else []
+    return outs[-1] if outs else None
+
+
+def statement(dod, part, here, out, bodies, depth, piped=None, staged=None):
     """Adds the code paths one statement writes to out, resolved in folder here; returns the folder after it, None when unknown."""
     words = command_words(dod, part)
     if words[:1] == ["popd"]:
@@ -201,39 +257,271 @@ def statement(dod, part, here, out, bodies, depth):
     # single-quoted text is not substituted, but a quoted heredoc tag must reach the substitution's own walk
     unquoted = re.sub(r"(<<-?\s*'[^'\n]*')|'[^']*'", lambda m: m.group(1) or "''", part)
     for body in [a or b for a, b in SUBST.findall(unquoted)] if depth < 3 else []:
-        walk(dod, body, here, out, depth + 1, bodies)
+        walk(dod, body, here, out, depth + 1, bodies, staged)
     now = here or UNKNOWN
     tags = [
         PWD.sub(HELD_PWD, bodies[int(n)]) if quote else held_pwd(bodies[int(n)], now, quotes=False)
         # a heredoc inside a substitution belongs to the substitution's own walk
-        for quote, n in re.findall(r"<<-?\s*(['\"]?)[\w.-]+['\"]?\0(\d+)\0", SUBST.sub(UNKNOWN, part))
+        for quote, n in re.findall(r"<<-?\s*(\\?['\"]?)[^'\"\s\0]+['\"]?\0(\d+)\0", SUBST.sub(UNKNOWN, part))
     ]
     line = SUBST.sub(UNKNOWN, re.sub(r"\0\d+\0", "", held_pwd(part, now))) + "".join(tags)
-    found, inner = written(dod, line)
+    found, inner, words = written(dod, line, here, piped, staged)
     for body in inner if depth < 3 else []:
-        walk(dod, body.replace(HELD_PWD, "${PWD}"), here, out, depth + 1, bodies)
-    for t in (t for t in found if t):
-        p = os.path.expanduser(os.path.expandvars(t.strip("()`").replace(HELD_PWD, here or UNKNOWN)))
+        walk(dod, body.replace(HELD_PWD, "${PWD}"), here, out, depth + 1, bodies, staged)
+    # only a shell word is expanded: a fallback's match in quoted text or a path read from a script stays literal
+    found = [(os.path.expandvars(t.strip("()`").replace(HELD_PWD, here or UNKNOWN)), t in words) for t in found if t]
+    for p in (p for t, word in found for p in (expanded(here, t) if word else [os.path.expanduser(t)])):
         # a variable still unset here gets its value only at run time
-        if (dod.CODE.search(p) or STYLE.search(p)) and "$" not in p and "\0" not in p and (here or os.path.isabs(p)):
+        if (dod.CODE.search(p) or TEXT.search(p)) and "$" not in p and "\0" not in p and (here or os.path.isabs(p)):
             # no normpath: the kernel resolves a `..` after a symlink physically, and main's realpath does the same
             out.add(os.path.join(here or "/", p))
     return here
 
 
-def written(dod, command):
-    """The files a command line writes (redirect and `tee` targets, `sed -i` operands, Python writes), and the shell scripts it runs:
-    `sh -c` strings and shell heredocs, which the caller walks for their own `cd`."""
-    live = os.path.expandvars(dod.expand_vars(dod.HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)))
+def written(dod, command, here=None, piped=None, staged=None):
+    """The files a command line writes (redirect and `tee` targets, `sed -i` operands, Python writes, in-place, copy and patch
+    targets), the shell scripts it runs (`sh -c` strings and shell heredocs, which the caller walks for their own `cd`), and
+    the line's shell words."""
+    live = os.path.expandvars(dod.expand_vars(dod.unheredoc(command)))
     found, inner = redirects(dod, live)
-    found += list(dod.sed_files(live))
-    docs = [(m.group(2), line_of(command, m)) for m in dod.HEREDOC.finditer(command)]
-    scripts = [body for body, at in docs if doc_runner(dod, at) == "py"]
-    inner += [body for body, at in docs if doc_runner(dod, at) == "sh"]
+    sed = list(dod.sed_files(live))
+    found += sed
+    # sed_files' every-word fallback hands back the `sed` word itself; its words, a quoted `-name '*.ts'` too, stay literal
+    literal = set(sed) if any(w.rsplit("/", 1)[-1] in ("sed", "gsed") for w in sed) else set()
+    docs = [(body, command[command.rfind("\n", 0, at) + 1 : at]) for at, _, body, _, _ in dod.heredocs(command)]
+    found += copies(dod, live, here, [body for body, _ in docs], piped, staged)
+    words = dod.shell_words(live) or []
+    fed = [(body, doc_runner(dod, at)) for body, at in docs]
+    fed += [(words[i + 1], runner(dod, words[:i])) for i, w in enumerate(words[:-1]) if w == "<<<"]
+    # a `cat` piped into a shell or a Python hands it its script
+    fed += [(piped() or "", runner(dod, words))] if piped else []
+    scripts = [body for body, kind in fed if kind == "py"]
+    inner += [body for body, kind in fed if kind == "sh"]
     for src in scripts + dod.python_c_scripts(live):
         targets = dod.py_targets(src)
         found += [t for t in targets if t] if targets is not None else [a or b for a, b in dod.WRITE_CALL.findall(src)]
-    return found, inner
+    return found, inner, set(dod.shell_words(live) or ()) - literal
+
+
+def copies(dod, line, here, bodies, piped=None, staged=None):
+    """The files `perl -i`, `ruby -i`, `cp`, `install`, `git apply` and `patch` write on a command line; bodies are its heredocs,
+    piped gives the text a `cat` pipes in, and staged the patch files written earlier in the command."""
+    out, seg, skip = [], [], False
+    for w in (dod.shell_words(line) or []) + [";"]:
+        if skip:
+            skip = False
+        elif dod.is_op(w) and ">" in w:
+            # an output redirect leaves the command whole: drop its fd number and its target
+            seg, skip = (seg[:-1] if seg[-1:] and seg[-1].isdigit() else seg), True
+        elif not dod.is_op(w) or w == "<":
+            seg.append(w)
+        else:
+            # a leading `< file` feeds the command after it
+            seg = unwrapped(seg[2:] + seg[:2] if seg[:1] == ["<"] else seg)
+            name, args = (seg[0].rsplit("/", 1)[-1], seg[1:]) if seg else ("", [])
+            # only a patch tool reads the file a `<` names; for the rest it is no operand
+            plain = [a for n, a in enumerate(args) if a != "<" and args[n - 1 : n] != ["<"]]
+            if name in INPLACE:
+                out += in_place(plain, INPLACE[name])
+            elif (
+                (name == "mkdir" or name == "install" and any(re.match(r"-[^-BDfghlMmNoT]*d", a) for a in plain))
+                and here
+                and staged is not None
+            ):
+                made = [os.path.join(here, e) for a in plain if a[:1] != "-" for e in expanded(here, a)]
+                staged.setdefault(MADE, set()).update(map(os.path.normpath, made))
+            elif name in ("cp", "install"):
+                out += copied(name, plain, here, (staged or {}).get(MADE, ()))
+            elif name in ("git", "patch"):
+                out += patched(name, args, here, bodies + ([piped() or ""] if piped and not bodies else []), staged)
+            seg = []
+    return out
+
+
+def unwrapped(seg):
+    """The command words after any keyword, assignment and wrapper, with the wrapper's options and duration."""
+    wrapper = ""
+    while seg:
+        w, name = seg[0], seg[0].rsplit("/", 1)[-1]
+        if (w in KEYWORDS and not wrapper) or ASSIGN_WORD.match(w) or name in WRAPPERS:
+            wrapper = name if name in WRAPPERS else wrapper
+        elif not (wrapper and (w.startswith("-") or DURATION.fullmatch(w))):
+            break
+        seg = seg[2:] if wrapper and valued_wrapper_option(wrapper, w) else seg[1:]
+    return seg
+
+
+def valued_wrapper_option(wrapper, w):
+    """Whether a wrapper's option takes the next word as its value; `time -p` and `sudo -n` take none."""
+    return w in WRAPPER_VALUED and (wrapper, w) not in FLAG_ONLY
+
+
+def in_place(args, letters):
+    """The files a perl or ruby call rewrites: none without an `i` in an option cluster, else the operands after its script."""
+    scripts, nexts, glued, option = letters
+    files, script, on, skip = [], False, False, False
+    for a in args:
+        if skip or files or not a.startswith("-") or a == "-":
+            files += [] if skip else [a]
+            skip = False
+            continue
+        if a.startswith("--"):
+            skip = a in LONG_VALUED
+            continue
+        for m in re.finditer(option, a[1:]):
+            if (c := m.group()) in "i" + scripts + nexts + glued:
+                on, script = on or c == "i", script or c in scripts
+                skip = c in scripts + nexts and m.end() + 1 == len(a)
+                break
+    return (files if script else files[1:]) if on else []
+
+
+def copied(name, args, here, made=()):
+    """The files a `cp` or `install` writes: each source's name inside a target folder, else the target itself."""
+    target, ops, skip = None, [], False
+    # the option letters that take a value, by the macOS and the GNU man pages
+    valued = {"install": "BDfghlMmNoT", "cp": ""} if sys.platform == "darwin" else {"install": "gmoS", "cp": "S"}
+    for k, a in enumerate(args):
+        if skip:
+            skip = False
+        elif a in ("-t", "--target-directory"):
+            target, skip = args[k + 1] if k + 1 < len(args) else None, True
+        elif a.startswith("--target-directory="):
+            target = a.split("=", 1)[1]
+        elif a[:1] == "-" and a[1:2] not in ("", "-"):
+            # in a cluster such as `-cm 644` the first letter that takes a value takes the rest, or the next word
+            letter = next((n for n, c in enumerate(a[1:], 1) if c in valued[name]), 0)
+            skip = letter == len(a) - 1
+        elif not a.startswith("-") or a == "-":
+            ops.append(a)
+    ops = [e for s in ops for e in expanded(here, s)]
+    if target is None and len(ops) > 1:
+        *ops, target = ops
+    if any(re.fullmatch(r"-[^-]*[rRa][^-]*|--recursive|--archive", a) for a in args):
+        # a folder copy is a scaffold step the ruling leaves out, whatever its name
+        ops = [s for s in ops if not os.path.isdir(os.path.join(here or "/", os.path.expanduser(s)))]
+    if target is None or not ops:
+        return []
+    where = os.path.join(here or "/", os.path.expanduser(target))
+    inside = [os.path.join(target, os.path.basename(s.rstrip("/"))) for s in ops]
+    # a folder an earlier `mkdir` of the same command makes is not on disk yet when the hook runs
+    folder = any(m == os.path.normpath(where) or m.startswith(os.path.normpath(where) + "/") for m in made)
+    return inside if target.endswith("/") or len(ops) > 1 or os.path.isdir(where) or folder else [target]
+
+
+def expanded(here, word):
+    """The words the shell makes of one word: each `{a,b}` brace, then a glob's matches; an unmatched `*` or `?` names nothing, an unmatched `[` stays as typed."""
+    done, todo = [], [word]
+    while todo and len(done) + len(todo) <= 4096:
+        w = todo.pop(0)
+        m = BRACE.search(w)
+        todo += [w[: m.start()] + p + w[m.end() :] for p in m.group(1).split(",")] if m else []
+        done += [] if m else [w]
+    out = []
+    # past the cap the word is left unresolved, as an unset variable is
+    for w in map(os.path.expanduser, [word] if todo else done):
+        # a quoted `[id]` folder is a name, not a class
+        pattern = re.search(r"[*?[]", w) and (here or os.path.isabs(w))
+        # the shell's `[^a]` is Python's `[!a]`
+        tries = [w.replace("[^", "[!")] + [w.replace("[", "[[]")] * ("[" in w) if pattern else []
+        hits = next((h for t in tries if (h := list(islice(globbed(here, t), 10000)))), [])
+        # a `*` or `?` that matches nothing writes nothing; a bracket word may be a new file's literal name
+        out += sorted(map(str, hits)) or ([] if pattern and re.search(r"[*?]", w) else [w])
+    return out
+
+
+def globbed(here, word):
+    """The paths a glob word matches, its literal folders reached as the kernel reaches them, links such as /var included."""
+    parts = word.split("/")
+    k = next(i for i, p in enumerate(parts) if re.search(r"[*?[]", p))
+    # `/*.ts` keeps its root: its literal part is the empty name before the first slash
+    root = Path(here or "/", "/".join(parts[:k]) or ("/" if word.startswith("/") else ""))
+    pattern = "/".join(parts[k:])
+    if "**" not in pattern:
+        return root.glob(pattern)
+    return walked(root, pattern)
+
+
+def walked(root, pattern):
+    """A `**` glob as zsh reads it: no linked or dot folder entered, nor a build folder, whose files the gate never refuses."""
+    for folder, dirs, files in root.walk():
+        dirs[:] = [d for d in dirs if d[:1] != "." and d not in BUILT]
+        yield from (folder / n for n in dirs + files if (folder / n).relative_to(root).full_match(pattern))
+
+
+def patched(name, args, here, bodies, staged=None):
+    """The files a `git apply` or `patch` writes, from the paths its patch names; none in a mode that writes nothing."""
+    quiet = {"--check", "--stat", "--numstat", "--summary", "--cached", "--dry-run"} & set(args)
+    # patch's `-C` (its dry run) may sit in a cluster, after letters that take no value
+    quiet |= {a for a in args if name == "patch" and re.fullmatch(r"-[^-BDFVYdgiopruxz]*C.*", a)}
+    if here is None or quiet and "--apply" not in args:
+        return []
+    at, k = here, 0
+    while name == "git" and k < len(args) and args[k].startswith("-"):
+        at = os.path.join(here, os.path.expanduser(args[k + 1])) if args[k] == "-C" and k + 1 < len(args) else at
+        k += 2 if args[k] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+    if name == "git" and args[k : k + 1] != ["apply"]:
+        return []
+    rest, opts, pos, n = (args[k + 1 :] if name == "git" else args), {}, [], 0
+    while n < len(rest):
+        a = rest[n]
+        key, _, val = a.partition("=") if a.startswith("--") else (a[:2], "", a[2:])
+        # in a cluster such as `-Ri x.patch` the first letter that takes a value takes the rest
+        cluster = a[:1] == "-" and a[1:2] not in ("", "-")
+        j = next((j for j in range(2, len(a)) if "-" + a[j] in PATCH_VALUED), 0) if cluster else 0
+        key, val = ("-" + a[j], a[j + 1 :]) if j and key not in PATCH_VALUED else (key, val)
+        if name == "git" and key in GIT_APPLY_VALUED:
+            n += 0 if val else 1
+        elif a == "<" or (name == "patch" and key in PATCH_VALUED):
+            if not val and n + 1 < len(rest):
+                val, n = rest[n + 1], n + 1
+            opts[PATCH_VALUED.get(key, a)] = val
+        elif not a.startswith("-") or a == "-":
+            pos.append(a)
+        n += 1
+    at = os.path.join(here, os.path.expanduser(opts["-d"])) if opts.get("-d") else at
+    if name == "patch" and (opts.get("-o") or pos):
+        # `patch FILE [PATCHFILE]` writes FILE, and `-o FILE` writes FILE, whatever the patch names
+        return [os.path.join(at, os.path.expanduser(opts.get("-o") or pos[0]))]
+    # a `-` names stdin: the piped or heredoc patch
+    files = [opts["-i"]] if opts.get("-i") else pos if name == "git" else []
+    named = [os.path.join(at, e) for p in files if p != "-" for e in expanded(at, p)]
+    named += [os.path.join(here, e) for e in expanded(here, opts["<"])] if opts.get("<") else []
+    texts = [read_text(p, staged) for p in named] if named else bodies
+    if name == "git":
+        top = subprocess.run(
+            ["git", "-C", at, "rev-parse", "--show-toplevel"], capture_output=True, text=True
+        ).stdout.strip()
+        at = top or at
+    # a name runs to the tab before a timestamp or to the line's end, so it may hold spaces
+    text = "\n".join(texts)
+    # a header is a `---` line with its `+++` line; a lone `---` is a removed line of a hunk
+    pairs = re.findall(r"(?m)^--- ([^\t\r\n]+).*\n\+\+\+ ([^\t\r\n]+)", text)
+    reverse = any(a == "--reverse" or re.fullmatch(r"-[A-Za-z]*R\w*", a) for a in args)
+    # a pair whose written side, the old one when reversed, is /dev/null deletes a file, as `rm` does
+    pairs = [(new, old) if reverse else (old, new) for old, new in ((o.rstrip(), n.rstrip()) for o, n in pairs)]
+    names = [n for old, new in pairs if new != "/dev/null" for n in (old, new) if n != "/dev/null"]
+    # a git copy or a new empty file names its target only on the `diff --git` line; a rename or a mode change writes none
+    names += re.findall(
+        r"(?m)^diff --git .* (b/[^\r\n]+)\n(?=(?:(?!diff --git )[^\n]*\n)*?(?:new file mode|copy from))", text
+    ) * (not reverse)
+    return [os.path.join(at, p[2:] if p[:2] in ("a/", "b/") else p) for p in names]
+
+
+def read_text(path, staged=None):
+    """A regular file's patch header lines, or the text the command wrote to it earlier; a device or a FIFO would block the hook."""
+    if staged and os.path.normpath(path) in staged:
+        return staged[os.path.normpath(path)]() or ""
+    try:
+        if not os.path.isfile(path):
+            return ""
+        with open(path, errors="replace") as f:
+            # a bounded read, so a file with no newline is never held whole
+            lines = iter(lambda: f.readline(1 << 16), "")
+            heads = ("---", "+++", "diff --git ", "new file mode", "copy from")
+            return "".join(line for line in lines if line.startswith(heads))
+    except OSError:
+        return ""
 
 
 def redirects(dod, line):
@@ -242,7 +530,7 @@ def redirects(dod, line):
     words, safe = dod.shell_words(text), dod.shell_words(safe)
     if words is None or safe is None or len(words) != len(safe):
         return [a or b for a, b in dod.TARGETS.findall(text)], []
-    out, inner, start, wrapped, valued = [], [], True, False, False
+    out, inner, start, wrapped, valued = [], [], True, "", False
     for i, w in enumerate(words):
         op = dod.is_op(safe[i])
         nxt = words[i + 1] if i + 1 < len(words) else ""
@@ -261,13 +549,13 @@ def redirects(dod, line):
             elif w in KEYWORDS and not wrapped:
                 keep = True
             elif name in WRAPPERS or ASSIGN_WORD.match(w):
-                keep, wrapped = True, wrapped or name in WRAPPERS
+                keep, wrapped = True, name if name in WRAPPERS else wrapped
             elif wrapped and w.startswith("-"):
-                keep, valued = True, w in WRAPPER_VALUED
+                keep, valued = True, valued_wrapper_option(wrapped, w)
             elif wrapped and DURATION.fullmatch(w):
                 keep = True
         start = (op and w not in (">", ">>", ">|", "&>", "<")) or keep
-        wrapped = wrapped and not op
+        wrapped = "" if op else wrapped
     return out, inner
 
 
@@ -324,30 +612,47 @@ def uncommented(line):
 
 def doc_runner(dod, at):
     """`sh` or `py` when the command a heredoc feeds is a shell or a Python that reads its script from stdin."""
-    words = dod.shell_words(at) or []
-    rest = words[max((i for i, w in enumerate(words) if dod.is_op(w)), default=-1) + 1 :]
+    return runner(dod, dod.shell_words(at) or [])
+
+
+def runner(dod, words):
+    """`sh` or `py` when the last command of these words is a shell or a Python reading its script from stdin."""
+    redirect = lambda w: dod.is_op(w) and ("<" in w or ">" in w)  # noqa: E731
+    words = words[max((i for i, w in enumerate(words) if dod.is_op(w) and not redirect(w)), default=-1) + 1 :]
+    rest, i = [], 0
+    while i < len(words):
+        if redirect(words[i]):
+            i += 2
+        elif words[i].isdigit() and i + 1 < len(words) and redirect(words[i + 1]):
+            i += 3
+        else:
+            rest.append(words[i])
+            i += 1
     while rest and (rest[0] in KEYWORDS or ASSIGN_WORD.match(rest[0])):
         rest = rest[1:]
-    if rest[:2] == ["uv", "run"]:
-        rest = rest[2:]
-        while rest and rest[0].startswith("-"):
-            rest = rest[2:] if rest[0] in UV_VALUED else rest[1:]
-    while rest and rest[0].rsplit("/", 1)[-1] in WRAPPERS:
-        rest = rest[1:]
+    while rest and (rest[:2] == ["uv", "run"] or rest[0].rsplit("/", 1)[-1] in WRAPPERS):
+        if rest[:2] == ["uv", "run"]:
+            rest = rest[2:]
+            while rest and rest[0].startswith("-") and rest[0] != "-":
+                rest = rest[2:] if rest[0] in UV_VALUED else rest[1:]
+            if rest[:1] == ["-"]:
+                return "py"
+            continue
+        wrapper, rest = rest[0].rsplit("/", 1)[-1], rest[1:]
         while rest and (rest[0].startswith("-") or DURATION.fullmatch(rest[0]) or ASSIGN_WORD.match(rest[0])):
-            rest = rest[2:] if rest[0] in WRAPPER_VALUED else rest[1:]
-    if not rest or not all(a.startswith("-") for a in rest[1:]):
+            rest = rest[2:] if valued_wrapper_option(wrapper, rest[0]) else rest[1:]
+    if not rest:
         return None
     name = rest[0].rsplit("/", 1)[-1]
+    # options up to the first operand; `-`, or a shell's `-s`, before it means the script still comes from stdin
+    opts = list(takewhile(lambda a: a.startswith("-"), rest[1:]))
+    if len(opts) < len(rest) - 1 and not ({"-", "-s"} if name in SHELLS else {"-"}) & set(opts):
+        return None
     return "sh" if name in SHELLS else "py" if PYTHON.fullmatch(name) else None
 
 
 def next_op(dod, words):
     return next((k for k, w in enumerate(words) if dod.is_op(w)), len(words))
-
-
-def line_of(command, m):
-    return command[command.rfind("\n", 0, m.start()) + 1 : m.start()]
 
 
 def main():
@@ -357,15 +662,20 @@ def main():
         return 0
     if tool == "Bash":
         paths = shell_paths(data)
-        real = [os.path.realpath(p) for p in paths]
+        real = list(dict.fromkeys(os.path.realpath(p) for p in paths))
         source = [p for p in real if SOURCE_ROOT.search(p) and not GENERATED.search(p)]
         if source:
             deny(
                 "Source files change only through the Edit and Write tools, never a shell write (the user's ruling of "
-                f"2026-12-06): {', '.join(source)}. Nothing ran; make the change with Edit or Write."
+                f"2026-12-06): {', '.join(source[:5])}{f' and {len(source) - 5} more' if len(source) > 5 else ''}. "
+                "Nothing ran; make the change with Edit or Write."
             )
             return 0
-        for path in paths:
+        # one check per git tree, a code path first: each runs git, and a glob can name thousands of files
+        trees = {}
+        for path in sorted(paths, key=lambda p: not CODE.search(p)):
+            trees.setdefault(tree_of(path), path)
+        for path in trees.values():
             if check(path):
                 break
     elif tool in ("Edit", "MultiEdit", "Write"):

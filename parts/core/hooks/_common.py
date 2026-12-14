@@ -160,7 +160,79 @@ def comment_text(text, path=None):
 
 
 # shell parsing for the Bash gates: every simple command a call runs, nested bodies included
-_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([\w.-]+)\1[^\n]*\n.*?\n\s*\2\s*(?:\n|$)", re.S)
+_OPENER = re.compile(r"(?<!<)<<(?!<)(-?)[ \t]*(?:\\?(['\"])([^'\"\n]+)\2|\\?([^\s'\"<>;&|()`\\]+))")
+
+
+def _open_substitutions(text):
+    """How many `$(`, `<(`, `>(` and backtick substitutions the text leaves open; quoted and escaped text is skipped."""
+    stack, tick, quote, escaped = [], False, None, False
+    for i, c in enumerate(text):
+        if escaped:
+            escaped = False
+        elif quote:
+            quote = None if c == quote else quote
+        elif c == "\\":
+            escaped = True
+        elif c in "'\"":
+            quote = c
+        elif c == "`":
+            tick = not tick
+        elif c == "(":
+            stack.append(i > 0 and text[i - 1] in "$<>")
+        elif c == ")" and stack:
+            stack.pop()
+    return sum(stack) + tick
+
+
+def heredocs(command):
+    """Each heredoc as (offset of its `<<`, end of its tag, body, start, end), start to end spanning its body and end line;
+    the openers of one line take their bodies in turn, as the shell reads them. An opener with no end line is no heredoc.
+    The end line is looser than bash's, so a body ends early rather than late and hides no live line from a gate."""
+    # up to `limit` bash may still be in a body a loose end line cut short, so an opener there needs its end by then
+    docs, scan, limit = [], 0, -1
+    while m := _OPENER.search(command, scan):
+        nl = command.find("\n", m.end())
+        if nl < 0:
+            break
+        start, pos, scan = nl, nl + 1, nl
+        for t in _OPENER.finditer(command, m.start(), nl):
+            line = command[command.rfind("\n", 0, t.start()) + 1 : t.start()]
+            bare = re.sub(r"'[^']*'|\"[^\"]*\"", "", line)
+            rest = re.sub(r"'[^']*'|\"[^\"]*\"", "", command[t.end() : nl])
+            if 0 < bare.count("((") - bare.count("))") <= rest.count("))"):
+                continue  # a shift inside `$((…))` or `((…))`, which closes later on its line
+            if _open_substitutions(line) > _open_substitutions(line + command[t.start() : nl]):
+                continue  # its substitution closes on its own line, so it has no body
+            # the tag after any indent, alone or followed by the `)` or backtick that may close a substitution
+            tag = re.escape(t.group(3) or t.group(4))
+            end = re.compile(f"^[ \\t]*{tag}(?=[ \\t]*$|[)`])", re.M).search(command, pos)
+            if not end or t.start() < limit < end.start():
+                continue
+            # bash's own end line: `TAG)` or `` TAG` `` too when the opener's line leaves a substitution open
+            closer = "(?:$|[)`])" if _open_substitutions(line) else "$"
+            exact = re.compile(("^\t*" if t.group(1) else "^") + tag + closer, re.M)
+            if not exact.match(command, end.start()) and (later := exact.search(command, end.end())):
+                limit = max(limit, later.start())
+            docs.append((t.start(), t.end(), command[pos : max(pos, end.start() - 1)], start, end.end()))
+            # the rest of the end line, past its tag, is shell again and may open more heredocs
+            scan = end.end()
+            start = command.find("\n", end.end())
+            start = len(command) if start < 0 else start
+            pos = start + 1
+    return docs
+
+
+def unheredoc(command, opener=lambda word, block: word):
+    """The command with each heredoc's body and end line dropped, and its `<<WORD` replaced by opener(`<<WORD`, the dropped text)."""
+    docs = heredocs(command)
+    held = [(a, b, opener(command[a:b], command[s:e])) for a, b, _, s, e in docs]
+    out, last = [], 0
+    for a, b, text in sorted(held + [(s, e, "") for *_, s, e in docs]):
+        out += [command[last:a], text]
+        last = b
+    return "".join(out) + command[last:]
+
+
 _KEYWORDS = {"do", "then", "else", "elif", "while", "until", "if", "{", "}", "!", "time", "done", "fi"}
 # wrappers that run the rest of their words, with the options of each that take a value
 _WRAPPERS = {
@@ -271,7 +343,7 @@ def _unwrap(words):
 def shell_commands(command, depth=0):
     """(words, env) for every simple command in a Bash call: heredoc bodies dropped, comments kept as words,
     wrappers and keywords stripped, and the bodies of `sh -c`, `eval`, `find -exec` and its kin, `$(…)` and backticks walked too."""
-    command = _HEREDOC.sub("\n", command)
+    command = unheredoc(command, lambda word, block: "")
     out = []
     if depth < 4:
         for body in _substitutions(command):

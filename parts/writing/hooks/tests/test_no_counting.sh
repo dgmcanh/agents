@@ -82,6 +82,12 @@ NL='
 '
 ok "$(ghj "gh pr create --body-file - <<'EOF'${NL}It's fine.${NL}Restart both services.${NL}EOF")" 2 "a count in a heredoc on --body-file - is refused"
 ok "$(ghj "gh pr create --body-file - <<'EOF'${NL}It's fine, restart the services.${NL}EOF")" 0 "a clean heredoc with an apostrophe on --body-file - passes"
+ok "$(ghj "cat > a.md <<'A' && gh pr create --body-file - <<'B'${NL}x${NL}A${NL}Restart both services.${NL}B")" 2 "a count in the second heredoc of a line, on --body-file -, is refused"
+ok "$(ghj "gh pr create --title 'Fix it' --body-file - <<'A'${NL}A small fix.${NL}Restart both services.${NL}A")" 2 "a count past a body line that starts with the tag is refused"
+ok "$(ghj "n=\$((1<<4)); gh pr create --title x --body-file - <<'EOF'${NL}Restart both services.${NL}EOF")" 2 "a count in a body after an arithmetic shift is refused"
+ok "$(ghj "gh pr create --title x --body-file - <<'EOF'${NL}Restart both services.${NL}EOF ")" 2 "a count in a body whose end line has a trailing space is refused"
+ok "$(ghj "gh pr create --title x --body-file - <<'EOF'${NL}Restart both services.${NL}  EOF")" 2 "a count in a body whose end line is indented is refused"
+ok "$(ghj "jq '((.a + .b) * 2)' x.json; gh pr create --title x --body-file - <<'EOF'${NL}Restart both services.${NL}EOF")" 2 "a count in a body after a quoted (( is refused"
 ok "$(ghj "gh pr create --body \$'Restart both services.'")" 2 "a count in an ANSI-C quoted body is refused"
 ok "$(ghj "gh pr create --body 'Restart both services.${NL}And more.'")" 2 "a count in a body quoted across lines is refused"
 ok "$(ghj "gh pr create --body 'unclosed")" 2 "a gh write whose quotes do not close, so its words cannot be read, is refused"

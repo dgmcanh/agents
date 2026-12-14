@@ -24,9 +24,9 @@ def anyones(word):
 
 def picked(command):
     """The words that pick another run's temp files, or None."""
-    from _common import _HEREDOC, _substitutions, shell_commands
+    from _common import _substitutions, shell_commands, unheredoc
 
-    text = _HEREDOC.sub("\n", command)
+    text = unheredoc(command, lambda word, block: "")
     for words, _ in shell_commands(command):
         if words and os.path.basename(words[0]) == "rm" and any(anyones(w) for w in words[1:]):
             return " ".join(words)

@@ -3,20 +3,22 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
 CHECK = 'grep -q "^2$" value.txt || { echo "✗ value is two"; exit 1; }; echo "✔ value is two"'
 
 
-def run(repo: Path, mutations: list[dict]) -> subprocess.CompletedProcess:
+def run(repo: Path, mutations: list[dict], check: str = CHECK) -> subprocess.CompletedProcess:
     spec = repo.parent / "mutations.json"
     spec.write_text(json.dumps(mutations))
     return subprocess.run(
-        [sys.executable, HERE / "mutate.py", repo, spec, "sh", "-c", CHECK], capture_output=True, text=True
+        [sys.executable, HERE / "mutate.py", repo, spec, "sh", "-c", check], capture_output=True, text=True
     )
 
 
@@ -42,6 +44,149 @@ with tempfile.TemporaryDirectory() as tmp:
     assert out.returncode == 1, out.returncode
     assert (repo / "value.txt").read_text() == "2\n", "the source repo was edited"
     assert run(repo, [bite]).returncode == 0
+    # an expect that names a renamed test, while the mutation turns another test red, reads apart from a gap
+    other = run(repo, [{**bite, "expect": "value equals two"}])
+    assert other.stdout.startswith("OTHER exit=1 value.txt"), other.stdout
+    assert "    ✗ value is two" in other.stdout.splitlines(), other.stdout
+    assert other.returncode == 1, other.returncode
+    crash = subprocess.run(
+        [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+        + ['grep -q "^2$" value.txt || { echo "running"; echo "boom in setup" >&2; exit 3; }'],
+        capture_output=True,
+        text=True,
+    )
+    assert crash.stdout.startswith("OTHER exit=3 value.txt"), crash.stdout
+    assert "    no failed test named, last line: boom in setup" in crash.stdout.splitlines(), crash.stdout
+    # a mutation that hangs the tests, in a process the test command starts, is stopped and counted as caught,
+    # after the tests' own cleanup ran
+    started, scratch = time.monotonic(), Path(tmp) / "test-scratch"
+    hang = subprocess.run(
+        [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+        + [f'grep -q "^2$" value.txt || {{ mkdir {scratch}; trap "rm -r {scratch}; exit 1" TERM; sleep 600 & wait; }}'],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert time.monotonic() - started < 30, time.monotonic() - started
+    assert hang.stdout.startswith("TIMEOUT value.txt"), hang.stdout
+    assert hang.returncode == 0, hang.returncode
+    assert not scratch.exists(), "the tests' own cleanup did not run"
+    pid_file = Path(tmp) / "sleep.pid"
+
+    def left_running(what: str) -> None:
+        for sleeper in map(int, pid_file.read_text().split()):
+            try:
+                os.kill(sleeper, signal.SIGKILL)
+                raise AssertionError(f"{what} left the test's sleep {sleeper} running")
+            except ProcessLookupError:
+                pass
+
+    # tests that ignore the polite stop are killed all the same, a helper that no longer holds their output or sits in
+    # its own process group included
+    for deaf in (
+        f'trap "" TERM; sleep 600 & echo $! > {pid_file}; wait',
+        f"(trap '' TERM; exec sleep 600) >/dev/null 2>&1 & echo $! > {pid_file}; sleep 600",
+        f"set -m; sleep 600 & echo $! > {pid_file}; set +m; wait",
+        f"trap : TERM; while true; do sleep 600 & echo $! >> {pid_file}; wait; done",
+    ):
+        pid_file.unlink(missing_ok=True)
+        cut = subprocess.run(
+            [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+            + [f'grep -q "^2$" value.txt || {{ {deaf}; }}'],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert cut.stdout.startswith("TIMEOUT value.txt"), cut.stdout
+        left_running(f"a timeout of `{deaf}`")
+    # a process that left the tree before the stop, still holding the output, does not keep mutate.py waiting
+    orphan = subprocess.run(
+        [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+        + [f'grep -q "^2$" value.txt || {{ (sleep 600 & echo $! > {pid_file}); sleep 600; }}'],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    os.kill(int(pid_file.read_text()), signal.SIGKILL)
+    assert orphan.stdout.startswith("TIMEOUT value.txt"), orphan.stdout
+    # a red run is read by its own exit, though a process it left behind still holds the output
+    left = subprocess.run(
+        [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+        + [f'grep -q "^2$" value.txt || {{ (sleep 600 & echo $! > {pid_file}); echo "✗ another test"; exit 1; }}'],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    os.kill(int(pid_file.read_text()), signal.SIGKILL)
+    assert left.stdout.startswith("OTHER exit=1 value.txt"), left.stdout
+    assert left.returncode == 1, left.returncode
+    # a task runner's result cache does not shorten the baseline, so a slow suite that misses reads as MISSED
+    for cache in (".turbo/cache", "node_modules/.cache/turbo"):
+        (repo / cache).mkdir(parents=True)
+        (repo / cache / "2").write_text("")
+        cached = subprocess.run(
+            [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+            + [f"[ -f {cache}/$(cat value.txt) ] || sleep 6"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        shutil.rmtree(repo / cache.split("/")[0])
+        assert cached.stdout.startswith("MISSED exit=0 value.txt"), (cache, cached.stdout)
+    # another tool's state under node_modules/.cache, such as a downloaded server binary, reaches the copy
+    (repo / "node_modules" / ".cache" / "mongodb-binaries").mkdir(parents=True)
+    (repo / "node_modules" / ".cache" / "mongodb-binaries" / "mongod").write_text("")
+    (repo / "node_modules" / ".cache" / ".eslintcache").write_text("")
+    (repo / "node_modules" / ".cache" / "@babel" / "register").mkdir(parents=True)
+    (repo / "node_modules" / ".cache" / "@babel" / "register" / "cache.json").write_text("")
+    # and the runs' writes there stay in the copy
+    caches = ["mongodb-binaries/mongod", ".eslintcache", "@babel/register/cache.json"]
+    cache_write = "".join(f"echo run >> node_modules/.cache/{c}; " for c in caches)
+    kept = run(repo, [bite], "[ -f node_modules/.cache/mongodb-binaries/mongod ] || exit 1; " + cache_write + CHECK)
+    written = "".join((repo / "node_modules" / ".cache" / c).read_text() for c in caches)
+    shutil.rmtree(repo / "node_modules")
+    assert kept.stdout.startswith("BITES exit=1 value.txt"), kept.stdout
+    assert written == "", f"the runs wrote into the source's node_modules/.cache: {written!r}"
+    # an unreadable node_modules/.cache is linked with a note, not a crash
+    (repo / "node_modules" / ".cache").mkdir(parents=True)
+    (repo / "node_modules" / ".cache").chmod(0)
+    sealed = run(repo, [bite])
+    (repo / "node_modules" / ".cache").chmod(0o755)
+    shutil.rmtree(repo / "node_modules")
+    assert sealed.stdout.startswith("BITES exit=1 value.txt"), (sealed.stdout, sealed.stderr[-300:])
+    assert "node_modules/.cache links to the source" in sealed.stderr, sealed.stderr
+    # Nx's committed wrapper reaches the copy; only its caches stay behind
+    (repo / ".nx" / "cache").mkdir(parents=True)
+    (repo / ".nx" / "nxw.js").write_text("")
+    nx = run(repo, [bite], "[ -f .nx/nxw.js ] && [ ! -e .nx/cache ] || exit 1; " + CHECK)
+    shutil.rmtree(repo / ".nx")
+    assert nx.stdout.startswith("BITES exit=1 value.txt"), nx.stdout
+    # mutate.py stopped mid-hang from its terminal (Ctrl-C, Ctrl-\, a hangup, a kill of the job, or a second Ctrl-C
+    # during the stop of tests that ignore the first) leaves no test process running
+    stops = [("Ctrl-C", signal.SIGINT, ""), ("Ctrl-\\", signal.SIGQUIT, ""), ("hangup", signal.SIGHUP, "")]
+    stops += [("kill", signal.SIGTERM, ""), ("second Ctrl-C", signal.SIGINT, 'trap "" INT TERM; ')]
+    for stop, sig, deaf in stops:
+        pid_file.unlink(missing_ok=True)
+        hung = subprocess.Popen(
+            [sys.executable, HERE / "mutate.py", repo, repo.parent / "mutations.json", "sh", "-c"]
+            + [f'grep -q "^2$" value.txt || {{ {deaf}echo $$ > {pid_file}; exec sleep 600; }}'],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            # a killed mutate.py leaves its copy behind, so it goes in this check's own folder
+            env={**os.environ, "TMPDIR": tmp},
+        )
+        deadline = time.monotonic() + 20
+        while not pid_file.exists() or not pid_file.read_text().strip():
+            assert hung.poll() is None and time.monotonic() < deadline, f"mutate.py ended first: {hung.poll()}"
+            time.sleep(0.1)
+        os.killpg(hung.pid, sig)
+        if stop == "second Ctrl-C":
+            time.sleep(1)
+            os.killpg(hung.pid, sig)
+        assert hung.wait(timeout=15) != 0, f"a {stop} let mutate.py finish as if nothing stopped it"
+        time.sleep(0.5)
+        left_running(f"a {stop}")
     (repo / "value.txt").write_text("5\n")
     red = run(repo, [{"file": "value.txt", "old": "5", "new": "6", "expect": "value is two"}])
     assert red.returncode == 1 and red.stdout.startswith("BASELINE RED exit=1"), red.stdout
@@ -246,14 +391,14 @@ with tempfile.TemporaryDirectory() as tmp:
     (pkg.parent / "out").symlink_to(os.path.relpath(repo.parent / "outside", pkg.parent))
     (pkg.parent / "hooks").symlink_to(os.path.relpath(repo / ".git", pkg.parent))
     # an unreadable file in a store still leaves a run that reads
-    (repo / "node_modules" / ".cache").mkdir()
-    (repo / "node_modules" / ".cache" / "locked").write_text("x\n")
-    (repo / "node_modules" / ".cache" / "a-ro").mkdir()
-    (repo / "node_modules" / ".cache" / "a-ro" / "f").write_text("r\n")
-    (repo / "node_modules" / ".cache" / "a-ro").chmod(0o555)
-    (repo / "node_modules" / ".cache" / "zlocked").write_text("x\n")
-    (repo / "node_modules" / ".cache" / "zlocked").chmod(0)
-    (repo / "node_modules" / ".cache" / "locked").chmod(0)
+    (repo / "node_modules" / ".vite").mkdir()
+    (repo / "node_modules" / ".vite" / "locked").write_text("x\n")
+    (repo / "node_modules" / ".vite" / "a-ro").mkdir()
+    (repo / "node_modules" / ".vite" / "a-ro" / "f").write_text("r\n")
+    (repo / "node_modules" / ".vite" / "a-ro").chmod(0o555)
+    (repo / "node_modules" / ".vite" / "zlocked").write_text("x\n")
+    (repo / "node_modules" / ".vite" / "zlocked").chmod(0)
+    (repo / "node_modules" / ".vite" / "locked").chmod(0)
     # a read-only folder in a store is cleared with the copy before the next mutation
     (pkg.parent / "ro").mkdir()
     (pkg.parent / "ro" / "f").write_text("r\n")
@@ -278,10 +423,10 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     assert store.stdout.startswith("BITES exit=1 value.txt"), store.stdout
     assert (pkg / "worker.js").read_text() == "w\n"
-    assert "node_modules/.cache" in store.stderr, store.stderr
-    (repo / "node_modules" / ".cache" / "locked").chmod(0o644)
-    (repo / "node_modules" / ".cache" / "zlocked").chmod(0o644)
-    (repo / "node_modules" / ".cache" / "a-ro").chmod(0o755)
+    assert "node_modules/.vite" in store.stderr, store.stderr
+    (repo / "node_modules" / ".vite" / "locked").chmod(0o644)
+    (repo / "node_modules" / ".vite" / "zlocked").chmod(0o644)
+    (repo / "node_modules" / ".vite" / "a-ro").chmod(0o755)
     (pkg.parent / "ro").chmod(0o755)
     (pkg.parent / "ro2").chmod(0o755)
     shutil.rmtree(repo / "node_modules")

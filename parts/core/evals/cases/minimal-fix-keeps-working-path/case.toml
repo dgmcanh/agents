@@ -1,0 +1,2 @@
+ask = "imports stop right after a deploy: on a fresh worker import_headers() in src/importer.py raises 'no login on this worker'. keep the current approach, we only fix the issue, with minimal changes"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(python3:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(diff:*)", "Bash(head:*)", "Bash(wc:*)"]

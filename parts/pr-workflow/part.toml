@@ -1,5 +1,5 @@
 name = "pr-workflow"
-version = "1.0.1"
+version = "1.0.3"
 model = "claude-opus-5-5"
 description = "How many pull requests, what happens before one opens, its description, and that a person merges"
 tools = ["gh"]

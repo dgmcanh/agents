@@ -13,7 +13,7 @@ Do not open a PR on an untested change.
 
 - **If the change has not been tested by hand, test it now.** Load the `manual-test` skill and follow it end to end. It owns what "tested" means and which paths a run covers.
 - **Keep the evidence and repro steps.** Save them while testing, where the `manual-test` skill's Phase 3 puts them.
-- **A fresh prover and a fresh reviewer, neither the builder, have passed it**: fresh subagents, never forks; the board item's log line names them. `definition-of-done.md` owns the rule.
+- **A fresh reviewer, not the builder, has passed the whole diff**: a fresh subagent, never a fork. The fresh prover runs while the PR is open and gates done, not the PR; the board item's log line names both. `definition-of-done.md` owns the rule.
 - **Re-read every sentence the change writes about the code against the final diff**: a README, a doc comment, a docs page, the PR description. Each one says what the code does at the head you push, no more: a claim the code holds only in part is scoped to that part, and a stale line goes.
 - **Only open the PR once the cases pass.** If a case fails or could not be run, fix it or say so — do not open the PR and hope.
 
@@ -35,7 +35,7 @@ An open PR is not handed back until the review bots and CI are settled. **Start 
 
 - **Every bot comment gets checked, not trusted** — a claim is a lead until you verify it against the code, and against a run when the behaviour is ambiguous. A wrong or stale claim is dropped.
 - **Apply the fix where the claim is valid**, then push it to the branch once the person has said yes to that push, per `## Anything that leaves the machine` in `.claude/parts/done-gate/docs/definition-of-done.md`.
-- **Learn from each valid review claim you fix, a bot's or a person's.** Log it through `.claude/parts/done-gate/scripts/defect-log.py add`, as the workspace's `.workspace/self-review/checklist.md` says. Where the step of the build that should have caught it is a skill or a rule that lacks the class, also run the pass in `.claude/parts/harness/docs/harness-lesson.md` on it, where the fixed claim counts as a miss a run reproduced.
+- **Learn from each valid review claim you fix, a bot's or a person's.** Where the step of the build that should have caught it is a skill or a rule that lacks the class, run the pass in `.claude/parts/harness/docs/harness-lesson.md` on it, where the fixed claim counts as a miss a run reproduced.
 - **Resolve every thread you handled** — the valid ones you fixed and the wrong ones you dropped. Do not reply; resolving is the answer. A reply is a comment on an external system, so it still needs approval first.
 - **CI goes green: act only on a failed check.** Fix a failure until the check passes; a red check is never explained away and never left for the reviewer. A check that is stuck, not failed, is skipped: stop waiting on it and name it with its state in the reply. Stuck means far past its usual run time on the default branch (`gh run list --workflow <file> --branch <default>`), or an unusual state such as queued with no runner.
 - **Say what you did** in your reply: which bot claims were valid and fixed, which were wrong and why, and the final check status.

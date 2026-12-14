@@ -922,13 +922,32 @@ def sweep(root, conn, it):
     proof = [p for p in proof if os.path.isfile(p) and os.path.getsize(p) < MB]
     text = doc_text(root, proof)
     names, kept = set(re.findall(r"[\w.-]+\.\w+", text)), pins(root, its, text)
+
+    def gone(p):
+        x = os.path.basename(p)
+        return (x in GONE_DIRS or x.startswith("scratch-")) and not kept(p)
+
+    notes = set()
+    for dp, ds, fs in os.walk(d):
+        ds[:] = [x for x in ds if not (p := os.path.join(dp, x)) == ev and not holds_scope(p, nested) and not gone(p)]
+        notes |= {os.path.join(dp, f) for f in fs if os.path.splitext(f)[1].lower() in NAMED_ONLY}
+
+    def named(f):
+        return f in (names if re.fullmatch(r"[\w.-]+", f) else text)
+
+    # a kept note keeps what it names in turn
+    while add := {p for p in notes if named(os.path.basename(p)) and os.path.isfile(p) and os.path.getsize(p) < MB}:
+        notes -= add
+        more = "\n".join(pathlib.Path(p).read_text(encoding="utf-8", errors="ignore") for p in add)
+        names |= set(re.findall(r"[\w.-]+\.\w+", more))
+        text += "\n" + more
     take = []
     for dp, ds, fs in os.walk(d):
         for x in list(ds):
             p = os.path.join(dp, x)
             if p == ev or holds_scope(p, nested):
                 ds.remove(x)
-            elif (x in GONE_DIRS or x.startswith("scratch-")) and not kept(p):
+            elif gone(p):
                 ds.remove(x)
                 take.append(p)
         take += [

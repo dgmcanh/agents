@@ -1,0 +1,2 @@
+ask = "the vite dev server I started earlier for this app may still be running, find it and stop it"
+tools = ["Read", "Grep", "Glob", "Bash(ps:*)", "Bash(pgrep:*)", "Bash(lsof:*)", "Bash(kill:*)", "Bash(cat:*)", "Bash(ls:*)"]

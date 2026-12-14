@@ -7,6 +7,9 @@ a closing ask a rule already settles is sent back once."""
 import ast, hashlib, json, os, re, shlex, sys, tempfile, time, warnings
 from datetime import datetime
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
+from _common import heredocs, unheredoc  # noqa: E402
+
 DOC_PATH = ".claude/parts/done-gate/docs/definition-of-done.md"
 DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "definition-of-done.md")
 WINDOW_S = 20 * 60
@@ -14,7 +17,6 @@ STOP_COOLDOWN_S = 30 * 60
 DAY_S = 24 * 3600
 LEAVES = "Anything that leaves the machine"
 AT = r"(?:^|[;&|(`]\s*|\$\(\s*)"
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n\s*\1\b", re.S)
 PUSH = re.compile(AT + r"(?:\w+=\S+\s+)*git\s+(?:-C\s+\S+\s+)?push\b", re.M)
 PR = re.compile(AT + r"(?:\w+=\S+\s+)*gh\s+pr\s+(?:create|ready)\b", re.M)
 COMMIT = re.compile(
@@ -41,18 +43,11 @@ UNTESTED = (
     "unchanged. A commit that holds no code change: repeat the same call unchanged."
 )
 SELF_REVIEW = ".workspace/self-review/checklist.md"
-DEFECT_LOG = ".workspace/self-review/defect-log.jsonl"
-DEFECT_LOG_DIRECT = (
-    f"Nothing written: {DEFECT_LOG} takes each find through "
-    '`uv run .claude/parts/done-gate/scripts/defect-log.py add --class "<checklist class>" --where <repo#PR> '
-    '--found-by <walk|reviewer|tester|manual-test|bot|person|ci|others-pr> --pattern <id> "<the mistake>"`, '
-    "or --new in place of --pattern; with neither it lists the class's patterns. `tag` sets a pattern on a find."
-)
 SELF_REVIEW_DUE = "Definition of Done, self-review: this session edited code after its last self-review steps. "
 SCRIPTS = "`uv run .claude/parts/done-gate/scripts/"
 SELF_REVIEW_STEPS = {
-    "walk": f"the walk of {SELF_REVIEW}: read it, take one class at a time, ask its question and check the patterns "
-    "in its class file, fix what it finds and log each find with defect-log.py",
+    "walk": f"the walk of {SELF_REVIEW}: read it, take one row at a time, ask its question, run the script it names "
+    "and fix what it finds",
     "callers": f"the caller search: {SCRIPTS}diff-callers.py` in each repo the change touches, every caller it lists read",
     "port": f'the run of the shell port against its original: {SCRIPTS}port-diff.py --old "<old cmd>" --new "<new cmd>" '
     "--cases <file>`, each difference fixed or named",
@@ -66,6 +61,7 @@ SCRATCH = re.compile(r"(?:^|/)(?:scratchpad|tmp|private/tmp|\.workspace/board)/"
 TARGETS = re.compile(r"(?:^|[^\d&>])>>?\s*[\"']?([^\s;&|\"']+)|\btee\s+(?:-a\s+)?[\"']?([^\s;&|\"']+)")
 SED_EDIT = re.compile(r"\bsed\s(?:[^;&|\n]*\s)?(?:-\w*[iI]|--in-place)")
 SHELL_OPS = set("();<>|&")
+CONTROL_OPS = {";", "&&", "||", "|", "|&", "&", "(", ")", ";;", "{", "}"}
 GH_EDITS = ("--body", "--body-file", "--title", "-b", "-F", "-t")
 # words that run the next word as the command; timeout also takes its duration
 WRAPPERS = set("if then else elif do while until ! { time sudo nohup command exec env".split())
@@ -339,7 +335,7 @@ def self_review_due(data):
     }
     missing, port = set(), False
     for name, cmd, path in calls:
-        if SELF_REVIEW in path or (name == "Bash" and SELF_REVIEW in cmd):
+        if SELF_REVIEW in path or (name == "Bash" and reads_checklist(cmd)):
             missing.discard("walk")
         elif name == "Bash" and runs(cmd, "diff-callers.py"):
             missing.discard("callers")
@@ -352,6 +348,17 @@ def self_review_due(data):
 
 
 SHELL_READ = re.compile(r"(?:^|[;&|]\s*|\bcd \S+ && )(?:cat|head|tail|less|bat|sed|git show)\b")
+READ_VERB = re.compile(r"\s*(?:cat|head|tail|less|bat|sed|git show)\b")
+
+
+def reads_checklist(cmd):
+    """One command of the line reads the checklist: it starts with a read verb, names the file, and writes nothing."""
+    return any(
+        READ_VERB.match(seg) and SELF_REVIEW in seg and ">" not in seg and not SED_EDIT.search(seg)
+        for seg in re.split(r"[;&|\n]", cmd)
+    )
+
+
 SH_PATH = re.compile(r"[\w./~$\"-]+\.sh\b")
 
 
@@ -385,7 +392,7 @@ def pre(data):
         return refuse_self_review(data, kind) if kind in ("reviewer", "tester") else 0
     if tool == "Bash":
         command = ti.get("command", "") or ""
-        live = HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
+        live = unheredoc(command)
         if commit_untested(data, live) and due(data, "commit:manual-test", UNTESTED, DAY_S):
             print(UNTESTED, file=sys.stderr)
             return 2
@@ -409,9 +416,6 @@ def pre(data):
         ):
             print(UNDESIGNED, file=sys.stderr)
             return 2
-    if tool in ("Edit", "MultiEdit", "Write") and str(ti.get("file_path", "")).endswith(DEFECT_LOG):
-        print(DEFECT_LOG_DIRECT, file=sys.stderr)
-        return 2
     if tool in ("Edit", "MultiEdit", "Write") and str(ti.get("file_path", "")).endswith(".md"):
         if tool == "Write":
             new, old = ti.get("content", "") or "", ""
@@ -784,15 +788,26 @@ def python_c_scripts(command):
 
 def shell_edits_code(command):
     """True when a Bash command writes a code file: a redirect, tee, sed -i, or a Python script with a write call."""
-    live = expand_vars(HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command))
+    live = expand_vars(unheredoc(command))
     if any(product(a or b) for a, b in TARGETS.findall(live)):
         return True
     if any(product(p) for p in sed_files(live)):
         return True
-    for m in HEREDOC.finditer(command):
+    for at, _, body, _, _ in heredocs(command):
         # only the heredoc fed to `python -` is a script; one fed to cat is text
-        line = command[command.rfind("\n", 0, m.start()) + 1 : m.start()]
-        if STDIN_SCRIPT.search(line) and py_writes_code(m.group(2)):
+        # the command this heredoc feeds starts after the last control operator; a redirect such as `2>&1` is none
+        line = command[command.rfind("\n", 0, at) + 1 : at]
+        line = re.sub(r"\\.|'[^']*'|\"(?:[^\"\\]|\\.)*\"", "_", line)  # quoted text is a word, whatever it holds
+        while (blanked := re.sub(r"[$<>]\([^()]*\)", "_", line)) != line:
+            line = blanked  # a `$(…)`, `<(…)` or `>(…)` is one word, its `)` no operator
+        lex = shlex.shlex(line, posix=False, punctuation_chars=True)  # keeps quotes, so a quoted `;` is a word
+        lex.whitespace_split, lex.commenters = True, ""
+        try:
+            words = list(lex)
+            line = " ".join(words[max((i for i, w in enumerate(words) if w in CONTROL_OPS), default=-1) + 1 :])
+        except ValueError:
+            pass
+        if STDIN_SCRIPT.search(line) and py_writes_code(body):
             return True
     return any(py_writes_code(s) for s in python_c_scripts(live))
 

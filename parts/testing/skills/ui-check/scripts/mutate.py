@@ -8,9 +8,11 @@ A Rust repo is passed at its Cargo workspace root, the folder that holds `target
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 FAILED = ("✗", "✖", "not ok", "(fail)", "×", "FAIL ", "FAIL:", "ERROR:")
@@ -28,13 +30,19 @@ def failed_lines(out: str) -> list[str]:
     ]
 
 
+def plain_left_out(folder: str, names: list[str]) -> set[str]:
+    # Turbo's and Nx's result caches would replay the baseline in a second; Nx's committed .nx/nxw.js stays
+    nx = Path(folder).name == ".nx"
+    return {n for n in names if n in ("node_modules", ".git", ".turbo") or nx and n in ("cache", "workspace-data")}
+
+
 def left_out(folder: str, names: list[str]) -> set[str]:
     # a cargo target/ holds CACHEDIR.TAG or sits beside a Cargo.toml; the copy builds into its own seeded one instead
     here = Path(folder)
     cargo = {
         n for n in names if n == "target" and ((here / n / "CACHEDIR.TAG").exists() or (here / "Cargo.toml").exists())
     }
-    return cargo | {n for n in names if n in ("node_modules", ".git")}
+    return cargo | plain_left_out(folder, names)
 
 
 def copied(root: Path, inside: Path, ignore) -> bool:
@@ -77,13 +85,21 @@ def store(source: Path, place: Path, root: Path, copy: Path, ignore) -> None:
 
 def mirror(source: Path, place: Path, root: Path, copy: Path, ignore) -> None:
     place.mkdir()
+    cache = source.name == ".cache"
     for entry in source.iterdir():
+        walked = not cache and entry.is_dir() and (entry.name.startswith("@") or entry.name in (".bin", ".cache"))
+        # an unreadable .cache cannot be walked, so it goes to store, which links it with a note
+        walked = walked and (entry.name != ".cache" or os.access(entry, os.R_OK | os.X_OK))
         if entry.is_symlink():
             relink(entry, place / entry.name, root, copy, ignore)
-        elif entry.is_dir() and (entry.name.startswith("@") or entry.name == ".bin"):
+        elif cache and entry.name in ("turbo", "nx"):
+            # where Turbo 1 and Nx 16 keep their result caches, left out like plain_left_out's
+            continue
+        elif walked:
             mirror(entry, place / entry.name, root, copy, ignore)
-        elif entry.is_dir() and entry.name.startswith("."):
-            # a package store such as bun's .bun: a dev server serves only files under the copy, so it is cloned
+        elif cache or entry.is_dir() and entry.name.startswith("."):
+            # a package store such as bun's .bun, which a dev server serves only from under the copy, and a tool's
+            # cache, which the runs write, are cloned
             store(entry, place / entry.name, root, copy, ignore)
         else:
             (place / entry.name).symlink_to(entry)
@@ -118,7 +134,7 @@ def fresh_copy(source: Path, copy: Path) -> None:
         shutil.rmtree(copy, onexc=unlock)
     # a cargo copy takes fresh file times, so cargo rebuilds what the last mutation built into the shared target
     cargo = (source / "Cargo.toml").exists()
-    ignore = left_out if cargo else shutil.ignore_patterns("node_modules", ".git")
+    ignore = left_out if cargo else plain_left_out
     shutil.copytree(
         source,
         copy,
@@ -127,6 +143,65 @@ def fresh_copy(source: Path, copy: Path) -> None:
         copy_function=shutil.copy if cargo else shutil.copy2,
     )
     link_modules(source, copy, ignore)
+
+
+def tests(command: list[str], cwd: Path, env: dict, limit: float | None = None) -> subprocess.CompletedProcess | None:
+    """The test command's result, or None once it runs past limit seconds."""
+    # the output goes to files, so the run ends with the command, though a process it left behind still writes there
+    with tempfile.TemporaryFile("w+", errors="replace") as out, tempfile.TemporaryFile("w+", errors="replace") as err:
+        with subprocess.Popen(command, cwd=cwd, env=env, stdout=out, stderr=err) as run:
+            try:
+                run.wait(timeout=limit)
+            except BaseException as stop:
+                stop_tree(run)
+                if not isinstance(stop, subprocess.TimeoutExpired):
+                    raise
+                return None
+        out.seek(0)
+        err.seek(0)
+        return subprocess.CompletedProcess(command, run.returncode, out.read(), err.read())
+
+
+def stop_tree(run: subprocess.Popen) -> None:
+    """Stops the test command and every process under it: SIGTERM so they clean up, SIGKILL to what is left after 5 s."""
+    # a second Ctrl-C waits until the tree is gone, so it cannot skip the SIGKILL
+    held = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+    try:
+        live = [run.pid]
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            # read again before each signal: a parent that outlived the SIGTERM may have started new children
+            live = under(live)
+            for tick in range(50):
+                run.poll()
+                live = [pid for pid in live if signalled(pid, sig if tick == 0 else 0)]
+                if not live:
+                    break
+                time.sleep(0.1)
+        run.wait()
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, held)
+
+
+def under(roots: list[int]) -> list[int]:
+    """The processes given and every process under them, read from `ps`."""
+    table = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.split()
+    children: dict[int, list[int]] = {}
+    for pid, parent in zip(table[::2], table[1::2]):
+        children.setdefault(int(parent), []).append(int(pid))
+    tree, todo = [], list(roots)
+    while todo:
+        tree.append(todo.pop())
+        todo += children.get(tree[-1], [])
+    return tree
+
+
+def signalled(pid: int, sig: int) -> bool:
+    """Whether the process was there to take the signal; one of another user's is out of reach."""
+    try:
+        os.kill(pid, sig)
+        return True
+    except ProcessLookupError, PermissionError:
+        return False
 
 
 def main() -> int:
@@ -145,7 +220,10 @@ def main() -> int:
             if seed.is_dir() and subprocess.run(["cp", "-c", "-R", seed, env["CARGO_TARGET_DIR"]]).returncode:
                 shutil.rmtree(env["CARGO_TARGET_DIR"], ignore_errors=True)
         fresh_copy(source, copy)
-        base = subprocess.run(command, cwd=copy, capture_output=True, text=True, env=env)
+        started = time.monotonic()
+        base = tests(command, copy, env)
+        # StrykerJS's default limit: a mutation run past it hangs, which counts as caught
+        limit = (time.monotonic() - started) * 1.5 + 5
         if base.returncode != 0:
             print(f"BASELINE RED exit={base.returncode}: the tests fail with no mutation, so no bite can be read")
             for line in failed_lines(base.stdout + base.stderr)[:4]:
@@ -165,14 +243,21 @@ def main() -> int:
                 missed += 1
                 continue
             path.write_text(text.replace(m["old"], m["new"]))
-            run = subprocess.run(command, cwd=copy, capture_output=True, text=True, env=env)
+            run = tests(command, copy, env, limit)
+            change = f"{m['file']}: {m['old'].strip()[:60]!r} -> {m['new'].strip()[:40]!r}"
+            if run is None:
+                print(f"TIMEOUT {change}, past {limit:.0f} s")
+                continue
             failed = failed_lines(run.stdout + run.stderr)
             bites = run.returncode != 0 and any(m["expect"] in line for line in failed)
             missed += not bites
-            print(
-                f"{'BITES' if bites else 'MISSED'} exit={run.returncode} {m['file']}: {m['old'].strip()[:60]!r} -> {m['new'].strip()[:40]!r}"
-            )
-            for line in failed[:4]:
+            # red, but not on the expected test: a renamed test or a wrong expect, never a gap
+            word = "BITES" if bites else "OTHER" if run.returncode != 0 else "MISSED"
+            print(f"{word} exit={run.returncode} {change}")
+            # a red run with no test line crashed, or its runner names none: show where it stopped, on stderr first
+            last = (run.stderr.strip() or run.stdout.strip() or "(none)").splitlines()[-1]
+            tail = [f"no failed test named, last line: {last}"]
+            for line in failed[:4] or (tail if run.returncode else []):
                 print(f"    {line[:150]}")
     return 1 if missed else 0
 

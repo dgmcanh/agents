@@ -38,6 +38,9 @@ class Refused(unittest.TestCase):
         self.assertRefused("# clean up \\\nrm -rf /tmp/tmp.*")
         self.assertRefused("ls;# note \\\nrm -rf /tmp/tmp.*")
 
+    def test_a_wildcard_after_a_heredoc_on_its_opener_line(self):
+        self.assertRefused("cat > n.md <<'EOF'; rm -rf /tmp/tmp.*\nx\nEOF")
+
     def test_a_wildcard_in_tmpdir(self):
         self.assertRefused('rm -rf "$TMPDIR"/tmp.*')
 
@@ -58,6 +61,21 @@ class Refused(unittest.TestCase):
 
     def test_an_age_pick_read_through_process_substitution(self):
         self.assertRefused("read T < <(ls -dt /tmp/tmp.* | head -1)")
+
+    def test_a_wildcard_after_an_arithmetic_shift_and_before_a_case_arm(self):
+        self.assertRefused("echo $((1<<4))\nrm -rf /tmp/tmp.*\ncase $x in\n  4) echo four ;;\nesac")
+
+    def test_a_wildcard_past_a_false_opener_in_a_body_cut_short_by_a_loose_end(self):
+        self.assertRefused(
+            "cat > /tmp/notes.md <<'EOF'\nm=$(cat <<'X'\nEOF)\nThen python3 - <<'PY' reads it.\nEOF\n"
+            "rm -rf /tmp/tmp.*\npython3 - <<'PY'\nprint(1)\nPY"
+        )
+
+    def test_a_wildcard_after_a_heredoc_whose_substitution_closes_on_its_own_line(self):
+        self.assertRefused("x=$(cat <<'EOF')\nrm -rf /tmp/tmp.*\nEOF")
+
+    def test_a_wildcard_past_a_heredoc_opened_on_a_substitution_end_line(self):
+        self.assertRefused("m=$(cat <<'EOF'\nx\nEOF) && cat > n.md <<'B'\ntext <<'C'\nB\nrm -rf /tmp/tmp.*\nC")
 
 
 class Passed(unittest.TestCase):
@@ -90,6 +108,15 @@ class Passed(unittest.TestCase):
 
     def test_a_lookup_inside_a_heredoc_body(self):
         self.assertPassed("cat > notes.md <<'EOF'\nT=$(ls -dt /tmp/tmp.* | head -1)\nEOF")
+
+    def test_a_wildcard_in_the_second_heredoc_body_of_a_line(self):
+        self.assertPassed("cat > a.md <<'A'; cat > b.md <<'B'\nx\nA\nrm -rf /tmp/tmp.*\nB")
+
+    def test_a_wildcard_in_a_body_past_a_line_that_starts_with_the_tag(self):
+        self.assertPassed("cat > n.md <<'A'\nA note for later:\nrm -rf /tmp/tmp.*\nA")
+
+    def test_a_wildcard_in_a_body_on_a_line_with_an_arithmetic_shift(self):
+        self.assertPassed("echo $((1<<4)); cat > n.md <<'EOF'\nrm -rf /tmp/tmp.*\nEOF")
 
     def test_a_display_of_the_newest_temp_folders(self):
         self.assertPassed("ls -dt /tmp/tmp.* | head -3")

@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
 from _common import CODE, added_lines, command_started, generated, comment_text, git_lines, in_scope, touched  # noqa: E402
+from _common import heredocs, unheredoc  # noqa: E402
 
 WORDS = (
     "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
@@ -141,16 +142,15 @@ def prose(value):
 TEXT_FLAGS = {"--body": "text", "-b": "text", "--title": "text", "-t": "text", "--body-file": "file", "-F": "file"}
 
 
-HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)(\w+)\1[^\n]*\n(.*?)\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
 STDIN = {"-", "/dev/stdin", "/dev/fd/0"}
 
 
 def gh_texts(command, cwd):
     """The texts every gh write in the command sends, and the first it sends that cannot be read."""
-    bodies = iter(m.group(3) for m in HEREDOC.finditer(command))
+    bodies = iter(body for _, _, body, _, _ in heredocs(command))
     # A heredoc's lines are not shell words; $'…' is read as '…', its escapes blanked below.
     lex = shlex.shlex(
-        HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command).replace("$'", "'"),
+        unheredoc(command, lambda word, block: word + "\0").replace("$'", "'"),
         posix=True,
         punctuation_chars=";&|()<>\n",
     )
@@ -159,11 +159,8 @@ def gh_texts(command, cwd):
         words = list(lex)
     except ValueError:
         return [], "the command, whose quotes do not close"
-    # Each heredoc belongs, in order, to the word that opens it: a << redirect, or a word holding one, as "$(cat <<EOF)".
-    owned = [
-        [next(bodies, "")] if w in ("<<", "<<-") else [next(bodies, "") for _ in range(w.count("<<") - w.count("<<<"))]
-        for w in words
-    ]
+    # Each heredoc belongs, in order, to the word holding its NUL mark: its tag, or a word holding one, as "$(cat <<EOF)".
+    owned = [[next(bodies, "") for _ in range(w.count("\0"))] for w in words]
     texts, segments, gh, i, here = [], [], None, 0, cwd
 
     def text(j, value):
@@ -186,7 +183,8 @@ def gh_texts(command, cwd):
         elif gh is None:
             i += w in ("<<", "<<-")
         elif w in ("<", "<<<", "<<", "<<-") and i < len(words):
-            gh["stdin"] = ("file", words[i]) if w == "<" else ("text", words[i] if w == "<<<" else owned[i - 1][0])
+            body = words[i] if w == "<<<" else (owned[i] or [""])[0]
+            gh["stdin"] = ("file", words[i]) if w == "<" else ("text", body)
             i += 1
         elif w and set(w) <= set("<>&"):
             i += 1  # another redirect's target

@@ -2,8 +2,10 @@
 # /// script
 # requires-python = ">=3.14"
 # ///
-"""Critical paths of diff-mutants.py, port-diff.py and diff-callers.py. Run: uv run scripts/test_self_review_tools.py"""
+"""Critical paths of diff-mutants.py, port-diff.py, diff-callers.py and review-threads.py. Run: uv run scripts/test_self_review_tools.py"""
 
+import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -224,6 +226,59 @@ class DiffCallers(unittest.TestCase):
         p = tool("diff-callers.py", repo, "--base", "HEAD")
         self.assertIn("use.ts:2", p.stdout, p.stderr)
         self.assertIn("use.ts:4", p.stdout, p.stderr)
+
+
+def pull(created, added, first_commenters):
+    threads = [{"comments": {"nodes": [{"author": {"login": who}}]}} for who in first_commenters]
+    return {"additions": added, "createdAt": created + "T09:00:00Z", "reviewThreads": {"nodes": threads}}
+
+
+def page(pulls, count, then=None):
+    info = {"hasNextPage": bool(then), "endCursor": then}
+    return {"data": {"search": {"issueCount": count, "pageInfo": info, "nodes": pulls}}}
+
+
+class ReviewThreads(unittest.TestCase):
+    """review-threads.py against a stand-in `gh` that answers each cursor from a saved page, or fails."""
+
+    def run_with(self, pages, fails=False):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        (folder / "pages.json").write_text(json.dumps(pages))
+        gh = folder / "gh"
+        gh.write_text(
+            f"#!{sys.executable}\nimport json, sys\n"
+            f"if {fails}: sys.exit('gh: no network')\n"
+            "cursor = next((a[2:] for a in sys.argv if a.startswith('c=')), '')\n"
+            f"print(json.dumps(json.load(open({str(folder / 'pages.json')!r}))[cursor]))\n"
+        )
+        gh.chmod(0o755)
+        env = {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
+        cmd = [sys.executable, str(HERE / "review-threads.py"), "acme", "--since", "2026-11-01"]
+        return subprocess.run(cmd, capture_output=True, text=True, env=env)
+
+    def test_the_bots_threads_per_1000_added_lines_by_month_and_by_iso_week_across_pages(self):
+        first = [pull("2026-11-02", 600, ["coderabbitai", "a-person"])]
+        second = [pull("2026-11-30", 400, ["coderabbitai", "coderabbitai"]), pull("2026-12-01", 0, [])]
+        p = self.run_with({"": page(first, 3, then="p2"), "p2": page(second, 3)})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lines = p.stdout.splitlines()
+        self.assertIn("2026-11 | 2 | 1000 | 3 | 3.0", lines)
+        self.assertIn("2026-W49 | 2 | 400 | 2 | 5.0", lines)
+        self.assertIn("2026-12 | 1 | 0 | 0 | 0.0", lines)
+
+    def test_a_failed_gh_call_ends_the_run_with_its_error_and_no_figures(self):
+        p = self.run_with({}, fails=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("no network", p.stderr)
+        self.assertEqual(p.stdout, "")
+
+    def test_more_results_than_github_lists_is_refused_and_exactly_that_many_is_read(self):
+        over = self.run_with({"": page([pull("2026-11-02", 600, [])], 1001)})
+        self.assertNotEqual(over.returncode, 0)
+        self.assertIn("--since", over.stderr)
+        self.assertEqual(over.stdout, "")
+        at = self.run_with({"": page([pull("2026-11-02", 600, [])], 1000)})
+        self.assertEqual(at.returncode, 0, at.stderr)
 
 
 if __name__ == "__main__":

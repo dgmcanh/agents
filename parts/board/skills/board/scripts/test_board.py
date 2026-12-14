@@ -994,6 +994,35 @@ class DoneSweep(Case):
         self.ok("mv", "1.1", "done")
         self.assertIn("my notes.md", self.files(self.dir))
 
+    def test_a_script_a_kept_note_names_is_kept(self):
+        for note in ("audit.md", "notes/audit.md"):
+            with self.subTest(note):
+                self.touch(os.path.join(self.dir, note), "proof runner: live-kb.sh\n")
+                self.touch(os.path.join(self.dir, "live-kb.sh"))
+                self.touch(os.path.join(self.dir, "evidence", "run.md"), "ran runner.sh, see audit.md\n")
+                self.ok("mv", "1.1", "done")
+                self.assertLessEqual({note, "live-kb.sh"}, self.files(self.dir))
+                self.ok("mv", "1.1", "in progress")
+                os.remove(os.path.join(self.dir, note))
+
+    def test_a_kept_note_with_a_space_in_its_name_keeps_what_it_names(self):
+        self.touch(os.path.join(self.dir, "my notes.md"), "proof runner: spaced-kb.sh\n")
+        self.touch(os.path.join(self.dir, "spaced-kb.sh"))
+        self.touch(os.path.join(self.dir, "evidence", "run.md"), "ran runner.sh, see my notes.md\n")
+        self.ok("mv", "1.1", "done")
+        self.assertLessEqual({"my notes.md", "spaced-kb.sh"}, self.files(self.dir))
+
+    def test_a_note_inside_a_swept_folder_keeps_nothing(self):
+        for folder in ("node_modules/x", "scratch-1"):
+            with self.subTest(folder):
+                self.touch(os.path.join(self.dir, folder, "README.md"), "see stray.py and loose-note.md\n")
+                self.touch(os.path.join(self.dir, "evidence", "run.md"), "ran runner.sh, see README.md\n")
+                self.ok("mv", "1.1", "done")
+                self.assertEqual(self.files(self.dir) & {"stray.py", "loose-note.md"}, set())
+                self.ok("mv", "1.1", "in progress")
+                for rel in ("stray.py", "loose-note.md"):
+                    self.touch(os.path.join(self.dir, rel))
+
     def test_a_file_that_cannot_be_deleted_stays_and_the_rest_go(self):
         locked = os.path.join(self.dir, "locked")
         self.touch(os.path.join(locked, "run.argv"))
