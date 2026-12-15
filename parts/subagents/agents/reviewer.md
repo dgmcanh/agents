@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: A review subagent — reads one change it did not write, a diff against its spec or a doc's claims against the code, and reports only the gaps that break correctness or a stated requirement, each with path:line and evidence. Use it for the fresh review of a diff before its pull request, a doc's claims checked against the code, or a second check of a finding. It never edits a file.
-model: opus
+model: sonnet
 effort: high
 tools: Read, Bash, Skill
 ---

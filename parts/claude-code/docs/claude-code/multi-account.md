@@ -28,7 +28,7 @@ The table below shows which entries every account shares with `~/.claude` and wh
 
 | Entry | Shared | Why |
 | --- | --- | --- |
-| `projects/` (transcripts and memory), `settings.json`, `CLAUDE.md`, `skills/`, `commands/`, `plugins/`, `teams/`, `history.jsonl`, `ide/`, `statusline-command.sh`, `dev-mods/`, `ponytail-modes/`, `.ponytail-active`, `.ponytail-band` | yes | One setup, one memory and one history for every session, whichever account runs it |
+| `projects/` (transcripts and memory), `settings.json`, `CLAUDE.md`, `rules/`, `skills/`, `commands/`, `plugins/`, `teams/`, `history.jsonl`, `ide/`, `statusline-command.sh`, `dev-mods/`, `ponytail-modes/`, `.ponytail-active`, `.ponytail-band` | yes | One setup, one memory and one history for every session, whichever account runs it |
 | `sessions/` | yes | `ListAgents` lists the sessions of this folder, so a session messages a session on another account by its name |
 | `file-history/`, `tasks/`, `paste-cache/`, `session-env/` | yes | Keyed by session id or content hash; a session resumed on another account keeps its rewind points, its task list and its pasted text |
 | `.claude.json` | no | Holds the sign-in; its MCP servers and per-project settings are kept the same by hand |

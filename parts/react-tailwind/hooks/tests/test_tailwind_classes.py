@@ -97,8 +97,65 @@ class TailwindClasses(unittest.TestCase):
             self.assertEqual(read("/w/src/server.ts"), "")
             self.assertIn("never put Tailwind classes in a constant", read("/w/src/App.tsx"))
             self.assertEqual(read("/w/src/Other.jsx"), "")
+            css = {"session_id": sid + "-css", "tool_name": "Write"}
+            css["tool_input"] = {"file_path": "/w/src/a.css", "content": ".a { color: red; }\n"}
+            self.assertEqual(run(css).stdout, "")
         finally:
             pathlib.Path(tempfile.gettempdir(), "claude-tailwind-" + sid.replace("-", "")).unlink(missing_ok=True)
+
+    def test_refuses_added_important(self):
+        cases = {
+            "/w/src/app.css": ".btn {\n  padding: 0 !important;\n}\n",
+            "/w/src/app.scss": "@import 'tailwindcss' important;\n",
+            "/w/src/A.tsx": 'export const A = () => <div className="flex p-0!" />;\n',
+            "/w/src/B.tsx": "export const B = () => <div className={cn('hover:!bg-muted', x)} />;\n",
+            "/w/src/C.tsx": "export const C = () => <div style={{ color: 'red !important' }} />;\n",
+            "/w/src/star.css": "*, *::before {\n  box-sizing: border-box !important;\n}\n",
+            "/w/src/not-hidden.css": ".a:not([hidden]) { display: flex !important; }\n",
+            "/w/src/apply.css": ".a {\n  @apply p-0!;\n}\n",
+            "/w/src/E.tsx": 'export const E = () => <a className="float-right!" />;\n',
+            "/w/src/H.tsx": "export const H = () => <a className={`flex ${a ? 'p-0!' : ''}`} />;\n",
+            "/w/src/index.html": "<style>.a { color: red !important; }</style>\n",
+            "/w/src/after.css": "/* a */ .a { color: red !important; }\n",
+            "/w/src/close.css": "/*\n note\n*/ .b { color: red !important; }\n",
+        }
+        for path, src in cases.items():
+            with self.subTest(path):
+                r = write(path, src)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("never adds `!important`", r.stderr)
+
+    def test_lets_other_bangs_and_the_hidden_reset_through(self):
+        cases = {
+            "/w/src/reset.css": "[hidden] { display: none !important; }\n",
+            "/w/src/note.css": "/* never add !important here */\n.a { color: red; }\n",
+            "/w/src/D.tsx": "export const D = () => <p className=\"text-sm\">{'Saved!'} {a !== b}</p>;\n",
+            "/w/src/open.css": ".a {} /* start\n.b { color: red !important; }\n*/\n",
+            "/w/src/note.html": "<!-- no !important -->\n<!--\n .a { color: red !important; }\n-->\n<p>ok</p>\n",
+            "/w/src/trail.scss": ".a { color: red; } // !important\n",
+            "/w/src/I.tsx": "const m = 'Warning! important change';\nexport const I = () => <p>Hello! important</p>;\n",
+            "/w/src/J.tsx": 'export const J = () => <p className="text-sm" title="saved!" />;\n',
+            "/w/src/K.tsx": "export const K = () => <input className={cn('w-full')} placeholder=\"search!\" />;\n",
+            "/w/src/block.css": "/*\n we avoid !important here\n*/\n.a { color: red; }\n",
+            "/w/src/F.tsx": "const f = 1 // never !important\nexport const F = () => <p>{/* no !important */}</p>;\n",
+            "/w/src/G.tsx": "const t = 'static!';\n",
+        }
+        for path, src in cases.items():
+            with self.subTest(path):
+                self.assertEqual(write(path, src).returncode, 0)
+
+    def test_an_edit_beside_old_important_passes_and_a_new_one_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            css = pathlib.Path(d) / "old.css"
+            css.write_text(".btn { padding: 0 !important; }\n.a { color: red; }\n")
+            edit = {"file_path": str(css), "old_string": "color: red;", "new_string": "color: blue;"}
+            ok = run({"tool_name": "Edit", "tool_input": edit}, {"CLAUDE_PROJECT_DIR": d})
+            self.assertEqual(ok.returncode, 0, ok.stderr)
+            edit["new_string"] = "color: blue !important;"
+            bad = run({"tool_name": "Edit", "tool_input": edit}, {"CLAUDE_PROJECT_DIR": d})
+            self.assertEqual(bad.returncode, 2)
+            self.assertIn("color: blue", bad.stderr)
+            self.assertNotIn("padding", bad.stderr)
 
     def test_a_malformed_payload_fails_open(self):
         self.assertEqual(run("not json").returncode, 0)

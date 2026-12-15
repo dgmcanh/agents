@@ -3,7 +3,8 @@
 
 PreToolUse on Edit/MultiEdit/Write refuses a write that adds `const X = 'flex h-4 …'`, a constant built with `cn(…)` or
 a map of class strings, to a .tsx or .jsx file, or to a .ts or .js file of a project whose package.json declares
-tailwindcss; it states the rule once per session on the first such Read.
+tailwindcss; it states the rule once per session on the first such Read. It also refuses a write that adds
+`!important` or a Tailwind important modifier to those files or to a .css or .scss file.
 PostToolUse on Bash blocks on the lines a shell write added. Fails open on any internal error.
 """
 
@@ -14,8 +15,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
 from _common import added_lines, command_started, generated, in_scope, touched  # noqa: E402
 
-FILES = re.compile(r"\.(tsx|jsx|ts|mts|cts|js|mjs|cjs)$")
+FILES = re.compile(r"\.(tsx|jsx|ts|mts|cts|js|mjs|cjs|css|scss|html)$")
 JSX = re.compile(r"\.(tsx|jsx)$")
+STYLE = re.compile(r"\.(css|scss)$")
+# style sheets and plain HTML: no class-constant check and no reminder
+NO_CONSTS = re.compile(r"\.(css|scss|html)$")
+# `color: red !important`, or Tailwind's global flag `@import "tailwindcss" important;`
+IMPORTANT = re.compile(r"!\s*important\b|@import\s+[\"'][^\"']*tailwindcss[^\"']*[\"'][^;]*\bimportant\b", re.I)
 SKIP_PARTS = ("node_modules", ".git", "dist", "build", "vendor", "fixture", "fixtures")
 DECL = re.compile(r"^(\s*)(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+?)?=(?!=)\s*(.*)$")
 # a function or component, whose own declarations match on their own lines, or a cva / tailwind-variants recipe
@@ -140,9 +146,88 @@ RULE = (
 )
 
 
+IMPORTANT_RULE = (
+    "New code never adds `!important`: not in CSS, not in a style string, and not as Tailwind's important modifier "
+    '(`p-0!`, or v3\'s `!p-0`), nor the `@import "tailwindcss" important` flag. It breaks the cascade, and inside '
+    "`@layer` it inverts layer order. Win by specificity, by the cascade layer the rule belongs in (`@layer base`, "
+    "`components`, `utilities`), by a prop or variant the component offers, or by the theme's own opt-out class. "
+    "The one exception is the `[hidden] { display: none !important; }` reset. Leave existing `!important` alone "
+    "unless the ask touches it."
+)
+
+
 def refusal(path, found):
     where = "; ".join(f"line {n}: {line.strip()[:100]}" for n, line in found)
     return f"Refused: {path} adds a constant that holds Tailwind classes ({where}). {RULE}"
+
+
+HIDDEN_RESET = re.compile(r"^\[hidden\]\s*\{\s*display\s*:\s*none\s*!\s*important\s*;?\s*\}?$")
+# a line that hands classes over: className=, a class key, or a class helper call
+CLASS_CONTEXT = re.compile(CLASS_KEY.pattern + r"|\b(?:cn|cx|clsx|classnames|twMerge|twJoin|cva|tv)\s*\(")
+APPLY = re.compile(r"@apply\s+([^;}]+)")
+# in a script, `!important` only as one word, so a sentence like `Saved! important` stays prose
+SCRIPT_IMPORTANT = re.compile(r"(?<![\w!])!important\b")
+
+
+def bang(token, any_utility=False):
+    """True for a Tailwind utility with the important modifier: `p-0!`, `hover:bg-red-500/50!`, `!p-0`."""
+    base = re.split(r":(?![^\[]*\])", token)[-1]
+    if not (base.startswith("!") or base.endswith("!")) or not TOKEN.match(base):
+        return False
+    core = base.strip("!").lstrip("-")
+    return core in STANDALONE or core.startswith(PREFIXES) or (any_utility and bool(re.search(r"[-\[]", core)))
+
+
+def strip_span(line, in_block, start, end):
+    """(the line without its `start`…`end` comment spans, still inside one at its end)."""
+    out, i = "", 0
+    while i < len(line):
+        j = line.find(end if in_block else start, i)
+        if j < 0:
+            out += "" if in_block else line[i:]
+            break
+        out += "" if in_block else line[i:j]
+        in_block, i = not in_block, j + len(end if in_block else start)
+    return out, in_block
+
+
+def important(path, text, only=None):
+    """[(line number, line)] of each line that adds `!important` or a Tailwind important modifier.
+    Reads one line at a time: a class string or an `@apply` split across lines is missed, and comment
+    markers inside a string are taken as comments."""
+    style, html, found, in_block, in_html = STYLE.search(path), path.endswith(".html"), [], False, False
+    for n, line in enumerate(text.splitlines(), 1):
+        code, in_block = strip_span(line, in_block, "/*", "*/")
+        if html:
+            code, in_html = strip_span(code, in_html, "<!--", "-->")
+        code = re.sub(r"(^|\s)//.*$", "", code)
+        if (only is not None and n not in only) or HIDDEN_RESET.match(code.strip()):
+            continue
+        if style:
+            hit = IMPORTANT.search(code) or any(bang(t, True) for m in APPLY.finditer(code) for t in m.group(1).split())
+        elif CLASS_CONTEXT.search(code):
+            hit = SCRIPT_IMPORTANT.search(code) or any(bang(t, True) for t in re.split(r"[\s'\"`{}()$,]+", code))
+        else:
+            literals = [g for m in LITERAL.finditer(code) for g in m.groups() if g]
+            hit = SCRIPT_IMPORTANT.search(code) or ("@import" in code and IMPORTANT.search(code))
+            hit = hit or any(bang(t) for s in literals if classy(s) for t in s.split())
+        if hit:
+            found.append((n, line))
+    return found
+
+
+def important_refusal(path, found):
+    where = "; ".join(f"line {n}: {line.strip()[:100]}" for n, line in found)
+    return f"Refused: {path} adds `!important` ({where}). {IMPORTANT_RULE}"
+
+
+def refusals(path, text, only, shown=None):
+    """Every refusal the added lines earn: class constants (script files) and `!important` (all covered files)."""
+    shown = shown or path
+    out = [important_refusal(shown, f)] if (f := important(path, text, only)) else []
+    if not NO_CONSTS.search(path) and (f := offences(text, only)):
+        out.insert(0, refusal(shown, f))
+    return out
 
 
 def remind_once(data):
@@ -172,7 +257,7 @@ def skip(path):
     if not FILES.search(path) or not in_scope(path) or any(p in SKIP_PARTS or p.startswith(".next") for p in parts):
         return True
     # a .ts or .js file outside a Tailwind project holds no class lists, whatever its strings look like
-    return not JSX.search(path) and not tailwind_project(path)
+    return not JSX.search(path) and not NO_CONSTS.search(path) and not tailwind_project(path)
 
 
 def new_lines(before, after):
@@ -187,7 +272,8 @@ def pre(data):
     if skip(path):
         return 0
     if data.get("tool_name") == "Read":
-        remind_once(data)
+        if not NO_CONSTS.search(path):
+            remind_once(data)
         return 0
     try:
         disk = open(path, encoding="utf-8", errors="replace").read()
@@ -201,11 +287,12 @@ def pre(data):
         )
     if generated(path, after):
         return 0
-    found = offences(after, new_lines(disk, after))
+    found = refusals(path, after, new_lines(disk, after))
     if found:
-        print(refusal(path, found), file=sys.stderr)
+        print(" ".join(found), file=sys.stderr)
         return 2
-    remind_once(data)
+    if not NO_CONSTS.search(path):
+        remind_once(data)
     return 0
 
 
@@ -221,9 +308,7 @@ def post(data):
             continue
         if generated(p, text):
             continue
-        found = offences(text, added_lines(p))
-        if found:
-            reasons.append(refusal(os.path.relpath(p, project), found))
+        reasons += refusals(p, text, added_lines(p), os.path.relpath(p, project))
     if reasons:
         print(json.dumps({"decision": "block", "reason": " ".join(reasons)}))
     return 0

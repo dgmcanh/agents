@@ -38,6 +38,12 @@ def limits(five, week, five_in=3600, week_in=86400):
 
 
 class Linking(unittest.TestCase):
+    def test_links_the_user_rules_so_the_other_account_loads_them(self):
+        h = home()
+        (h / ".claude/rules/handbook").mkdir(parents=True)
+        run(h)
+        self.assertTrue((h / ".claude-ab1/rules").is_symlink())
+
     def test_links_shared_entries_into_the_default_account_and_keeps_every_original(self):
         h = home()
         v = h / ".claude-ab1"

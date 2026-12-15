@@ -25,6 +25,7 @@ SHARED = [
     "plugins",
     "ponytail-modes",
     "projects",
+    "rules",
     "settings.json",
     "skills",
     "statusline-command.sh",

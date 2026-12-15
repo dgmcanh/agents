@@ -160,18 +160,20 @@ def update(urls):
     fields = "number,state,headRefName,baseRefName,headRepositoryOwner,headRepository,isCrossRepository"
     queue = []
     for url, acct in prs:
+        slug = re.sub(r".*github\.com/([^/]+/[^/]+)/pull/.*", r"\1", url)
+        repo = local.get(slug)
+        if not repo:
+            # a searched PR outside this workspace is passed over silently
+            if urls:
+                print(f"SKIP {url}: no local checkout under bench/ or source/")
+            continue
         r = gh("pr", "view", url, "--json", fields, owner=acct)
         if r.returncode:
             print(f"SKIP {url}: cannot read PR")
             continue
         meta = json.loads(r.stdout)
-        slug = re.sub(r".*github\.com/([^/]+/[^/]+)/pull/.*", r"\1", url)
         if meta["state"] != "OPEN":
             print(f"SKIP {url}: state {meta['state']}")
-            continue
-        repo = local.get(slug)
-        if not repo:
-            print(f"SKIP {url}: no local checkout under bench/ or source/")
             continue
         head = meta["headRefName"]
         # a PR only counts when its feature branch exists locally
