@@ -25,7 +25,7 @@ artifacts/<topic>/investigation/
     drivers/              the re-runnable runner of the area's cases
     evidence/
       cases/<case id>.json   what each case sent and observed
-      test-run.md         the case table with its results; a re-run writes `test-run-<n>.md` beside it
+      test-run.md         the case table with its results and the file name of each driver it ran, since the board sweeps code no evidence names when the area goes done; a re-run writes `test-run-<n>.md` beside it
       review.md           the refuter's report, saved by the session that briefed it
       check-<n>.txt       the output of each `check --area <area>`
 ```
