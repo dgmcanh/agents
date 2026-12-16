@@ -164,7 +164,12 @@ class Worktrees(unittest.TestCase):
 FAKE_GH = r"""#!/bin/sh
 case "$1 $2" in
   "auth token") exit 1 ;;
-  "pr list") case "$*" in *closed*) body="$CLOSED" ;; *) [ -n "$OPEN_FAILS" ] && exit 1; body="$OPEN" ;; esac ;;
+  "pr list") case "$*" in
+    *--head*) h=; p=; for a in "$@"; do [ "$p" = --head ] && h=$a; p=$a; done
+      body=$(printf '%s' "${HEADS:-{\}}" | jq -c --arg h "$h" '.[$h] // []') ;;
+    *closed*) body="$CLOSED" ;;
+    *) [ -n "$OPEN_FAILS" ] && exit 1; body="$OPEN" ;; esac ;;
+  "pr view") body=$(printf '%s' "${VIEWS:-{\}}" | jq -c --arg n "$3" '.[$n]') ;;
   *) exit 1 ;;
 esac
 jq=.; prev=; for a in "$@"; do [ "$prev" = --jq ] && jq=$a; prev=$a; done
@@ -254,11 +259,13 @@ class PruneRun(unittest.TestCase):
         r("remote", "add", "origin", "https://github.com/o/r.git")
         base = r.commit("f", "a", "base")
         heads = {}
-        for name in ("merged", "dirty", "after", "openpr", "local"):
+        for name in ("merged", "dirty", "after", "openpr", "local", "old", "pr-7"):
             r("checkout", "-q", "-b", name, base)
             heads[name] = r.commit(name, name, name)
         r("checkout", "-q", "after")
         r.commit("late", "late", "late")
+        r("checkout", "-q", "--detach", "pr-7")
+        reviewed = r.commit("fixup", "fixup", "fixup")
         r("checkout", "-q", "main")
         for name in ("merged", "dirty"):
             r("worktree", "add", "-q", str(r.root / f"wt-{name}"), name)
@@ -284,6 +291,10 @@ class PruneRun(unittest.TestCase):
             "PATH": f"{bindir}:{os.environ['PATH']}",
             "CLOSED": json.dumps(merged),
             "OPEN": json.dumps([{"headRefName": "openpr"}]),
+            "HEADS": json.dumps({"old": [{**merged[0], "headRefName": "old", "headRefOid": heads["old"]}]}),
+            "VIEWS": json.dumps(
+                {"7": {"headRefOid": reviewed, "mergeCommit": {"oid": reviewed}, "mergedAt": "2026-10-20"}}
+            ),
         }
         cmd = ["uv", "run", "-q", str(HERE / "repos_sync.py"), "prune", "--yes"]
         failed = subprocess.run(cmd, cwd=ws, env={**env, "OPEN_FAILS": "1"}, capture_output=True, text=True)
@@ -297,6 +308,7 @@ class PruneRun(unittest.TestCase):
         self.assertEqual([(r.root / "det-local").exists(), (r.root / "det-merged").exists()], [True, False])
         self.assertTrue((r.root / "wt-dirty" / "dirt").exists())
         self.assertIn("kept: after(commits-after-merge)", res.stdout)
+        self.assertIn("local(unpushed, no merged PR)", res.stdout)
 
     def test_keeps_a_merged_worktree_whose_new_files_only_an_ignore_rule_hides(self):
         r = Repo()

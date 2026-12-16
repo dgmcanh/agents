@@ -1,5 +1,5 @@
 name = "repos-sync"
-version = "1.0.4"
+version = "1.0.5"
 model = "claude-opus-5-5"
 description = "Sync every source checkout, bring open pull requests up to their base, prune merged branches"
 needs = ["python-uv"]

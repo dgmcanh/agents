@@ -261,13 +261,30 @@ def update_pr(q, work):
 class Prune:
     def __init__(self, repo, remove_worktrees, remove_branches):
         self.repo, self.wt_yes, self.br_yes = repo, remove_worktrees, remove_branches
-        self.lines = []
+        self.lines, self.asked = [], {}
 
     def say(self, line):
         self.lines.append(line)
 
     def merged_head(self, commit):
         return any(oid == commit for _, oid, _ in self.merged)
+
+    def own_merged(self, branch):
+        """(head, merge commit) of the branch's merged PRs; one gh call when the bulk list misses it."""
+        own = [(oid, mc) for name, oid, mc in self.merged if name == branch]
+        if own:
+            return own
+        if branch not in self.asked:
+            # the bulk list stops at 1000 closed PRs, and a pr-<n> review branch carries no head name
+            n = re.match(r"pr-(\d+)", branch)
+            args = ("pr", "view", n[1]) if n else ("pr", "list", "--head", branch, "--state", "merged")
+            r = gh(*args, "--repo", self.slug, "--json", "headRefOid,mergeCommit,mergedAt", owner=self.owner)
+            prs = json.loads(r.stdout or "null") if r.returncode == 0 else []
+            prs = prs if isinstance(prs, list) else [prs]
+            self.asked[branch] = [
+                (p["headRefOid"], (p["mergeCommit"] or {}).get("oid", "-")) for p in prs if p and p.get("mergedAt")
+            ]
+        return self.asked[branch]
 
     def landed(self, branch):
         """The tip is a merged PR's head, or for one of its own merged PRs an ancestor of the head or held whole by the merge commit."""
@@ -276,9 +293,7 @@ class Prune:
             return False
         if self.merged_head(tip):
             return True
-        for name, oid, mc in self.merged:
-            if name != branch:
-                continue
+        for oid, mc in self.own_merged(branch):
             if tip == oid:
                 return True
             if ok(self.repo, "cat-file", "-e", f"{oid}^{{commit}}") and ok(
@@ -296,7 +311,8 @@ class Prune:
         slug = slug_of(repo)
         if not slug:
             return ""
-        owner = slug.split("/")[0]
+        self.slug, self.owner = slug, slug.split("/")[0]
+        owner = self.owner
         fields = "headRefName,headRefOid,number,mergedAt,mergeCommit"
         r = gh("pr", "list", "--repo", slug, "--state", "closed", "--limit", "1000", "--json", fields, owner=owner)
         if r.returncode:
@@ -366,12 +382,12 @@ class Prune:
                     gone.append(br)
                 else:
                     kept.append(f"{br}(failed)")
-            elif any(name == br for name, _, _ in self.merged):
+            elif self.own_merged(br):
                 kept.append(f"{br}(commits-after-merge)")
-            else:
-                c = closed_pr(self.repo, br, self.closed)
-                if c:
-                    kept.append(f"{br}({c})")
+            elif c := closed_pr(self.repo, br, self.closed):
+                kept.append(f"{br}({c})")
+            elif not out(self.repo, "for-each-ref", "--contains", br, "--count", "1", "refs/remotes"):
+                kept.append(f"{br}(unpushed, no merged PR)")
         if gone or kept:
             verb = "deleted" if self.br_yes else "would-delete"
             self.say(
