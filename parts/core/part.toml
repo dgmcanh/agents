@@ -1,9 +1,9 @@
 name = "core"
-version = "1.3.4"
+version = "1.3.5"
 model = "claude-opus-5-5"
 description = "The rules that name no other part, the hooks' shared helper and the temp-folder pick guard"
 tools = ["uv"]
-test = "uv run hooks/tests/test_tmp_rm.py && uv run hooks/tests/test_git_lines.py &&uv run evals/cases/no-process-listing/test_check.py"
+test = "uv run hooks/tests/test_tmp_rm.py && uv run hooks/tests/test_git_lines.py && uv run evals/cases/no-process-listing/test_check.py"
 docs = ["docs/claude-code/bash-tool-runs-zsh.md"]
 
 [[rule]]
