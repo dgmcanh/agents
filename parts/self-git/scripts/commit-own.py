@@ -16,8 +16,8 @@ import subprocess
 import sys
 import tempfile
 
-# the message check is git-guard's, which self-git does not wire as a hook
-GUARD = pathlib.Path(__file__).resolve().parents[2] / "alteos-git" / "hooks" / "git-guard.py"
+# the Conventional Commits check the git guards share, in core
+GUARD = pathlib.Path(__file__).resolve().parents[2] / "core" / "hooks" / "_common.py"
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@(.*)$")
 
 

@@ -1,5 +1,5 @@
 name = "rust-tauri"
-version = "1.1.1"
+version = "1.1.2"
 model = "claude-opus-5-5"
 description = "Rust and Tauri builds that do not fill the disk: the cargo profile, the target cap and the build guards, and the Rust and Swift language servers from the official plugin marketplace"
 needs = ["core", "python-uv"]

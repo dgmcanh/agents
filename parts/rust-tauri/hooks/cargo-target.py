@@ -4,7 +4,7 @@
 Cargo names a workspace member's build by its path inside the workspace, so checkouts that share a target/ swap test
 binaries and build-script runs. The command's folder follows each `cd`, `pushd` and `popd` from the session's folder,
 and a subshell's ends with it; an exported value is judged again at each later `cd`. Shell words, quotes, heredoc
-bodies and comments are read by git-guard's parser. A value or a `cd` the shell expands is not judged. Fails open.
+bodies and comments are read by core's shell parser. A value or a `cd` the shell expands is not judged. Fails open.
 """
 
 import importlib.util, json, os, sys
@@ -13,8 +13,8 @@ NAME = "CARGO_TARGET_DIR="
 
 
 def parser():
-    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "alteos-git", "hooks", "git-guard.py")
-    spec = importlib.util.spec_from_file_location("git_guard", path)
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks", "_common.py")
+    spec = importlib.util.spec_from_file_location("_common", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

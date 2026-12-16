@@ -368,3 +368,91 @@ def shell_commands(command, depth=0):
                 out += shell_commands(shlex.join(words[i:j]), depth + 1)
         out.append((words, env))
     return out
+
+
+TYPES = "feat|fix|chore|docs|refactor|test|perf|build|ci|style|revert"
+HEADER = re.compile(rf"^(?:(?:{TYPES})(?:\([\w./ -]+\))?!?: \S.*|Merge .+|Revert .+)$")
+TRAILER = re.compile(r"^[A-Z][\w-]+: .+$")
+MAX = 100
+KEYWORDS = {"if", "while", "until", "then", "do", "else", "elif", "{", "!", "time"}
+ASSIGN = re.compile(r"^[A-Za-z_]\w*=")
+
+
+def blank(command):
+    """The command with heredoc bodies blanked, and each body with the offset of its `<<` in that text."""
+    docs = heredocs(command)
+    shifts = [(at - sum(e - s for *_, s, e in docs if e <= at), body.strip("\n")) for at, _, body, _, _ in docs]
+    return unheredoc(command), shifts
+
+
+def live(command):
+    """The command with heredoc bodies blanked, so only what the shell runs is matched."""
+    return blank(command)[0]
+
+
+def words(text):
+    """Shell words as (offset, word, expands); a separator comes back with expands None. Stops at an unclosed quote."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if c in " \t":
+            i += 1
+        elif text.startswith("\\\n", i):
+            i += 2
+        elif c == "#":
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif c in ";&|()\n":
+            j = i + 2 if c in "&|" and text[i + 1 : i + 2] == c else i + 1
+            out.append((i, text[i:j], None))
+            i = j
+        else:
+            start, buf, exp, quote = i, [], False, None
+            while i < n and (quote or text[i] not in " \t;&|()\n"):
+                c = text[i]
+                if quote == "'" and c != "'" or quote == '"' and c not in '"\\':
+                    exp |= quote == '"' and c in "$`"
+                    buf.append(c)
+                elif c == quote:
+                    quote = None
+                elif c == "\\" and i + 1 < n:
+                    i += 1
+                    buf.append(text[i] if text[i] != "\n" else "")
+                elif c in "'\"":
+                    quote = c
+                else:
+                    exp |= c in "$`"
+                    buf.append(c)
+                i += 1
+            if quote:
+                return out
+            out.append((start, "".join(buf), exp))
+    return out
+
+
+def at_command(ws, k):
+    """True when word k starts a command: after a separator, a compound keyword or `NAME=value` prefixes."""
+    while k and ws[k - 1][2] is not None and ASSIGN.match(ws[k - 1][1]):
+        k -= 1
+    if not k or ws[k - 1][2] is None:
+        return True
+    return ws[k - 1][1] in KEYWORDS and not ws[k - 1][2] and at_command(ws, k - 1)
+
+
+def problems(msg):
+    """What makes a commit message other than a Conventional Commits summary line plus trailers."""
+    lines = msg.splitlines()
+    header = lines[0].strip() if lines else ""
+    out = []
+    if not HEADER.match(header):
+        out.append(
+            f"the header `{header[:80]}` is not `<type>(<scope>): <summary>` with type one of {TYPES.replace('|', ', ')}"
+        )
+    if len(header) > MAX:
+        out.append(f"the header is {len(header)} characters; the limit is {MAX}")
+    body = [l for l in lines[1:] if l.strip() and not TRAILER.match(l.strip())]
+    if body:
+        out.append(
+            f"it has a body (`{body[0].strip()[:60]}`); the message is the summary line only, plus trailers such as Co-Authored-By"
+        )
+    return out
