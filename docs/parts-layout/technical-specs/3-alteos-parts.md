@@ -41,7 +41,7 @@ Alteos's writing router, doc rules, source trust and the writing-rules hook.
 - **On in**: `alteos`
 - **Needs**: `writing`
 - **Instructions**: `rules/alteos-writing.md`
-- **Knowledge**: skill `writing`; `docs/doc-rules.md`; `docs/source-trust.md`; `docs/user-profile.md`; `docs/artifact-style.md`
+- **Knowledge**: skill `writing`; `docs/doc-rules.md`; `docs/source-trust.md`; `docs/artifact-style.md`
 - **Enforcement**: hook on `PreToolUse`: `Edit|MultiEdit|Write|Read hooks/writing-rules.py`, a gate
 - **In no group**: file link `.claude/docs/source-trust.md`
 
