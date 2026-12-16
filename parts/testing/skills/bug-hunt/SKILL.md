@@ -18,7 +18,7 @@ A hunt takes one target and ends with an issue list where every row was run or t
 | Word | Means |
 | --- | --- |
 | `<target>` | The path of a repo, a service or an app whose source is on this machine. An app is hunted through its UI and its API on the local env, with its code read beside it. |
-| `[area]` | Hunt that area of a hunt already mapped. With no area, map first, then take the areas in their order. |
+| `[area]` | Hunt that area of a hunt already mapped. With no area, map first, then start one peer per area, as "Between areas" says. |
 | `quick` | Run phases 0 to 5 on the area with the most harm only. The report names the areas not hunted. |
 | `+dead`, `+tests` | Add the dead-code class and the weak-test class. They stay off by default: they add many low rows. |
 
@@ -94,7 +94,7 @@ Per area, and with no verdict: a verdict this early anchors the rest of the read
 ### 6. Variants
 
 - **Every valid row starts a sibling sweep**: the other entry points of its module, then the same pattern across the target. Search the exact shape first, widen one element at a time, and stop when most matches are noise.
-- **Each match in your own area is a new lead row** under the original's lens, and goes back to phase 4. A match in another area goes in your area's `handoff.tsv`; that area's session reads every `handoff.tsv` before its phase 3.
+- **Each match in your own area is a new lead row** under the original's lens, and goes back to phase 4. A match in another area goes in your area's `handoff.tsv`; that area's session reads every `handoff.tsv` before its phase 3, and a peer also sends each such row to the mapping session at once, which hands it to the owning peer, or runs it as a lead of that area once the area has closed.
 
 ### 7. Close
 
@@ -134,9 +134,8 @@ Ask in order. The first "no" sets the verdict.
 
 ## Between areas
 
-- **More sessions may each take one area of a mapped hunt at the same time.** A session writes only inside its own area folder; the hunt folder's files change only in the map and record phases.
-- **A session takes the map and one area, then parks.**
+- **The session that maps the hunt runs every area to its close, one peer per area at the same time**, by the `peers` skill, except under `quick`, which starts none: each takes its area with `/bug-hunt <target> <area>`, writes only inside its own area folder, uses its own test-data prefix, restarts no shared service without asking the mapping session, and reports back to it; the mapping session rules the questions the peers send, passes on their handoff rows and then runs the record phase. The areas are independent investigations, the case the [subagents doc](https://code.claude.com/docs/en/sub-agents) gives for running in parallel. The hunt folder's files change only in the map and record phases.
 - **The board and the ledger hold the state**, so a new session resumes with `/bug-hunt <target> <area>`.
-- **Park under the hunt id**, as the `park` skill says but with the card `<hunt id>.prompt.md` and the handover in the hunt folder, so a park never overwrites another park on the topic. The handover names the services the open cases need.
+- **A session that ends with areas open parks under the hunt id**, as the `park` skill says but with the card `<hunt id>.prompt.md` and the handover in the hunt folder, so a park never overwrites another park on the topic. The handover names the services the open cases need.
 - **At resume, check those services are up before a tester gets a case.** When bringing one up would restart another session's swap, ask the user first.
 - **A lead whose cases all pass is `no-bug`.** Close it and move on; more reading on a lead the run cleared is how a hunt stalls.
