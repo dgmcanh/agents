@@ -308,6 +308,8 @@ def main(a):
             o[k] = rest.pop(0)
         if "haiku" in o["--model"].lower():
             sys.exit("a peer never runs on haiku: pass --model opus or sonnet, or leave the opus default")
+        if "fable" in o["--model"].lower():
+            sys.exit("only the user starts a fable session: pass --model opus or sonnet, or leave the opus default")
         start(name, o)
     elif op == "type":
         for _ in range(300):
