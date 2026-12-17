@@ -5,7 +5,7 @@ usage:
   run.py triggers TSV --cwd WS --out OUT [--runs N] [--jobs J] [--min-pass F]
 
 A case folder holds case.toml, fixture/, an optional setup.sh and check.py. check.py gets the scratch workdir and the
-run's run.json, prints one reason line and exits 0 on a pass. A trigger row is `id<TAB>skill<TAB>prompt[<TAB>regex]`:
+run's run.json, imports checklib from any folder, prints one reason line and exits 0 on a pass. A trigger row is `id<TAB>skill<TAB>prompt[<TAB>regex]`:
 it passes when the skill loads before the first working call, or before the first one matching the regex; `-skill`
 must not load at all. OUT gets one json per run and summary.md; the exit is 1 when any case or row falls below its
 min_pass.
@@ -25,7 +25,8 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-PARTS = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+PARTS = HERE.parents[1]
 CLAUDE = os.environ.get("EVAL_CLAUDE", "claude")
 DEFAULTS = {
     "model": "opus",
@@ -138,6 +139,7 @@ def run_case(case: dict, n: int, out: Path) -> dict:
         dest.write_text(json.dumps(run, indent=1))
         chk = subprocess.run(
             [sys.executable, str(case["dir"] / "check.py"), str(work), str(dest)],
+            env=os.environ | {"PYTHONPATH": os.pathsep.join(filter(None, [str(HERE), os.environ.get("PYTHONPATH")]))},
             capture_output=True,
             text=True,
             errors="replace",

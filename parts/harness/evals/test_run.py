@@ -121,6 +121,13 @@ class RunTest(unittest.TestCase):
         self.assertEqual(p.returncode, 1)
         self.assertIn("| cut | 0 of 1 | 100% | BELOW | the session stopped early: error_max_budget_usd |", p.stdout)
 
+    def test_a_check_outside_the_harness_part_imports_checklib(self):
+        d = self.case("lib", "edit")
+        (d / "check.py").write_text("from checklib import done, work\ndone((work / 'a.txt').exists(), 'imported')\n")
+        p = self.run_py("cases", str(d), "--out", str(self.tmp / "out"), "--runs", "1")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("| lib | 1 of 1 | 100% | ok |", p.stdout)
+
     def test_a_path_with_no_cases_fails_instead_of_passing_empty(self):
         p = self.run_py("cases", str(self.tmp / "no-such-folder"), "--out", str(self.tmp / "out"))
         self.assertNotEqual(p.returncode, 0)
