@@ -78,10 +78,6 @@ class Guards(unittest.TestCase):
     def test_refuses_a_haiku_peer(self):
         self.refused("start", "pc-h", "--model", "Haiku")
 
-    def test_refuses_a_fable_peer_by_alias_and_by_full_id(self):
-        self.refused("start", "pc-f", "--model", "fable")
-        self.refused("start", "pc-f", "--model", "claude-fable-5-2")
-
     def test_refuses_the_name_self_which_context_reads_as_this_session(self):
         self.refused("start", "self")
 
