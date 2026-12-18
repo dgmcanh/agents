@@ -1,5 +1,5 @@
 name = "self-conventions"
-version = "3.0.0"
+version = "3.0.1"
 model = "claude-opus-5-5"
 description = "How agents work in the self workspace: commits straight on main, pull requests opened at once, no review status, apps named by what they are; its allow rules, its auto mode environment, and its writing router, doc rules and source trust"
 needs = ["self-git", "board", "pr-workflow", "writing"]

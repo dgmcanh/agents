@@ -1,6 +1,6 @@
 ---
 name: writing
-description: 'Router to the workspace writing rules. Load it before writing prose anyone else reads — adding, moving, rewriting or reviewing a doc under `docs/`, and drafting text that leaves the machine (a PR description or comment, a GitHub issue). Also load it when the user says "write to docs", "write things learnt to docs", "clean up the docs", "review this doc", or "write the PR description". Not for a reply in the chat, a commit message, a code comment or a log string — the facts-only rule in the workspace `CLAUDE.md` is the whole rule for those.'
+description: 'Router to the workspace writing rules. Load it before writing prose anyone else reads — adding, moving, rewriting or reviewing a doc under `docs/`, and drafting text that leaves the machine (a PR description or comment, a GitHub issue). Also load it when the user says "write to docs", "write things learnt to docs", "clean up the docs", "review this doc", or "write the PR description". Not for a reply in the chat, a commit message, a code comment or a log string — the facts-only rule in the workspace `CLAUDE.md` and the reply rules in `.claude/parts/writing/rules/writing.md` cover those.'
 ---
 
 # Writing

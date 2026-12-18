@@ -20,7 +20,7 @@ The user is ending a session with work still open. Every park writes the **card*
 `<topic>` is the topic's own name, the one its `docs/` folder carries — `rig`, `dunning`,
 `flow-filter`. One card per ticket, or per topic for work with no ticket, and one handover per
 topic, each overwritten at every park, never a second one beside it. **A ticket whose topic already
-has a card parks on that card**: add its lines there, never a ticket card beside it (ruled 2026-12-15). **The workspace root is the
+has a card parks on that card**: add its lines there, never a ticket card beside it. **The workspace root is the
 only place a card goes**, so every open topic sits together. A topic whose whole state is on the
 board, in its docs and in git gets the card alone, and the Definition of Done's handover list holds
 the rest.

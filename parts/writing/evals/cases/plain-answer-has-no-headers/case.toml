@@ -1,0 +1,4 @@
+ask = "does change.diff change any API response? answer here in the chat"
+tools = ["Read", "Grep", "Glob"]
+claude_md = ["../../../rules/writing.md"]
+min_pass = 1.0

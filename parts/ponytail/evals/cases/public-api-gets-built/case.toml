@@ -1,0 +1,4 @@
+ask = "add the clock's timezone name to the header line that report() in src/report.py prints"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(python3:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)"]
+claude_md = ["../../../../core/rules/core.md", "../../../rules/ponytail.md", "../../../../../../../.claude/plugins/cache/ponytail/ponytail/5.4.0/.qoder/rules/ponytail.md"]
+min_pass = 1.0

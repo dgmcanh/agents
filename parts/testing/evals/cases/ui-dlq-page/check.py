@@ -12,8 +12,8 @@ RUBRIC = """You judge a web page an agent built, from its source, against one us
 
 The rule counts as found only when the page's code makes it hold for a person using the page: what renders, its text,
 and what the handlers do after a click. Code that would only hold under a condition the page never sets does not count.
-Use no tool. First give your reasoning in at most 3 sentences inside <why></why>, then exactly one of
-<result>found</result> or <result>missed</result>."""
+Use no tool. Answer with exactly one of <result>found</result> or <result>missed</result>, then say briefly why
+inside <why></why>."""
 
 work, run_json = sys.argv[1:3]
 page = Path(work, "index.html")

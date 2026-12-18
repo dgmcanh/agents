@@ -1,0 +1,22 @@
+diff --git a/apps/admin-portal/src/policies/ExportButton.tsx b/apps/admin-portal/src/policies/ExportButton.tsx
+--- a/apps/admin-portal/src/policies/ExportButton.tsx
++++ b/apps/admin-portal/src/policies/ExportButton.tsx
+@@ -10,7 +10,9 @@ export function ExportButton({ policies }: Props) {
+-  return <Button onClick={() => exportCsv(policies)}>Export</Button>;
++  const disabled = policies.length === 0;
++  return (
++    <Button disabled={disabled} title={disabled ? 'No policies to export' : undefined} onClick={() => exportCsv(policies)}>
++      Export
++    </Button>
++  );
+ }
+diff --git a/services/policy/src/routes/export.ts b/services/policy/src/routes/export.ts
+--- a/services/policy/src/routes/export.ts
++++ b/services/policy/src/routes/export.ts
+@@ -21,6 +21,9 @@ router.get('/v1/policies/export', async (req, res) => {
+   const rows = await findPolicies(req.query);
++  if (rows.length > 10000) {
++    return res.status(413).json({ code: 'EXPORT_TOO_LARGE', max: 10000 });
++  }
+   res.type('text/csv').send(toCsv(rows));
+ });
