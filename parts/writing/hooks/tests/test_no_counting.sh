@@ -114,6 +114,12 @@ ok "$(gh "gh pr edit 1 --body-file=$WS/body.md")" 2 "a body file given in the --
 ok "$(gh "gh pr comment 1 -F $WS/body.md")" 2 "a body file given by the short -F flag is read and refused"
 ok "$(gh "gh pr comment 1 -F $WS/clean.md")" 0 "a clean body file given by -F passes"
 ok "$(gh "gh pr create -t x -b 'Restart both services.'")" 2 "a count in the short -b body flag is refused"
+mcp() { python3.14 -c 'import json,sys; print(json.dumps({"session_id":"nc-test","hook_event_name":"PreToolUse","tool_name":sys.argv[1],"tool_input":json.loads(sys.argv[2])}))' "$1" "$2" \
+  | python3.14 "$G" >/dev/null 2>&1; echo $?; }
+ok "$(mcp mcp__atlassian__createJiraIssue '{"summary":"x","description":"<p>Twelve test files still carry it.</p>"}')" 2 "a count in a Jira create body is refused"
+ok "$(mcp mcp__atlassian__editJiraIssue '{"fields":[{"key":"description","value":"<p>Restart both services.</p>"}]}')" 2 "a count in a Jira edit body inside fields is refused"
+ok "$(mcp mcp__atlassian__addOrEditJiraIssueComment '{"commentBody":"Restart the services."}')" 0 "a Jira comment with no count passes"
+ok "$(mcp mcp__atlassian__searchJiraIssuesUsingJql '{"jql":"text ~ \"two steps\""}')" 0 "a Jira read is not gated"
 ok "$(echo 'not json' | python3.14 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
 rm -f "${TMPDIR:-/tmp}/claude-no-counting-nctest"
 rm -rf "$T"; exit $fail
