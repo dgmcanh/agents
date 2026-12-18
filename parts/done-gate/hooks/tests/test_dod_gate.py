@@ -526,6 +526,28 @@ class Stop(unittest.TestCase):
             ("in backticks", "x=`cat <<'EOF'\nbody\nEOF`" + tail),
             ("in a process substitution", "diff <(cat <<'EOF'\nbody\nEOF) /dev/null" + tail),
             ("in a substitution opened on an earlier line", "x=$(\ncat <<'EOF'\nnote\nEOF)" + tail),
+            ("sed -i after a cd into a repo", "cd /Users/x/repo && sed -i '' 's/a/b/' src/a.ts"),
+            ("redirect after a cd out of scratch", "cd /private/tmp/scratchpad && cd /Users/x/repo && echo x > a.ts"),
+            (
+                "redirect after a pushd out of scratch",
+                "cd /private/tmp/scratchpad && pushd /Users/x/repo && echo x > a.ts",
+            ),
+            (
+                "redirect in a shell that leaves scratch",
+                "cd /private/tmp/scratchpad && sh -c 'cd /Users/x/repo && echo x > a.ts'",
+            ),
+            ("redirect climbing out of scratch", "cd /private/tmp/scratchpad && echo x > ../src/a.ts"),
+            (
+                "redirect to a variable path after a cd into scratch",
+                "cd /private/tmp/scratchpad && echo x > $HOME/a.ts",
+            ),
+            ("redirect after a cd that climbs out of tmp", "cd /tmp/.. && echo x > a.ts"),
+            ("redirect after a chdir out of scratch", "cd /private/tmp/scratchpad && chdir /Users/x; echo x > a.ts"),
+            ("sed -i run elsewhere by env -C", "cd /private/tmp/scratchpad && env -C /Users/x sed -i '' s/a/b/ a.ts"),
+            (
+                "redirect through a link out of scratch",
+                "cd /private/tmp/scratchpad && ln -s /Users/x s && echo > s/a.ts",
+            ),
             ("python script after a quoted ((", "echo '((1+2)*3)' | bc; python3 - <<'EOF'\nopen('src/a.ts','w')\nEOF"),
             ("python script under a quoted tag of any characters", "python3 - <<'PY!'\nopen('src/a.ts','w')\nPY!"),
             ("python script under an unquoted tag of any characters", "python3 - <<PY!\nopen('src/a.ts','w')\nPY!"),
@@ -558,6 +580,8 @@ class Stop(unittest.TestCase):
         for label, command in (
             ("doc redirect", "echo x >> notes.md"),
             ("scratch script", "echo x > /private/tmp/scratchpad/a.sh"),
+            ("sed -i after a cd into scratch", "cd /private/tmp/s/scratchpad && sed -i '' 's/a/b/' drag.swift"),
+            ("redirect after a cd into scratch", "cd /private/tmp/s/scratchpad && cat > mon.swift <<'EOF'\nx\nEOF"),
             ("sed -i on a doc naming code", "sed -i '' 's/x/see src\\/a.ts/' notes.md"),
             ("python doc write naming code", py.format("open('n.md','w').write('see src/a.ts')")),
             (

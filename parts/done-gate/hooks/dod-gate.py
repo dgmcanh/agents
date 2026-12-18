@@ -789,9 +789,18 @@ def python_c_scripts(command):
 def shell_edits_code(command):
     """True when a Bash command writes a code file: a redirect, tee, sed -i, or a Python script with a write call."""
     live = expand_vars(unheredoc(command))
-    if any(product(a or b) for a, b in TARGETS.findall(live)):
+    words = shell_words(live) or []
+    # a lone leading `cd DIR &&` is where a relative target lands
+    lone = len(re.findall(r"\b(?:cd|pushd|chdir|ln)\b|\s-C\b", live)) == 1
+    plain = words[1:2] and re.fullmatch(r"/[\w./-]+", words[1]) and ".." not in words[1]
+    base = words[1].rstrip("/") if lone and plain and words[:1] == ["cd"] and words[2:3] == ["&&"] else ""
+
+    def written(path):
+        return product(f"{base}/{path}" if base and re.fullmatch(r"[\w.-]+", path) else path)
+
+    if any(written(a or b) for a, b in TARGETS.findall(live)):
         return True
-    if any(product(p) for p in sed_files(live)):
+    if any(written(p) for p in sed_files(live)):
         return True
     for at, _, body, _, _ in heredocs(command):
         # only the heredoc fed to `python -` is a script; one fed to cat is text
