@@ -62,3 +62,5 @@ await server.listen()
 ## What still needs the pointer
 
 The webview cannot reach the native shell. Menu-bar items, traffic lights, window dragging between displays, full screen, and native file dialogs stay on [macos-app.md](macos-app.md)'s driver — batch those checks and run them in a free-machine session. A UI whose only trigger is a native menu is a pointer case, not a reason to bend the webview drive.
+
+- **A webview click on a control that opens a native dialog puts that dialog on the user's screen**: a folder picker, a file picker, a message box. A stub of the dialog plugin's `invoke` from the page does not take, so in the default drive mode leave the click undriven, name it in the run record, and cover the handler with the component's own tests.
