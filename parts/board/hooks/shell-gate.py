@@ -616,15 +616,20 @@ def main():
                 "Nothing ran; make the change with Edit or Write."
             )
             return 0
-        if paths:
-            # qboard checks a code path first, one per git tree, and prints the hook's refusal itself
-            args = [a for p in paths for a in ("--path", p)]
+        # qboard checks a code path first, one per git tree; a batch keeps a huge glob under the command-line limit
+        for i in range(0, len(paths), 1000):
+            args = [a for p in paths[i : i + 1000] for a in ("--path", p)]
             try:
                 said = subprocess.run(["qboard", "gate", *args], capture_output=True, text=True).stdout
-            except FileNotFoundError:
-                print("shell-gate: `qboard` is not on the PATH, so the board cannot check this write.", file=sys.stderr)
+            except OSError as e:
+                print(
+                    f"shell-gate: `qboard gate` could not run ({e}), so the board cannot check this write.",
+                    file=sys.stderr,
+                )
                 return 2
-            print(said, end="")
+            if said:
+                print(said, end="")
+                break
     return 0
 
 

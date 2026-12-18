@@ -263,6 +263,11 @@ s=$(date +%s); ok "$(bgate "sed -i '' s/x/y/ *.ts" "$G" | grep -c deny)" "0" "a 
 ok "$(( $(date +%s) - s < 3 ))" "1" "a glob over many files of one tree is checked within the hook's time"
 git -C "$G" checkout -q -b fix/DPT-90-many
 ok "$(bgate "sed -i '' s/x/y/ f1*.ts" "$G" | grep -c deny)" "1" "a glob over a ticket tree with no item is refused"
+L=$T/long-tree; git init -q "$L"; git -C "$L" checkout -q -b fix/DPT-91-long; long=$(printf '%0100d' 0)
+for n in $(seq 9500); do : > "$L/$n$long.ts"; done
+ok "$(bgate "perl -pi -e 's/a/b/' *.ts" "$L" | grep -c deny)" "1" "a glob too long for one command line over a ticket tree with no item is refused"
+run=$(python3.14 -c 'import sys, tomllib; print(next(h["run"] for h in tomllib.load(open(sys.argv[1], "rb"))["hook"] if "Write" in h["matcher"]))' "$H/part.toml")
+ok "$(echo '{}' | PATH=/usr/bin:/bin sh -c "$run" 2> /dev/null; echo $?)" "2" "with no qboard on the PATH the edit hook blocks the edit"
 for c in "git apply $T/cod*.patch" "cat $T/cod*.patch | git apply" "patch -p1 < $T/cod*.patch" "git apply $T/{code,docs}.patch" "cp -S $T/x.ts b.ts"; do
   ok "$(bgate "$c" "$R" | grep -c deny)" "1" "a patch named by a glob or a brace, or a cp flag, is read: \`$c\`"
 done

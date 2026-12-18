@@ -23,7 +23,7 @@ A merged part no longer exists: `handbook list` does not print it in any scope, 
 
 A piece that sat in a part named for its surface sits in the part of its topic.
 
-- **P1** Each auto mode rule about a topic is listed by `handbook show` under the part of that topic: the Jira issue rule in `jira`, the peer stop rule in `peers`, the `pr-notify` rule in `pull-requests`, the `kubectl` rules in `aws`, the `docker rmi` rule in `local-stack`, the park card rule in `board`, the `kronos.py creds` rule in `kronos`. Built: the entries in those manifests.
+- **P1** Each auto mode rule about a topic is listed by `handbook show` under the part of that topic: the Jira issue rule in `jira`, the peer stop rule in `peers`, the `pr-notify` rule in `pull-requests`, the `kubectl` rules in `aws`, the `docker rmi` rule in `local-stack`, the park card rule in `peers`, the `kronos.py creds` rule in `kronos`. Built: the entries in those manifests.
 - **P2** `handbook show local-stack` lists the `skillOverrides` of its own skills `docker-cleanup` and `local-watch`. Built: the entry in the `local-stack` manifest.
 - **P3** The rule on `bench/dave-ai` pull requests loads from the `dave-ai` part. Built: `rules/dave-ai.md` in `parts/dave-ai`.
 

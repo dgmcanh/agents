@@ -11,7 +11,7 @@ argument-hint: "<target>"
 
 # Polish
 
-A polish session is a loop, while the user rules changes from the running target, then a finish, once they say they are done. The loop is built for speed: one small change per turn, nothing else run. `ui-check` owns the look and motion rules, `test-design` the cases, `manual-test` the run, `board` the item and `.claude/parts/done-gate/docs/definition-of-done.md` what done takes; this file puts them in order for this job.
+A polish session is a loop, while the user rules changes from the running target, then a finish, once they say they are done. The loop is built for speed: one small change per turn, nothing else run. `ui-check` owns the look and motion rules, `test-design` the cases, `manual-test` the run, `qboard` the item and `.claude/parts/done-gate/docs/definition-of-done.md` what done takes; this file puts them in order for this job.
 
 ## Start
 

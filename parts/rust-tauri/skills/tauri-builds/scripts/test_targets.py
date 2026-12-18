@@ -112,6 +112,23 @@ class Stale(unittest.TestCase):
         }
         self.assertEqual(rows, expected)
 
+    def test_names_the_board_item_that_owns_a_target(self):
+        r = pathlib.Path(tempfile.mkdtemp())
+        q = ["qboard", "--root", str(r / ".workspace/board")]
+        subprocess.run(["qboard", "init", str(r)], check=True, capture_output=True)
+        subprocess.run(
+            [*q, "add", "t", "blk", "t.1", "--title", "x", "--status", "in-progress"], check=True, capture_output=True
+        )
+        for rel in ("artifacts/t/blk/t.1/build/target", "artifacts/gone/blk/g.1/target"):
+            (r / ".workspace/board" / rel).mkdir(parents=True)
+            (r / ".workspace/board" / rel / "CACHEDIR.TAG").write_text("")
+        rows = {tuple(line.split("\t")[1:]) for line in run("stale-targets", str(r)).stdout.splitlines()}
+        expected = {
+            (".workspace/board/artifacts/t/blk/t.1/build/target", ".workspace/board/artifacts/t/blk/t.1 (in progress)"),
+            (".workspace/board/artifacts/gone/blk/g.1/target", "(no item)"),
+        }
+        self.assertEqual(rows, expected)
+
 
 if __name__ == "__main__":
     unittest.main()
