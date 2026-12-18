@@ -77,10 +77,34 @@ class Refused(unittest.TestCase):
     def test_a_wildcard_past_a_heredoc_opened_on_a_substitution_end_line(self):
         self.assertRefused("m=$(cat <<'EOF'\nx\nEOF) && cat > n.md <<'B'\ntext <<'C'\nB\nrm -rf /tmp/tmp.*\nC")
 
+    def test_a_find_that_runs_rm_on_every_temp_folder_by_wildcard(self):
+        self.assertRefused("find \"$TMPDIR\" -mindepth 1 -maxdepth 1 -type d -name 'tmp.*' -exec rm -rf {} +")
+
+    def test_a_find_that_deletes_every_temp_folder_by_wildcard(self):
+        self.assertRefused("find /tmp -maxdepth 1 -name 'tmp.??????' -delete")
+
+    def test_a_find_that_deletes_temp_files_by_age(self):
+        self.assertRefused('find "$TMPDIR" -mmin +60 -delete')
+
+    def test_a_find_delete_with_a_symlink_option_before_the_temp_folder(self):
+        self.assertRefused("find -L /tmp -name 'tmp.*' -delete")
+
 
 class Passed(unittest.TestCase):
     def assertPassed(self, command: str) -> None:
         self.assertEqual(verdict(command), (0, ""), command)
+
+    def test_a_find_delete_on_a_prefix_of_the_sessions_own(self):
+        self.assertPassed("find /tmp -maxdepth 1 -name 'peer-review.*' -exec rm -rf {} +")
+
+    def test_an_aged_find_delete_on_a_prefix_of_the_sessions_own(self):
+        self.assertPassed("find /tmp -maxdepth 1 -name 'peer-review.*' -mtime +1 -delete")
+
+    def test_a_find_delete_inside_a_folder_of_the_sessions_own(self):
+        self.assertPassed("find /tmp/alsfinal.lTaC -name '*.log' -delete")
+
+    def test_a_find_that_only_lists_the_temp_folders(self):
+        self.assertPassed("find \"$TMPDIR\" -maxdepth 1 -name 'tmp.*'")
 
     def test_the_path_saved_from_mktemp(self):
         self.assertPassed('d=$(mktemp -d) && touch "$d/x" && rm -rf "$d"')
