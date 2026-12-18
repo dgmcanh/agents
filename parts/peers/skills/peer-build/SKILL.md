@@ -1,16 +1,16 @@
 ---
 name: peer-build
 description: >-
-  Hand a planned change to a peer session on another model to build, and watch it: the brief, the timed looks,
+  Hand a planned change to a peer session on Opus to build, and watch it: the brief, the timed looks,
   when to type into the peer, and the watch list checked before done. Load it on "spawn a peer to do the work,
   you watch", "let opus build it", "hand the build to a peer", "plan here, build in a peer". Not for peerctl
   commands (`peers`), a review peer, or a subagent pass.
-argument-hint: "<board item id> [model]"
+argument-hint: "<board item id>"
 ---
 
 # Peer build
 
-One session plans a change and takes the user's rulings. A peer session on another model builds it. The planning session watches. The watcher holds what the peer lacks, the rulings and the brief, so its checks are conformance and the honesty of the run; the bug hunt stays with the fresh tester and reviewer the peer starts. The `peers` skill owns the `peerctl` commands and their traps: load it first.
+One session plans a change and takes the user's rulings. A peer session on Opus builds it. The planning session watches. The watcher holds what the peer lacks, the rulings and the brief, so its checks are conformance and the honesty of the run; the bug hunt stays with the fresh tester and reviewer the peer starts. The `peers` skill owns the `peerctl` commands and their traps: load it first.
 
 ```sh
 P=.claude/parts/peers/skills/peers/scripts/peerctl.py   # uv run $P, from the workspace root
@@ -38,7 +38,7 @@ The peer loads the rules itself and none of this session's history, so the brief
 | The report | The file to write last, `peer-report.md` beside the brief: what landed, each place it departed from the brief with the reason, the rulings it took alone, what is unproved, what it left running |
 
 - **Say who rules a new fork.** One the brief and the rulings do not settle is the peer's to rule inside their intent, logged on the board item, except where a new deployed unit lives, which goes back to the user by the placement ask in `.claude/parts/core/rules/core.md`.
-- **Start it**: `uv run $P start <name> --model <model>`, then `uv run $P type <name> "Read <brief path> and do the work it describes, end to end."`. Take the model the user names; with none named, take one that differs from this session's, since a second model misses different things.
+- **Start it on Opus**: `uv run $P start <name> --model opus`, then `uv run $P type <name> "Read <brief path> and do the work it describes, end to end."`. A code change is always built on Opus, never Sonnet, whatever model the watcher runs on.
 
 ## 3. Watching
 

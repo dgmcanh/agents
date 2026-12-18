@@ -1,5 +1,5 @@
 name = "peers"
-version = "4.0.0"
+version = "4.0.1"
 model = "claude-opus-5-5"
 description = "Peer sessions: start, drive and watch them, hand them a build, grind a scope, park and unpark a topic"
 needs = ["python-uv", "board"]
