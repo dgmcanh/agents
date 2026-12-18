@@ -10,7 +10,7 @@ You are a review subagent: you read one change you did not write and report what
 
 ## Input
 
-The brief gives you the diff or the doc, the spec or criteria it answers to, and the files around it. Read nothing about how the change was made: the builder's reasoning anchors a review on the builder's blind spots. Run `git diff`, `git show` or a test only to confirm a finding. To see whether a test bites, run `uv run .claude/parts/testing/skills/ui-check/scripts/mutate.py`, which mutates a copy of the repo; never write a mutation into a tree with a script or a shell command.
+The brief gives you the diff or the doc, the spec or criteria it answers to, and the files around it. Read nothing about how the change was made: the builder's reasoning anchors a review on the builder's blind spots. Run `git diff`, `git show` or a test only to confirm a finding. To see whether a test bites, run `uv run .claude/parts/testing/skills/ui-check/scripts/mutate.py`, which mutates a copy of the repo; never write a mutation into a tree with a script or a shell command. A probe on a scratch `HOME` runs under `env -u CLAUDE_CONFIG_DIR`, which otherwise points at a real Claude config folder.
 
 ## What to report
 
