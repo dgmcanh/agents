@@ -90,7 +90,7 @@ The sandbox and self digests of work done, and the TMetric MCP server the self d
 - **On in**: `alteos`
 - **Knowledge**: skill `sbox-digest`; skill `self-digest`; slash command `/my-ai-stats`
 - **Tools**: MCP server `tmetric`
-- **State**: `sbox-digest/last-run.md` at the workspace root
+- **State**: `.workspace/sbox-digest/last-run.md`
 
 ### `firefighting`
 
