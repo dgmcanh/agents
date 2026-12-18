@@ -10,11 +10,29 @@ handbook --user on accounts && handbook --user apply
 
 The `claude-code` part links `claude-account` into `~/.local/bin`, and its `shell/claude-code.zsh` sets `CLAUDE_LAUNCHER` and `cc`, so `cc` and peerctl start `claude` through the launcher. The shell lines take effect once `~/.zshrc` sources `~/.handbook/shell.zsh`; `handbook check` names that line when it is missing.
 
-`cc ab1` or `cc alteos` starts on that account, full or not; with no name, the launcher takes the next account in turn. The rest of the line goes to `claude`.
+`cc ab1` or `cc alteos` starts on that account, full or not; with no name, the launcher picks one by the rule below. The rest of the line goes to `claude`.
 
-**Disable an account for a while** with `claude-account disable <account> 'YYYY-MM-DD HH:MM'`, local time. The turn then skips it until that time, even when the other account is full; a pin by name still starts it. `claude-account enable <account>` ends it early. The time lives in `<config dir>/disabled-until` as an epoch. A request in words, such as "disable ab1 until tomorrow 8pm", becomes that command with the date worked out.
+## Which account the launcher picks
 
-Sign in once per account: `cc` starts the next account in turn, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. A new account takes its MCP servers from the default account's `~/.claude.json`, never from another account's, which can lack one: add each with `CLAUDE_CONFIG_DIR=<config dir> claude mcp add-json --scope user <name> '<entry>'`, then diff the `mcpServers` keys of both files. `uv run scripts/claude-account/test_claude_account.py` checks the linking on scratch home folders.
+The goal is to use up each account's limits before they reset, and to keep working when one account's 5-hour window is full. The launcher reads each account's last seen limits from `<config dir>/state/rate-limits.json`, which the status line writes. A window past its reset counts as unused.
+
+- **An account has room** when its week is under 95% and its 5-hour window has room for one more session. A session counts as 22% of the 5-hour window. The launcher adds 22% for each live session it started on that account in the last 30 minutes, since those sessions do not show in the limits yet. That spreads a burst of peers over the accounts.
+- **Among the accounts with room, the one that would lose the most at its weekly reset goes first.** That is its weekly headroom up to 95%, divided by the hours until the week resets. An account with 2% left and 28 hours to go loses less than one with 59% left and 120 hours to go.
+- **When no account has room**, the launcher takes the one with more sessions left, or the one that frees sooner.
+- **Each start writes `<config dir>/launched/<pid>`**, the claude process, since the launcher execs into it. The launcher deletes the record of a session that has ended at the next pick.
+
+**Disable an account for a while** with `claude-account disable <account> 'YYYY-MM-DD HH:MM'`, local time. The pick then skips it until that time, even when the other account is full; a pin by name still starts it. `claude-account enable <account>` ends it early. The time lives in `<config dir>/disabled-until` as an epoch. A request in words, such as "disable ab1 until tomorrow 8pm", becomes that command with the date worked out.
+
+## When a session hits a usage limit
+
+Claude Code cannot change the account of a running session, so the session restarts on the other account with `--resume`. It keeps its session id and its conversation. The accounts are seats in the same organization, so Claude Code shows no "another account" prompt. This was checked on 2.1.352 (`claude -p --resume` under the other config dir).
+
+- **The `StopFailure` hook on `rate_limit`** (`scripts/limit-handoff/limit-handoff.py`) runs when a turn ends on a plan limit. It marks the window it hit as 100% in that account's `rate-limits.json`, so the next pick avoids the account. A "session limit" marks the 5-hour window. A weekly or model limit (Opus, Sonnet) marks the week, so the launcher avoids the account until the status line writes real numbers again. A plain 429 throttle changes nothing, unless the limits already show a full window.
+- **A session `cc` started carries on by itself after `/exit`.** `cc` passes `CC_HANDOFF=<token>`, and the hook writes the session id to `~/.claude/handoff/<token>`. Once `claude` exits, `cc` resumes that session on the account the launcher picks then. The pin and the other arguments are dropped. Type `continue` to resume the task. In the VS Code extension the switch makes a copy of the session instead (anthropics/claude-code#117760), so the carry-over is for terminal sessions.
+- **A peer moves with `peerctl move <name>`.** It stops the peer and resumes its session under the same name on the launcher's pick.
+- **Unconfirmed until a real limit hits:** whether `StopFailure` fires when an interactive turn stops at a plan limit and the auto-continue wait starts, and the exact text of the limit message.
+
+Sign in once per account: `cc` starts the account the launcher picks, `cc <account>` a given one, and `/login` there signs it in. Each account then signs in to every OAuth MCP server on its own, through `/mcp`. A new account takes its MCP servers from the default account's `~/.claude.json`, never from another account's, which can lack one: add each with `CLAUDE_CONFIG_DIR=<config dir> claude mcp add-json --scope user <name> '<entry>'`, then diff the `mcpServers` keys of both files. `uv run scripts/claude-account/test_claude_account.py` checks the linking on scratch home folders.
 
 ## How sessions on different accounts find each other
 

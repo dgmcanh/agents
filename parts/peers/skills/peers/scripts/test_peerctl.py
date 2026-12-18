@@ -151,6 +151,19 @@ class Drive(unittest.TestCase):
         self.assertIn("first=alteos", out("screen", "pc-acct"))
         run("stop", "pc-acct")
 
+    def test_move_resumes_the_same_session_under_the_same_name_on_the_launchers_pick(self):
+        exe(FAKE / "launch", '#!/bin/sh\necho first=$1\n[ "$1" = alteos ] && shift\nexec claude "$@"\n')
+        start("pc-move", "--account", "alteos", CLAUDE_LAUNCHER=str(FAKE / "launch"))
+        sid = re.search(r"--session-id (\S+)", out("screen", "pc-move")).group(1)
+        r = run("move", "pc-move")
+        time.sleep(1)
+        after = out("screen", "pc-move")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("first=-n", after)
+        self.assertIn(f"-n pc-move --resume {sid} ", after)
+        self.assertIn("pc-move alive", listed())
+        run("stop", "pc-move")
+
 
 class Hook(unittest.TestCase):
     """PEERCTL_HOOK gives the peer its variables, hears each start and focus, and adds its line to the start's."""

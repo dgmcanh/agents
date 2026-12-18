@@ -1,8 +1,8 @@
 name = "claude-code"
-version = "1.1.2"
+version = "1.2.0"
 model = "claude-opus-5-5"
 description = "The user's own Claude Code: preferences, the account launcher and its second config folder, the status line, and the weekly usage alert"
-test = "uv run scripts/claude-account/test_claude_account.py && uv run scripts/statusline/test_statusline.py && sh scripts/usage-alert/test_usage_alert.sh"
+test = "uv run scripts/claude-account/test_claude_account.py && uv run scripts/limit-handoff/test_limit_handoff.py &&uv run scripts/statusline/test_statusline.py && sh scripts/usage-alert/test_usage_alert.sh"
 docs = ["docs/claude-code/multi-account.md", "docs/claude-code/statusline-usage.md"]
 
 [[program]]
@@ -20,6 +20,12 @@ run = "caffeinate -s -w $PPID >/dev/null 2>&1 &"
 event = "PostToolUse"
 run = "python3.14"
 script = "scripts/usage-alert/usage-alert.py"
+
+[[hook]]
+event = "StopFailure"
+matcher = "rate_limit"
+run = "python3.14"
+script = "scripts/limit-handoff/limit-handoff.py"
 
 [settings]
 statusLine = { type = "command", command = "~/.claude/parts/claude-code/scripts/statusline/statusline.py" }

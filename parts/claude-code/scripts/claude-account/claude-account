@@ -1,8 +1,9 @@
 #!/usr/bin/env python3.14
-"""Exec claude on the next Claude account in turn, alteos on ~/.claude or ab1 on ~/.claude-ab1, skipping a
-full or disabled one; `claude-account <account> [args]` pins one.
+"""Exec claude on the Claude account whose weekly headroom would expire first, alteos on ~/.claude or ab1 on
+~/.claude-ab1, skipping one whose 5-hour window or week is full or that is disabled; `claude-account <account> [args]`
+pins one.
 
-`claude-account disable <account> 'YYYY-MM-DD HH:MM'` keeps the turn off it until then; `claude-account enable <account>`
+`claude-account disable <account> 'YYYY-MM-DD HH:MM'` keeps the pick off it until then; `claude-account enable <account>`
 ends that early. Runs on python3.14 directly, standard library only, since it starts every session.
 """
 
@@ -15,6 +16,10 @@ import time
 
 HOME = pathlib.Path.home()
 ACCOUNTS = ("alteos", "ab1")
+# shortcut: margins from 2026-11-11 (p90 600k-context session = 22% of 5h, 1.1% of weekly); re-measure if a plan changes
+FIVE_COST, WEEK_COST, WEEK_CAP = 22, 1.1, 95
+# a session started this recently has not yet shown in its account's limits
+RECENT = 1800
 # what every account shares with ~/.claude; the sign-in, limits, caches and background jobs stay per account
 SHARED = [
     "CLAUDE.md",
@@ -58,30 +63,56 @@ def disabled(account, now):
         return False
 
 
-def full(account, now):
-    d = limits(account)
-    if not d:
-        return False
-    five, week = d.get("five_hour") or 0, d.get("seven_day") or 0
-    return (five >= 78 and (d.get("five_resets_at") or 0) > now) or (
-        week >= 95 and (d.get("seven_resets_at") or 0) > now
-    )
+def used(account, now):
+    """(5-hour %, weekly %, weekly reset) of the account's last seen limits; a window past its reset counts as unused."""
+    d = limits(account) or {}
+    five = (d.get("five_hour") or 0) if (d.get("five_resets_at") or 0) > now else 0
+    at = d.get("seven_resets_at") or 0
+    return five, (d.get("seven_day") or 0) if at > now else 0, at if at > now else now + 7 * 86400
+
+
+def recent(account, now):
+    """Live sessions the launcher started on the account in the last RECENT seconds; dead ones are cleared."""
+    n = 0
+    for f in (config_dir(account) / "launched").glob("*"):
+        if not (f.name.isdigit() and alive(int(f.name))):
+            f.unlink(missing_ok=True)
+        elif now - f.stat().st_mtime < RECENT:
+            n += 1
+    return n
+
+
+def room(account, now):
+    five, week, _ = used(account, now)
+    return five + FIVE_COST * (recent(account, now) + 1) < 100 and week < WEEK_CAP
+
+
+def need(account, now):
+    """Weekly headroom per hour until the week resets: what the account would lose at its reset if left idle."""
+    _, week, at = used(account, now)
+    return max(WEEK_CAP - week, 0) / max((at - now) / 3600, 1)
 
 
 def score(account, now):
-    """Sessions left in the tighter window, or minus the seconds until a blocked one frees; 99 with no state file.
-    shortcut: margins from 2026-11-11 (p90 600k-context session = 22% of 5h, 1.1% of weekly); re-measure if a plan changes"""
+    """Sessions left in the tighter window, or minus the seconds until a blocked one frees; 99 with no state file."""
     d = limits(account)
     if not d:
         return 99
     windows = [
-        (d.get("five_hour") or 0, d.get("five_resets_at") or 0, 22),
-        (d.get("seven_day") or 0, d.get("seven_resets_at") or 0, 1.1),
+        (d.get("five_hour") or 0, d.get("five_resets_at") or 0, FIVE_COST),
+        (d.get("seven_day") or 0, d.get("seven_resets_at") or 0, WEEK_COST),
     ]
     left = min((100 - p) / cost if at > now else 100 / cost for p, at, cost in windows)
     if left > 0:
         return left
     return now - max(at if p >= 100 and at > now else now for p, at, _ in windows)
+
+
+def pick(now):
+    pool = [a for a in ACCOUNTS if not disabled(a, now)] or list(ACCOUNTS)
+    if fits := [a for a in pool if room(a, now)]:
+        return max(fits, key=lambda a: need(a, now))
+    return max(pool, key=lambda a: score(a, now))
 
 
 def alive(pid):
@@ -179,21 +210,15 @@ def toggle(argv):
 def main(argv):
     if argv[:1] in (["disable"], ["enable"]):
         return toggle(argv)
-    now = int(time.time())
-    state = HOME / ".claude-last-account"
-    last = state.read_text().strip() if state.is_file() else ""
-    nxt, other = ("alteos", "ab1") if last == "ab1" else ("ab1", "alteos")
-    # a full one skips to the other when that one is free or, both full, has the better score
-    if full(nxt, now) and (not full(other, now) or score(other, now) > score(nxt, now)):
-        nxt = other
-    # a disabled one skips to the other unless both are disabled
-    if disabled(nxt, now) and not disabled(other, now):
-        nxt = "alteos" if nxt == "ab1" else "ab1"
     # an account name as the first argument pins it, full or not
     if argv[:1] and argv[0] in ACCOUNTS:
         nxt, argv = argv[0], argv[1:]
-    state.write_text(f"{nxt}\n")
+    else:
+        nxt = pick(int(time.time()))
     print(f"claude-account: {nxt}", file=sys.stderr)
+    # exec keeps this pid, so the record names the claude process
+    (config_dir(nxt) / "launched").mkdir(parents=True, exist_ok=True)
+    (config_dir(nxt) / "launched" / str(os.getpid())).touch()
     if nxt == "alteos":
         os.environ.pop("CLAUDE_CONFIG_DIR", None)
     else:

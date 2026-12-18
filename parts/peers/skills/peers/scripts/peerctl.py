@@ -16,6 +16,7 @@ USAGE = f"""usage: peerctl.py <command> ...
   watch <name> [file] [minutes]   wait until the peer ends its turn, stops at a permission prompt, exits, or writes file (default 90 min)
   focus <name>               make the peer the current window of whoever is attached
   stop <name>                /exit, then kill the window after 15 s
+  move <name>                stop, then resume the same session under the same name on the account the launcher picks now
   list                       every peer: name, alive or dead, pid
   sessions [name]            every live Claude session of every account (~/.claude*): name, config dir, status, cwd, the uds: address SendMessage takes across accounts, and the session id a board item names as its owner; with a name, only its address
 a person sits with the peers in a terminal: tmux -L {SOCKET} attach -t {SESSION}
@@ -107,9 +108,27 @@ def claude_cmd(name, o, env=(), flags=()):
 def start(name, o):
     if not shutil.which("tmux"):
         sys.exit("tmux not found: brew install tmux")
-    cwd = os.path.abspath(o["--cwd"])
     env = [line for line in hook("env").splitlines() if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line)]
-    cmd = claude_cmd(name, o, env)
+    open_window(name, os.path.abspath(o["--cwd"]), claude_cmd(name, o, env))
+
+
+def move(name):
+    """Restart a live peer with --resume of its session, through the launcher with no pinned account."""
+    if state(name) != "alive":
+        sys.exit(f"{name}: no live peer")
+    # tmux prints the start command wrapped in one pair of quotes
+    cmd = shlex.split(shlex.split(tmux("display", "-p", "-t", win(name), "#{pane_start_command}").stdout)[0])
+    cwd = tmux("display", "-p", "-t", win(name), "#{pane_current_path}").stdout.strip()
+    k = next(i for i, a in enumerate(cmd) if a in ("--session-id", "--resume"))
+    cmd[k] = "--resume"
+    n = cmd.index("-n")
+    launcher = next(i for i, a in enumerate(cmd) if i > 2 and "=" not in a)
+    del cmd[launcher + 1 : n]
+    stop(name)
+    open_window(name, cwd, cmd)
+
+
+def open_window(name, cwd, cmd):
     if tmux("has-session", "-t", f"={SESSION}", check=False).returncode:
         tmux("new-session", "-d", "-s", SESSION, "-x", "160", "-y", "50", "-c", cwd)
         tmux("set-option", "-g", "mouse", "on")
@@ -212,7 +231,7 @@ def find_transcript(sid):
 
 def transcript(name):
     cmd = tmux("display", "-p", "-t", win(name), "#{pane_start_command}").stdout
-    sid = re.search(r"--session-id (\S+)", cmd)
+    sid = re.search(r"--(?:session-id|resume) (\S+)", cmd)
     return sid and find_transcript(sid.group(1))
 
 
@@ -422,6 +441,8 @@ def main(a):
         hook("focus", rest[0], SOCKET, own_terminal() or "")
     elif op == "stop":
         stop(rest[0])
+    elif op == "move":
+        move(rest[0])
     elif op == "list":
         for n, (_, dead, pid, cmd) in windows().items():
             if cmd:
