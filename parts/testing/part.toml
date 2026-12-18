@@ -1,5 +1,5 @@
 name = "testing"
-version = "2.1.8"
+version = "2.2.0"
 model = "claude-opus-5-5"
 description = "Proving a change works: test design, the manual test run every change passes before hand-back, the usability and look pass of a rendered UI with the UI rules stated on a session's first UI-file edit, the live polish session, a handed claim proved or refuted, and the bug hunt with its coverage ledger"
 needs = ["core", "board"]
