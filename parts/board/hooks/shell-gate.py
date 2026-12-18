@@ -627,8 +627,8 @@ def main():
         for args in filter(None, batches):
             try:
                 r = subprocess.run(["qboard", "gate", *args], capture_output=True, text=True)
-            except OSError as e:
-                r = subprocess.CompletedProcess([], 1, "", str(e))
+            except Exception as e:
+                r = subprocess.CompletedProcess([], 1, "", repr(e))
             if r.returncode:
                 print(
                     f"shell-gate: `qboard gate` failed ({r.stderr.strip()}), so the board cannot check this write.",

@@ -328,5 +328,8 @@ ok "$noread" "0" "with no qboard on the PATH a command that writes nothing still
 mkdir -p "$T/badq"; printf '#!/bin/sh\necho boom >&2\nexit 101\n' > "$T/badq/qboard"; chmod +x "$T/badq/qboard"
 badq=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"echo hi > x.ts"}}' "$T/fixture" | PATH="$T/badq:/usr/bin:/bin" CLAUDE_PROJECT_DIR=$WS "$PY" "$H/hooks/shell-gate.py" > /dev/null 2>&1; echo $?)
 ok "$badq" "2" "a qboard gate that fails with no answer blocks the write"
+printf '#!/bin/sh\nprintf "\\377\\376"\n' > "$T/badq/qboard"
+badq=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"echo hi > x.ts"}}' "$T/fixture" | PATH="$T/badq:/usr/bin:/bin" CLAUDE_PROJECT_DIR=$WS "$PY" "$H/hooks/shell-gate.py" > /dev/null 2>&1; echo $?)
+ok "$badq" "2" "a qboard gate answer that is not text blocks the write"
 ok "$([ -e "$T/crashed" ] && echo yes || echo no)" "no" "the hook never crashed on a Bash case above"
 rm -rf "$T"; exit $fail
