@@ -16,6 +16,8 @@ def main():
         event = json.load(sys.stdin)
     except ValueError:
         return
+    if not isinstance(event, dict):
+        return
     try:
         d = json.loads((config() / "state/rate-limits.json").read_text())
     except OSError, ValueError:
@@ -37,12 +39,18 @@ def main():
     at, span = WINDOWS[hit]
     until = d.get(at) if (d.get(at) or 0) > now else now + span
     # its own file: the status line rewrites rate-limits.json, and a model limit never shows there
-    (config() / "state").mkdir(parents=True, exist_ok=True)
-    (config() / "state/limit-until").write_text(f"{until}\n")
+    block = config() / "state/limit-until"
+    try:
+        until = max(until, int(block.read_text().strip()))
+    except OSError, ValueError:
+        pass
+    block.parent.mkdir(parents=True, exist_ok=True)
+    block.write_text(f"{until}\n")
     if (token := os.environ.get("CC_HANDOFF")) and event.get("session_id"):
         handoff = pathlib.Path.home() / ".claude/handoff"
         handoff.mkdir(parents=True, exist_ok=True)
-        (handoff / token).write_text(f"{event['session_id']} {until}\n")
+        # shortcut: a session that dodged a model limit by switching model still resumes if it exits within 5 h
+        (handoff / token).write_text(f"{event['session_id']} {min(until, now + 5 * 3600)}\n")
 
 
 def config():

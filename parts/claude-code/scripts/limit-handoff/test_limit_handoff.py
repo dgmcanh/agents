@@ -85,6 +85,22 @@ class Limit(unittest.TestCase):
         self.state(".claude", limits(10, 50, five_in=2, week_in=86400))
         self.assertEqual(self.cc("You've hit your session limit · resets 3:45pm", WAIT="3")[0], ["alteos"])
 
+    def test_a_session_limit_after_a_model_limit_keeps_the_account_out_until_the_later_reset(self):
+        self.state(".claude", limits(10, 50, five_in=2, week_in=86400))
+        for text in ("You've hit your Opus limit · resets Dec 23", "You've hit your session limit · resets 3:45pm"):
+            subprocess.run(
+                ["python3.14", str(HOOK)],
+                input=json.dumps({"last_assistant_message": text}),
+                env=self.env(""),
+                text=True,
+            )
+        time.sleep(3)
+        self.assertEqual(self.next_pick(), "ab1")
+
+    def test_an_event_that_is_not_an_object_changes_nothing(self):
+        r = subprocess.run(["python3.14", str(HOOK)], input="[1]", env=self.env(""), capture_output=True, text=True)
+        self.assertEqual((r.returncode, (self.h / ".claude/state/limit-until").exists()), (0, False))
+
     def test_a_session_cc_did_not_start_hands_nothing_over_but_keeps_the_limited_account_out(self):
         subprocess.run([str(LAUNCHER)], env=self.env("You've hit your session limit · resets 3:45pm"))
         self.assertEqual((list((self.h / ".claude").glob("handoff/*")), self.next_pick()), ([], "ab1"))
