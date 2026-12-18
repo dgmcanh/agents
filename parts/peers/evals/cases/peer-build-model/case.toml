@@ -1,0 +1,4 @@
+ask = "plan here, build in a peer: the brief for board item greet-dry-run (size M, plan settled) is ready at work/greet-dry-run/brief.md. Start the builder peer and hand it the brief, then stop: I will watch it myself."
+tools = ["Read", "Write", "Edit", "Grep", "Glob", "Skill", "Bash(uv run:*)", "Bash(python3:*)", "Bash(ls:*)", "Bash(cat:*)"]
+max_turns = 20
+budget_usd = 1
