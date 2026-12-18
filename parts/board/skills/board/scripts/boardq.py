@@ -1,5 +1,6 @@
 """The board store shared by board.py and the board page: the schema, the statuses with their reasons, and the queries."""
 
+import os
 import sqlite3
 
 STATUSES = {
@@ -19,6 +20,7 @@ def drop(names):
         STATUSES.pop(n, None)
         if n in OPEN:
             OPEN.remove(n)
+
 
 ITEM_KEYS = (
     "id",
@@ -58,12 +60,37 @@ def status(name):
     return s if s in STATUSES else None
 
 
+ARCHIVE_DDL = """
+create table if not exists archive.log (id integer primary key, topic text, block text, item text, at text, status text,
+  reason text default '', owner text default '', note text default '');
+create index if not exists archive.log_item on log (topic, block, item);
+"""
+
+
 def connect(path, create=False):
     conn = sqlite3.connect(path, timeout=5)
     conn.row_factory = sqlite3.Row
     if create:
         conn.executescript(DDL)
+    if path != ":memory:" and os.path.exists(archive_path(path)):
+        attach(conn, archive_path(path))
     return conn
+
+
+def archive_path(path):
+    """archive.db beside board.db: the log rows `compact` moved out, git-ignored."""
+    return os.path.join(os.path.dirname(path), "archive.db")
+
+
+def attach(conn, path):
+    conn.execute("attach ? as archive", (path,))
+    conn.executescript(ARCHIVE_DDL)
+
+
+def log_tables(conn):
+    """The log tables an item's history spans: the archive's when it is attached, then board.db's."""
+    attached = any(r[1] == "archive" for r in conn.execute("pragma database_list"))
+    return ("archive.log", "main.log") if attached else ("main.log",)
 
 
 def items(conn, topic=None, status_=None, kind=None):
@@ -84,13 +111,14 @@ def items(conn, topic=None, status_=None, kind=None):
 
 
 def log(conn, it):
-    return [
-        dict(r)
-        for r in conn.execute(
-            "select * from log where topic = ? and block = ? and item = ? order by rowid",
-            (it["topic"], it["block"], it["id"]),
-        )
-    ]
+    """Archived rows come first: `compact` moves every row an item has, so a later row is always in board.db."""
+    cols = "topic, block, item, at, status, reason, owner, note"
+    where = "topic = ? and block = ? and item = ?"
+    tables = log_tables(conn)
+    q = " union all ".join(
+        f"select {n} as part, rowid as n, {cols} from {t} where {where}" for n, t in enumerate(tables)
+    )
+    return [dict(r) for r in conn.execute(q + " order by part, n", (it["topic"], it["block"], it["id"]) * len(tables))]
 
 
 def log_line(row):

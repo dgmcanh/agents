@@ -24,7 +24,7 @@ It saves every measure and output in the item's `evidence/`, prints one summary 
 | Measure before | `board.py check`, the board's `artifacts/` size and the free disk, as `before.txt`; a `check` that fails stops the run with exit 1, so a failure after it is the run's own |
 | Board statuses | `board.py prs` lands each `in review` item whose pull requests all merged, and closes it on its proof; `board.py ls --stale 7` lists, as `stale.txt`, each item on hold, in progress or in review for 7 days or more. It moves no stale item itself |
 | Board prune | `board.py prune` lists, as `prune.txt`, what work done 7 days ago or more would lose, then deletes each entry for good, with no ask and no copy in the Trash; the `board` skill's command table says what it takes and keeps |
-| Board compact | `board.py compact` compresses the large files of work done 60 days ago or more |
+| Board compact | `board.py compact` compresses the large files of work done 60 days ago or more, and moves the log of work done 30 days ago or more into `archive.db` |
 | Merged worktrees | `repos-sync` phase 3, `repos_sync.py prune --yes`, which removes only what its own safety rules allow |
 | Rust build trees | `stale-targets.py`, report only; the `tauri-builds` "Cleanup" section owns a delete |
 | uv cache | `uv cache prune`, shared by every workspace; the next `uv run` rebuilds what it needs |

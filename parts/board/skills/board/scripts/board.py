@@ -10,6 +10,7 @@ import os
 import pathlib
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import urllib.parse
@@ -287,11 +288,12 @@ def rename_topic(root, conn, old, new, owner):
         sys.exit(f"{', '.join(taken)}: already on the board; an id is unique across the board")
     with conn:
         conn.execute("update topic set id = ?, title = iif(title = ?, ?, title) where id = ?", (new, old, new, old))
-        for table in ("block", "item", "log"):
+        for table in ("block", "item", *boardq.log_tables(conn)):
             conn.execute(f"update {table} set topic = ? where topic = ?", (new, old))
         for o, n in ids.items():
             conn.execute("update item set id = ? where topic = ? and id = ?", (n, new, o))
-            conn.execute("update log set item = ? where topic = ? and item = ?", (n, new, o))
+            for t in boardq.log_tables(conn):
+                conn.execute(f"update {t} set item = ? where topic = ? and item = ?", (n, new, o))
             conn.execute("update item set fixes = ? where fixes = ?", (n, o))
         names = ids | {old: new}
         for topic, block, iid, ev in conn.execute(
@@ -470,7 +472,8 @@ def cmd_rename(root, conn, args):
         conn.execute(
             "update item set id = ?, jira = ? where topic = ? and block = ? and id = ?", (args.new, jira, *key)
         )
-        conn.execute("update log set item = ? where topic = ? and block = ? and item = ?", (args.new, *key))
+        for t in boardq.log_tables(conn):
+            conn.execute(f"update {t} set item = ? where topic = ? and block = ? and item = ?", (args.new, *key))
         conn.execute("update item set fixes = ? where fixes = ?", (args.new, it["id"]))
         for o, base in proofs:
             path, hash_, frag = o["evidence"].partition("#")
@@ -824,6 +827,44 @@ def cmd_compact(root, conn, args):
             print(f"{rel}.zst: {st.st_size // MB} MB -> {os.path.getsize(p + '.zst') // MB} MB")
     if not args.dry_run:
         print(f"compacted {count} files, {saved // MB} MB saved")
+    archive_log(root, conn, args)
+
+
+def archive_log(root, conn, args):
+    """Moves every log row of an item done --log-days ago or more into archive.db, then shrinks board.db."""
+    where = "topic = ? and block = ? and item = ?"
+
+    def due():
+        keys = [
+            (it["topic"], it["block"], it["id"])
+            for it in boardq.items(conn, status_="done")
+            if (age(it) if age(it) is not None else -1) >= args.log_days
+        ]
+        counts = [conn.execute(f"select count(*) from main.log where {where}", k).fetchone()[0] for k in keys]
+        return sum(counts), [k for k, n in zip(keys, counts) if n]
+
+    rows, keys = due()
+    if args.dry_run:
+        print(f"would archive {rows} log rows of {len(keys)} items")
+        return
+    if rows and "archive.log" not in boardq.log_tables(conn):
+        boardq.attach(conn, boardq.archive_path(os.path.join(root, "board.db")))  # SQLite refuses it in a transaction
+    conn.execute("begin immediate")
+    rows, keys = due()
+    with conn:
+        for k in keys:
+            conn.execute(
+                "insert into archive.log (topic, block, item, at, status, reason, owner, note) select topic, block, "
+                f"item, at, status, reason, owner, note from main.log where {where} order by rowid",
+                k,
+            )
+            conn.execute(f"delete from main.log where {where}", k)
+    print(f"archived {rows} log rows of {len(keys)} items")
+    if conn.execute("pragma main.freelist_count").fetchone()[0]:
+        try:
+            conn.execute("vacuum main")
+        except sqlite3.OperationalError as e:
+            print(f"warn: board.db not shrunk, the next compact retries: {e}")
 
 
 def cmd_check(root, conn, args):
@@ -1059,7 +1100,7 @@ def cmd_rm(root, conn, args):
     if not conn.execute("select 1 from topic where id = ?", (args.topic,)).fetchone():
         sys.exit(f"{args.topic}: not a topic on the board")
     with conn:
-        for table in ("log", "item", "block", "topic"):
+        for table in (*boardq.log_tables(conn), "item", "block", "topic"):
             conn.execute(f"delete from {table} where {'id' if table == 'topic' else 'topic'} = ?", (args.topic,))
     d = os.path.join(root, "artifacts", args.topic)
     print(f"{args.topic}: rows deleted" + (f"; its folder {d} is left for you to remove" if os.path.isdir(d) else ""))
@@ -1148,9 +1189,11 @@ def main():
     sub.add_parser("json", help="dump every item")
     sub.add_parser("check", help="lint the board; exit 1 on a fault")
     s = sub.add_parser(
-        "compact", help="zstd-compress files over 1 MB of work done --days ago; read one back with zstd -dc"
+        "compact",
+        help="zstd-compress files over 1 MB of work done --days ago; move the log of work done --log-days ago to archive.db",
     )
     s.add_argument("--days", type=int, default=60)
+    s.add_argument("--log-days", type=int, default=30)
     s.add_argument("--dry-run", action="store_true")
     s = sub.add_parser("prune", help="delete screenshots, large binaries and scratch folders of work done --days ago")
     s.add_argument("--days", type=int, default=7)

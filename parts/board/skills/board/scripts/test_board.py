@@ -1134,5 +1134,86 @@ class Page(Case):
         self.assertEqual(self.listing("H-1"), ["own.md"])
 
 
+class LogArchive(Case):
+    def item(self, iid, notes=3, status="done", days=30, topic="z"):
+        self.add(topic, "c", iid)
+        for n in range(notes):
+            self.ok("log", iid, f"note {n} of {iid}")
+        self.q(f"update item set status = '{status}', since = '{ago(days)}' where id = '{iid}'")
+
+    def lines(self, iid):
+        return [x for x in self.ok("show", iid).stdout.splitlines() if x.startswith("- ")]
+
+    def main_rows(self, iid):
+        return self.q(f"select count(*) from log where item = '{iid}'")[0][0]
+
+    def test_an_item_done_30_days_ago_leaves_board_db_and_show_prints_its_whole_log_in_order(self):
+        self.item("L-old")
+        before = self.lines("L-old")
+        self.ok("compact")
+        self.assertEqual(self.main_rows("L-old"), 0)
+        self.assertEqual(self.lines("L-old"), before)
+
+    def test_an_item_done_29_days_ago_and_an_open_item_keep_their_log_in_board_db(self):
+        self.item("L-young", days=29)
+        self.item("L-open", status="in progress", days=90)
+        self.ok("compact")
+        self.assertEqual((self.main_rows("L-young"), self.main_rows("L-open")), (4, 4))
+
+    def test_dry_run_moves_nothing(self):
+        self.item("L-old")
+        out = self.ok("compact", "--dry-run").stdout
+        self.assertIn("would archive 4 log rows", out)
+        self.assertEqual(self.main_rows("L-old"), 4)
+        self.assertFalse(os.path.exists(os.path.join(self.r, "archive.db")))
+
+    def test_find_still_finds_a_word_only_an_archived_row_holds(self):
+        self.item("L-old")
+        self.ok("compact")
+        self.assertIn("L-old", self.ok("find", "note", "2", "of").stdout)
+
+    def test_an_item_reopened_after_the_move_shows_the_archived_rows_before_the_new_ones(self):
+        self.item("L-old")
+        self.ok("compact")
+        self.ok("mv", "L-old", "in-progress", "--note", "reopened")
+        self.ok("log", "L-old", "after reopen")
+        lines = self.lines("L-old")
+        self.assertEqual(len(lines), 6)
+        self.assertIn("note 2 of L-old", lines[3])
+        self.assertIn("reopened", lines[4])
+        self.assertIn("after reopen", lines[5])
+
+    def test_a_second_run_moves_nothing_more_and_keeps_the_history(self):
+        self.item("L-old")
+        self.ok("compact")
+        before = self.lines("L-old")
+        self.assertIn("archived 0 log rows", self.ok("compact").stdout)
+        self.assertEqual(self.lines("L-old"), before)
+
+    def test_renaming_an_archived_item_or_its_topic_keeps_its_history(self):
+        self.item("L-old")
+        self.ok("compact")
+        self.ok("rename", "L-old", "L-new")
+        self.ok("topic", "z", "--rename", "y")
+        lines = self.lines("L-new")
+        self.assertEqual(len(lines), 6)
+        self.assertIn("note 0 of L-old", lines[1])
+
+    def test_rm_of_a_topic_drops_its_archived_rows_so_a_new_topic_of_that_name_starts_empty(self):
+        self.item("L-old")
+        self.ok("compact")
+        self.ok("rm", "z")
+        self.add("z", "c", "L-old")
+        self.assertEqual(len(self.lines("L-old")), 1)
+
+    def test_board_db_shrinks_once_the_rows_move(self):
+        for i in range(40):
+            self.add("z", "c", f"L-{i}")
+        self.q("update log set note = '" + "x" * 4000 + "'; update item set status = 'done', since = '2026-01-01';")
+        size = os.path.getsize(os.path.join(self.r, "board.db"))
+        self.ok("compact")
+        self.assertLess(os.path.getsize(os.path.join(self.r, "board.db")), size / 2)
+
+
 if __name__ == "__main__":
     unittest.main()
