@@ -1,6 +1,6 @@
 # Peer sessions, and how a person sits with them
 
-A peer is a Claude Code session another session starts with `skills/peers/scripts/peerctl.py`, such as a helper a session coordinates. Every peer runs as a window of one tmux session, `peers`, on the tmux server `peerctl`, so a person can watch it and type in it. tmux comes from `brew install tmux`.
+A peer is a Claude Code session another session starts with `skills/peers/scripts/peerctl.py`, such as a helper a session coordinates. Every peer but a headless one runs as a window of one tmux session, `peers`, on the tmux server `peerctl`, so a person can watch it and type in it. tmux comes from `brew install tmux`.
 
 ## Watch a peer and type in it
 
@@ -16,9 +16,13 @@ A terminal or an editor can give each peer a tab of its own through `PEERCTL_HOO
 
 Without a hook, the attach line above is the way in: one terminal tab shows every peer as a tmux window, and an attach with nobody attached lands on the newest peer. Running your own Claude Code inside that session (`tmux -L peerctl new -A -s peers`, then `claude`) puts the peers beside it as windows; a session's `peerctl focus` moves your view to its peer. Window 0 of the session is a plain shell for you; `peerctl list` never shows it.
 
+## A headless peer
+
+`peerctl run` starts a peer as `claude -p`, with no window and no tab. A session uses it for a one-shot job such as a review. The run never stops at a permission prompt: the call is denied, and the session that started the run reports the denial to you. To see what the run did, read the log file the session names, or open the session with `claude --resume <session id>` once the run has ended.
+
 ## Which Claude account a peer runs on
 
-A peer runs on the account of the session that starts it, because `peerctl start` passes on that session's `CLAUDE_CONFIG_DIR`. To pick the account per session, export `CLAUDE_LAUNCHER` in your shell with the path of a script that sets `CLAUDE_CONFIG_DIR` and ends with `exec claude "$@"`. `peerctl start` then runs that script in place of `claude` and passes the variable on, so every peer picks its account the same way. The script has to end in `exec`, so the peer's process is still named `claude` and `peerctl focus` finds it.
+A peer runs on the account of the session that starts it, because `peerctl start` and `peerctl run` pass on that session's `CLAUDE_CONFIG_DIR`. To pick the account per session, export `CLAUDE_LAUNCHER` in your shell with the path of a script that sets `CLAUDE_CONFIG_DIR` and ends with `exec claude "$@"`. `peerctl start` and `peerctl run` then run that script in place of `claude` and pass the variable on, so every peer picks its account the same way. The script has to end in `exec`, so the peer's process is still named `claude` and `peerctl focus` finds it.
 
 `multi-account.md` says which parts of the config every account shares, the list of live sessions among them, so a session messages a session on another account by its name. `peerctl sessions` lists the sessions of every account with their address, `uds:/tmp/cc-socks/<pid>.sock`, for an account folder the launcher has not linked yet.
 

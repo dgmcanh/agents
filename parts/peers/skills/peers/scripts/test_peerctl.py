@@ -19,6 +19,14 @@ SOCK = f"pc-test-{os.getpid()}"
 FAKE = Path(tempfile.mkdtemp(prefix="test-peerctl-"))
 FAKE_CLAUDE = """#!/bin/sh
 # pc-slow draws its prompt after 2 s, pc-prompt asks a permission question, pc-crash exits 3, pc-hang ignores /exit
+case " $* " in *" -p "*)
+  read -r prompt; echo "args $* cfg=${CLAUDE_CONFIG_DIR:-unset}"; d='[]'; [ -n "$PC_PIDFILE" ] && echo $$ > "$PC_PIDFILE"
+  e='{"tool_name":"Edit","tool_use_id":"t1","tool_input":{}}'
+  case "$prompt" in *pc-slowrun*) sleep 30;; *pc-deny*) d="[$e,{\\"tool_name\\":\\"Bash\\",\\"tool_use_id\\":\\"t2\\",\\"tool_input\\":{\\"command\\":\\"rm x\\"}}]";; esac
+  echo "[1]"
+  echo "{\\"type\\":\\"result\\",\\"subtype\\":\\"success\\",\\"result\\":\\"first turn\\",\\"permission_denials\\":[$e]}"
+  echo "{\\"type\\":\\"result\\",\\"subtype\\":\\"success\\",\\"is_error\\":false,\\"result\\":\\"got $prompt\\",\\"permission_denials\\":$d}"
+  exit 0;; esac
 case "$*" in *pc-slow*) sleep 2;; esac
 echo "fake claude $* cfg=${CLAUDE_CONFIG_DIR:-unset} ❯"
 case "$*" in *pc-crash*) exit 3;; *pc-prompt*) echo "Do you want to proceed?";; esac
@@ -216,6 +224,63 @@ class Watch(unittest.TestCase):
         t.write_text(json.dumps({**turn, "pendingBackgroundAgentCount": 0}) + "\n")
         self.assertIn("ended its turn", out("watch", "pc-bg", "", "0.2", CLAUDE_CONFIG_DIR=str(cfg)))
         run("stop", "pc-bg")
+
+
+class Run(unittest.TestCase):
+    """run is a headless peer: no window, no hook, and its last result and every denial come back on its exit."""
+
+    def test_runs_headless_and_reports_the_last_result_and_every_denial(self):
+        log, hooklog = FAKE / "runs" / "r.jsonl", FAKE / "run-hook.log"
+        exe(FAKE / "run-hook", f'#!/bin/sh\necho "$*" >> {hooklog}\n')
+        r = run(
+            "run",
+            "pc-run",
+            "--log",
+            str(log),
+            "--cwd",
+            str(FAKE),
+            "review pc-deny",
+            PEERCTL_HOOK=str(FAKE / "run-hook"),
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("got review pc-deny", r.stdout)
+        self.assertNotIn("first turn", r.stdout)
+        self.assertIn("denied: 2", r.stdout)
+        self.assertIn('Bash {"command": "rm x"}', r.stdout)
+        self.assertIn(" --permission-prompts none ", log.read_text())
+        self.assertFalse(hooklog.exists())
+        self.assertNotIn("pc-run", listed())
+
+    def test_names_the_account_the_launcher_picked(self):
+        exe(FAKE / "launch-run", '#!/bin/sh\necho "claude-account: $1" >&2\nshift\nexec claude "$@"\n')
+        r = run("run", "pc-acct-run", "--account", "work", "--log", str(FAKE / "a.jsonl"), "hi",
+                CLAUDE_LAUNCHER=str(FAKE / "launch-run"))  # fmt: skip
+        self.assertIn("claude-account: work", r.stderr)
+        self.assertIn("got hi", r.stdout)
+
+    def test_a_run_past_its_minutes_is_killed_and_fails(self):
+        r = run("run", "pc-slowrun", "--minutes", "0.05", "--log", str(FAKE / "s.jsonl"), "pc-slowrun")
+        self.assertIn("killed after the timeout, no result", r.stdout)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_stopping_the_run_stops_its_claude(self):
+        pidfile = FAKE / "slowrun.pid"
+        cmd = [sys.executable, P, "run", "pc-stop", "--log", str(FAKE / "stop.jsonl"), "pc-slowrun"]
+        p = subprocess.Popen(cmd, env={**os.environ, "PC_PIDFILE": str(pidfile)}, stdout=subprocess.DEVNULL)
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text().strip():
+                break
+            time.sleep(0.1)
+        p.terminate()
+        self.assertNotEqual(p.wait(timeout=30), 0)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pidfile.read_text()), 0)
+
+    def test_refuses_a_haiku_run_or_an_unknown_option_before_it_starts(self):
+        for opts in (["--model", "haiku"], ["--effrot", "high"]):
+            log = FAKE / "refused.jsonl"
+            self.assertNotEqual(run("run", "pc-x", "--log", str(log), *opts, "hi").returncode, 0, opts)
+            self.assertFalse(log.exists(), opts)
 
 
 class Sessions(unittest.TestCase):

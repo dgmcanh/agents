@@ -9,11 +9,19 @@ description: >-
 
 # Peers
 
-`scripts/peerctl.py` starts and drives peer sessions, each a window of the tmux session `peers` on the tmux server `peerctl`, and lists every live session on the machine. `uv run $P` alone prints every command. `docs/claude-code/peer-sessions.md` in `../agents` is the person's side: how to watch a peer and type in it.
+`scripts/peerctl.py` starts and drives peer sessions, each a window of the tmux session `peers` on the tmux server `peerctl`, runs a headless peer with no window, and lists every live session on the machine. `uv run $P` alone prints every command. `docs/claude-code/peer-sessions.md` in `../agents` is the person's side: how to watch a peer and type in it.
 
 ```sh
 P=.claude/parts/peers/skills/peers/scripts/peerctl.py   # from the workspace root, the path the allow rule matches
 ```
+
+## A headless run
+
+- **Use `run` for a one-shot job with a file or a report as its output**, such as a review that writes its verdict. Nobody types into it or watches it, and no tab opens. Use `start` when you or the person may need to step in while it works, as in a build.
+- **`run` is `claude -p` at `--permission-mode auto --permission-prompts none`.** A call that would prompt is denied, never left waiting. The run goes on without the call, and `run` lists every denial when the run exits. Report the denials to the person and never retry them yourself.
+- **Start it with the Bash tool's `run_in_background`, never with `&` or `nohup`**: only a call the harness tracks tells you when it ends. `run` blocks until the process exits, then prints the exit code, the last result and the denials. It exits 1 on a run that failed, was killed or gave no result. A stop sent to `run`, such as `TaskStop`, ends its `claude` too. When `CLAUDE_LAUNCHER` is set, the first line on stderr is the launcher's `claude-account: <account>` line, which names the account the run uses. Pin the account with `--account`, as `start` does.
+- **A forked skill such as `/code-review` runs in the foreground under `-p`**, and `claude -p` waits for a background Bash job or agent before it exits. A finished background job starts a turn of its own, so the run can have more than one result, and `run` reports the last one. Brief the run to write its output file only once every job it started has reported.
+- **`--log FILE` keeps the whole stream-json transcript**, and `claude --resume <session id>` reopens the session afterwards. `--minutes` caps the run, 90 by default. A run that hits the cap is killed and reported as such.
 
 ## Message another session
 

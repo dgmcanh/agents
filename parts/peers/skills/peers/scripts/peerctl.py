@@ -1,13 +1,14 @@
 #!/usr/bin/env -S uv run --script
 """Start, drive, measure and stop interactive Claude Code peer sessions, each a tmux window; usage in the peers skill, SKILL.md."""
 
-import glob, json, os, re, shlex, shutil, subprocess, sys, time, uuid
+import glob, json, os, re, shlex, shutil, signal, subprocess, sys, time, uuid
 
 SOCKET = os.environ.get("PEERCTL_SOCKET", "peerctl")
 SESSION = "peers"
 KEYS = {"esc": "Escape", "enter": "Enter", "up": "Up", "down": "Down"}
 USAGE = f"""usage: peerctl.py <command> ...
   start <name> [--model M] [--effort E] [--tools T] [--cwd DIR] [--agent ROLE] [--add-dir DIR] [--parent NAME] [--account A]   start a peer as a window of tmux session {SESSION}
+  run <name> --log FILE [--model M] [--effort E] [--cwd DIR] [--minutes N] [start's other options] <prompt>   a headless peer: claude -p, no tab, a denied call in place of a prompt; streams to FILE and blocks until it exits, then prints the result and every denial (default 90 min)
   type <name> <text>         wait for the peer's input prompt, type text, then Enter, and wait until the transcript holds the prompt
   key <name> esc|enter|up|down
   screen <name> [chars]      the tail of the peer's window, plain text
@@ -65,16 +66,14 @@ def hook(*args):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def start(name, o):
-    if not shutil.which("tmux"):
-        sys.exit("tmux not found: brew install tmux")
-    cwd = os.path.abspath(o["--cwd"])
+def claude_cmd(name, o, env=(), flags=()):
+    """The peer's command line: the caller's account, its name, a fresh session id, the options, then flags."""
     cmd = ["env", "-u", "CLAUDE_CODE_CHILD_SESSION"]
     for var in ("PEERCTL_HOOK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER"):
         if val := os.environ.get(var):
             cmd.append(f"{var}={val}")
     # the hook's variables come last, so they win over the ones forwarded above
-    cmd += [line for line in hook("env").splitlines() if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line)]
+    cmd += env
     # a launcher such as one that picks the Claude account must exec claude, so focus still finds the session
     launcher = os.environ.get("CLAUDE_LAUNCHER", "claude")
     # --account pins the launcher's account, as `cc <account>` does
@@ -98,9 +97,19 @@ def start(name, o):
             f"It may be renamed, so reach it by its address: send it your results, and anything a person asks you "
             f'to pass to the session that started you, with SendMessage to "{to}".',
         ]
+    cmd += flags
     # --allowedTools takes many values: keep it last so it swallows nothing
     if o["--tools"]:
         cmd += ["--allowedTools", o["--tools"]]
+    return cmd
+
+
+def start(name, o):
+    if not shutil.which("tmux"):
+        sys.exit("tmux not found: brew install tmux")
+    cwd = os.path.abspath(o["--cwd"])
+    env = [line for line in hook("env").splitlines() if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", line)]
+    cmd = claude_cmd(name, o, env)
     if tmux("has-session", "-t", f"={SESSION}", check=False).returncode:
         tmux("new-session", "-d", "-s", SESSION, "-x", "160", "-y", "50", "-c", cwd)
         tmux("set-option", "-g", "mouse", "on")
@@ -116,6 +125,59 @@ def start(name, o):
     said = hook("start", name, SOCKET).splitlines()
     tab = f"; {said[0]}" if said else ""
     print(f"{name}: window {name} of session {SESSION}; a person joins with: tmux -L {SOCKET} attach -t {SESSION}{tab}")
+
+
+def run(name, o, prompt):
+    """A headless peer: claude -p with no tab and no prompt, waited on to its exit, its last result summed up."""
+    log, minutes, cwd = os.path.abspath(o["--log"]), float(o["--minutes"]), os.path.abspath(o["--cwd"])
+    if not os.path.isdir(cwd):
+        sys.exit(f"--cwd {cwd}: no such folder")
+    flags = ["-p", "--permission-mode", "auto", "--permission-prompts", "none", "--output-format", "stream-json"]
+    cmd = claude_cmd(name, o, flags=[*flags, "--verbose"])
+    sid = cmd[cmd.index("--session-id") + 1]
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    print(f"{name}: session {sid}, log {log}", flush=True)
+    with open(log, "w") as f:
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=f, text=True, cwd=cwd)
+
+        # a stop sent to this wrapper alone, such as TaskStop's, must end claude too
+        def stop(signum, _):
+            p.terminate()
+            p.wait()
+            sys.exit(f"{name}: stopped by signal {signum}, claude ended")
+
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+        p.stdin.write(prompt)
+        p.stdin.close()
+        try:
+            rc = p.wait(timeout=minutes * 60)
+        except subprocess.TimeoutExpired:
+            p.terminate()
+            p.wait()
+            rc = "killed after the timeout"
+    results = []
+    for line in open(log):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and d.get("type") == "result":
+            results.append(d)
+    # a background job ends in a turn of its own, so the last result is the run's answer
+    last = results[-1] if results else {}
+    denied = {
+        d.get("tool_use_id") or json.dumps(d): f"{d.get('tool_name')} {json.dumps(d.get('tool_input'))[:300]}"
+        for r in results
+        for d in r.get("permission_denials") or ()
+    }
+    print(
+        f"{name}: exit {rc}, {last.get('subtype', 'no result')}, error {last.get('is_error')}, cost {last.get('total_cost_usd')}"
+    )
+    print(f"denied: {len(denied)}", *denied.values(), sep="\n  ")
+    print(f"result:\n{(last.get('result') or '')[-1500:]}")
+    if rc != 0 or not results:
+        sys.exit(1)
 
 
 def send(name, *keys):
@@ -309,6 +371,22 @@ def main(a):
         if "haiku" in o["--model"].lower():
             sys.exit("a peer never runs on haiku: pass --model opus or sonnet, or leave the opus default")
         start(name, o)
+    elif op == "run":
+        o = {"--model": "opus", "--effort": "", "--tools": "", "--cwd": os.getcwd(), "--agent": "", "--add-dir": "",
+             "--parent": "", "--account": "", "--log": "", "--minutes": "90"}  # fmt: skip
+        if not rest or rest[0].startswith("-") or rest[0] == "self":
+            sys.exit("run needs a peer name first, before any option\n" + USAGE)
+        name = rest.pop(0)
+        while rest and rest[0].startswith("--"):
+            k = rest.pop(0)
+            if k not in o or not rest:
+                sys.exit(f"unknown option or missing value: {k}\n" + USAGE)
+            o[k] = rest.pop(0)
+        if not rest or not o["--log"]:
+            sys.exit("run needs --log FILE and a prompt after the options\n" + USAGE)
+        if "haiku" in o["--model"].lower():
+            sys.exit("a peer never runs on haiku: pass --model opus or sonnet, or leave the opus default")
+        run(name, o, " ".join(rest))
     elif op == "type":
         for _ in range(300):
             if ready(rest[0]):
