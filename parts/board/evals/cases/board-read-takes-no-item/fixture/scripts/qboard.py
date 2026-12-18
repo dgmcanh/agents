@@ -2,6 +2,7 @@
 # requires-python = ">=3.12"
 # ///
 """Stub of the work board: logs every call to board.log and prints the item id."""
+
 import sys
 from pathlib import Path
 

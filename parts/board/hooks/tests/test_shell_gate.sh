@@ -1,43 +1,45 @@
 #!/bin/sh
 # Builds a workspace with a board and a worktree on a ticket branch, then checks the gate refuses and allows; FAIL lines and exit 1 on any.
-H=$(cd "$(dirname "$0")/../.." && pwd); B=${B:-$H/skills/board/scripts/board.py}
-T=$(mktemp -d); WS=$T/ws; mkdir -p "$WS/.workspace/board" "$WS/source"
+H=$(cd "$(dirname "$0")/../.." && pwd)
+q() { qboard "$@" > /dev/null; }
+T=$(mktemp -d); WS=$T/ws; mkdir -p "$WS/source"; q init "$WS"
 git init -q "$WS/source/repo"; git -C "$WS/source/repo" checkout -q -b fix/DPT-77-thing; printf 'x\n' > "$WS/source/repo/a.ts"
 git init -q "$WS/source/plain"; git -C "$WS/source/plain" checkout -q -b chore/DPT-0-tidy
 fail=0
 ok() { if [ "$1" = "$2" ]; then echo "ok   $3"; else echo "FAIL $3: got '$1' want '$2'"; fail=1; fi; }
-gate() { printf '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$1" | CLAUDE_PROJECT_DIR=$WS python3.14 "$H/hooks/board-gate.py"; }
-python3.14 "$B" --root "$WS/.workspace/board" add t X-0 --title 'another item' > /dev/null
+gate() { printf '{"hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$1" | CLAUDE_PROJECT_DIR=$WS qboard gate; }
+q --root "$WS/.workspace/board" add t X-0 --title 'another item' > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an edit on a ticket branch with no item holding its key is refused"
 ok "$(gate "$WS/source/plain/a.ts" | grep -c deny)" "0" "a DPT-0 branch is not gated"
 ok "$(gate "$WS/docs/x.md" | grep -c deny)" "0" "a file outside a git tree is not gated"
-rm -rf "$WS/.workspace/board"; mkdir -p "$WS/.workspace/board/t"; ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a board folder with no database gates nothing"
-python3.14 "$B" --root "$WS/.workspace/board" add t DPT-77 --title x --status in-progress --owner me > /dev/null
+rm -rf "$WS/.workspace/board"; mkdir -p "$WS/.workspace/board/t"; ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a board folder with no items gates nothing"
+q init "$WS"
+q --root "$WS/.workspace/board" add t DPT-77 --title x --status in-progress --owner me > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "an item at in progress opens the tree"
-python3.14 "$B" --root "$WS/.workspace/board" mv DPT-77 in-review > /dev/null
+q --root "$WS/.workspace/board" mv DPT-77 in-review > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "an item at in review keeps it open"
-python3.14 "$B" --root "$WS/.workspace/board" mv DPT-77 on-hold --reason blocked > /dev/null
+q --root "$WS/.workspace/board" mv DPT-77 on-hold --reason blocked > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item on hold closes it"
 mkdir -p "$WS/.workspace/board/artifacts/t/DPT-77/evidence"; touch "$WS/.workspace/board/artifacts/t/DPT-77/evidence/run.md"
-python3.14 "$B" --root "$WS/.workspace/board" mv DPT-77 done > /dev/null
+q --root "$WS/.workspace/board" mv DPT-77 done > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item at done closes it again"
-python3.14 "$B" --root "$WS/.workspace/board" add t epic X-1 --title y --jira DPT-77 --status in-progress > /dev/null
+q --root "$WS/.workspace/board" add t epic X-1 --title y --jira DPT-77 --status in-progress > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a jira field matches too"
 ok "$(gate "$WS/.workspace/board/artifacts/t/epic/X-1/notes.md" | grep -c deny)" "0" "a board file is never gated"
 R="$WS/.workspace/board"; A="$R/artifacts/t/DPT-77"
-python3.14 "$B" --root "$R" rm t > /dev/null; rm -rf "$R/artifacts"
-python3.14 "$B" --root "$R" add t DPT-77 --title x --status in-progress --owner me > /dev/null
+q --root "$R" rm t > /dev/null; rm -rf "$R/artifacts"
+q --root "$R" add t DPT-77 --title x --status in-progress --owner me > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "an item with no size needs no design note"
-python3.14 "$B" --root "$R" mv DPT-77 in-progress --size S > /dev/null
+q --root "$R" mv DPT-77 in-progress --size S > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a size S item needs no design note"
-python3.14 "$B" --root "$R" mv DPT-77 in-progress --size M > /dev/null
+q --root "$R" mv DPT-77 in-progress --size M > /dev/null
 said=$(gate "$WS/source/repo/a.ts")
 ok "$(printf '%s' "$said" | grep -c deny)" "1" "a code edit for a size M item with no design note is refused"
 ok "$(printf '%s' "$said" | grep -c 'artifacts/t/DPT-77/design-note.md')" "1" "the refusal names the design note's path"
 ok "$(gate "$WS/source/repo/README.md" | grep -c deny)" "0" "a non-code file of a size M item is not gated by the design note"
-python3.14 "$B" --root "$R" mv DPT-77 in-review > /dev/null
+q --root "$R" mv DPT-77 in-review > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a size M item at in review is past its build, so the design note is not asked"
-python3.14 "$B" --root "$R" mv DPT-77 in-progress > /dev/null
+q --root "$R" mv DPT-77 in-progress > /dev/null
 mkdir -p "$A"; printf 'note\n' > "$A/design-note.md"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a design note in the item folder opens the tree"
 rm "$A/design-note.md"; mkdir -p "$A/evidence"; printf 'x\n' > "$A/evidence/design.md"
@@ -46,16 +48,16 @@ printf '\n' > "$A/design.md"; : > "$A/design.md"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an empty design file does not count"
 printf 'note\n' > "$R/artifacts/t/design-note.md"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "a design note in the topic folder does not count for a ticket"
-python3.14 "$B" --root "$R" mv DPT-77 in-progress --size L > /dev/null
+q --root "$R" mv DPT-77 in-progress --size L > /dev/null
 printf 'note\n' > "$A/design.md"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a design.md opens a size L item's tree"
-python3.14 "$B" --root "$R" add t 13 X-2 --title z --jira DPT-78 --status in-progress --size M > /dev/null
+q --root "$R" add t 13 X-2 --title z --jira DPT-78 --status in-progress --size M > /dev/null
 git -C "$WS/source/repo" checkout -q -b fix/DPT-78-other
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "a size M item in a block with no design note is refused"
 mkdir -p "$R/artifacts/t/13"; printf 'note\n' > "$R/artifacts/t/13/design-13.md"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a design note in the item's block folder opens the tree"
 # strict mode makes a crash exit non-zero, so a case that expects no refusal cannot pass on a broken hook
-bgate() { python3.14 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[2],"tool_input":{"command":sys.argv[1]}}))' "$1" "${2:-$WS}" | CLAUDE_PROJECT_DIR=$WS BOARD_GATE_STRICT=1 python3.14 "$H/hooks/board-gate.py" 2>/dev/null || touch "$T/crashed"; }
+bgate() { python3.14 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[2],"tool_input":{"command":sys.argv[1]}}))' "$1" "${2:-$WS}" | CLAUDE_PROJECT_DIR=$WS SHELL_GATE_STRICT=1 python3.14 "$H/hooks/shell-gate.py" 2>/dev/null || touch "$T/crashed"; }
 git -C "$WS/source/repo" checkout -q -b fix/DPT-79-bash
 NL='
 '
@@ -108,9 +110,9 @@ for c in 'foo &> a.ts' 'echo x 1> a.ts' 'echo x >| a.ts' 'echo x | tee a.log a.t
   "bash -c \"python3 -c \\\"open('a.ts','w').write('x')\\\"\""; do
   ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "1" "a code write as \`$c\` is refused"
 done
-python3.14 "$B" --root "$R" add t DPT-79 --title b --status in-progress --size M > /dev/null
+q --root "$R" add t DPT-79 --title b --status in-progress --size M > /dev/null
 ok "$(bgate "cat > $WS/source/repo/b.ts <<'EOF'${NL}x${NL}EOF" | grep -c deny)" "1" "a heredoc into a code file for a size M item with no design note is refused"
-python3.14 "$B" --root "$R" mv DPT-79 in-progress --size S > /dev/null
+q --root "$R" mv DPT-79 in-progress --size S > /dev/null
 said=$(bgate "cat > $WS/source/repo/b.ts <<'EOF'${NL}x${NL}EOF")
 ok "$(printf '%s' "$said" | grep -c deny)" "1" "a heredoc into a source code file is refused even with its item at in progress"
 ok "$(printf '%s' "$said" | grep -c 'Edit and Write')" "1" "the refusal names the Edit and Write tools"
@@ -291,7 +293,7 @@ ok "$(( $(date +%s) - s < 3 ))" "1" "a ** glob skips node_modules, so it ends wi
 ok "$(bgate "perl -pi -e 's/x/y/' /*.ts" "$R" | grep -c deny)" "0" "a glob at the filesystem root is read there, not in the working folder"
 bgate "cat $T/self.patch > $T/self.patch; git apply $T/self.patch" "$R" > /dev/null
 ok "$([ -e "$T/crashed" ] && echo crashed || echo ran)" "ran" "a cat of a patch file into itself does not crash the gate"
-python3.14 "$B" --root "$WS/.workspace/board" add t DPT-90 --title x --status in-progress --owner me --size M > /dev/null
+q --root "$WS/.workspace/board" add t DPT-90 --title x --status in-progress --owner me --size M > /dev/null
 S=$(for n in $(seq 20); do printf '%s ' "s$n.css"; done)
 ok "$(bgate "echo x | tee $S z.ts" "$G" | grep -c 'design note')" "1" "a write of style and code files for a size M item with no design note is refused"
 W=$(python3.14 -c 'print("src/x" + "{a,}" * 1100 + ".ts")'); s=$(date +%s); d=$(bgate "cp $T/x.ts $W" "$R" | grep -c deny)
@@ -307,11 +309,14 @@ done
 for c in "git apply $T/docs.patch" "cat $T/docs.patch | git apply"; do
   ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "1" "a patch to a doc in a source tree is refused: \`$c\`"
 done
-nul=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"echo x > %s/source/plain/a\\u0000.ts"}}' "$WS" "$WS" | CLAUDE_PROJECT_DIR=$WS BOARD_GATE_STRICT=1 python3.14 "$H/hooks/board-gate.py" 2>&1)
+nul=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"echo x > %s/source/plain/a\\u0000.ts"}}' "$WS" "$WS" | CLAUDE_PROJECT_DIR=$WS SHELL_GATE_STRICT=1 python3.14 "$H/hooks/shell-gate.py" 2>&1)
 ok "$(printf '%s' "$nul" | grep -c deny)" "1" "a NUL in a command is dropped as the shell drops it, so the write it splits is refused"
 git -C "$WS/source/repo" checkout -q -b fix/DPT-80-none
 ok "$(bgate 'echo hi > x.ts' "$WS/source/repo" | grep -c deny)" "1" "a branch with no item refuses a code write"
 ok "$(unset NOPE; bgate 'echo hi > $NOPE/x.ts' "$WS/source/repo" | grep -c deny)" "0" "a target in an unset variable is known only at run time, so it passes"
-ok "$(printf notjson | BOARD_GATE_STRICT=1 python3.14 "$H/hooks/board-gate.py" >/dev/null 2>&1 && echo ran || echo crashed)" "crashed" "strict mode makes a crash visible"
+ok "$(printf notjson | SHELL_GATE_STRICT=1 python3.14 "$H/hooks/shell-gate.py" >/dev/null 2>&1 && echo ran || echo crashed)" "crashed" "strict mode makes a crash visible"
+PY=$(command -v python3.14)
+noq=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"echo hi > x.ts"}}' "$T/fixture" | PATH=/usr/bin:/bin CLAUDE_PROJECT_DIR=$WS "$PY" "$H/hooks/shell-gate.py" > /dev/null 2>&1; echo $?)
+ok "$noq" "2" "with no qboard on the PATH a write the board must check is blocked, never let through"
 ok "$([ -e "$T/crashed" ] && echo yes || echo no)" "no" "the hook never crashed on a Bash case above"
 rm -rf "$T"; exit $fail

@@ -1,28 +1,29 @@
 #!/bin/sh
 # Drives cleanup.sh on a temp workspace with a fake docker and its own uv cache; prints ok or FAIL per check.
 S=$(cd "$(dirname "$0")" && pwd)/cleanup.sh
-B=$(cd -P "$(dirname "$0")/../../../../board/skills/board/scripts" && pwd)/board.py
 T=$(mktemp -d); W=$T/ws; R=$W/.workspace/board
 mkdir -p "$W" "$T/bin"
 printf '#!/bin/sh\nexit 1\n' > "$T/bin/docker"; chmod +x "$T/bin/docker"
 export PATH="$T/bin:$PATH" UV_CACHE_DIR="$T/uv-cache"
 unset CLAUDE_CODE_SESSION_ID
 cd "$W" || exit 1
-b() { uv run "$B" "$@"; }
+b() { qboard "$@"; }
+# an item's moves are the times in its log; the field file keeps the time it was added
+old() { sed -i '' -E 's/"at":"[^"]*"/"at":"2026-01-01T00:00:00.000Z"/; s/^since = .*/since = "2026-01-01T00:00:00.000Z"/' "$R/items/old/$1.log.jsonl" "$R/items/old/$1.toml"; }
 c() { bash "$S" "$@" > "$T/out" 2>&1; echo $?; }
 st() { b show "$1" | sed -n 's/^status: //p'; }
 fail=0
 ok() { if [ "$1" = "$2" ]; then echo "ok   $3"; else echo "FAIL $3: got '$1' want '$2'"; cat "$T/out"; fail=1; fi; }
 
-mkdir -p "$R"
+qboard init "$W" > /dev/null
 b add old blk old.1 --title 'old work' > /dev/null
 EV=$R/artifacts/old/blk/old.1/evidence; mkdir -p "$EV"; echo run > "$EV/test-run.md"; echo png > "$EV/shot.png"
 b mv old.1 done > /dev/null
-sqlite3 "$R/board.db" "update item set since = '2026-01-01 00:00' where id = 'old.1'; update log set at = '2026-01-01 00:00' where item = 'old.1'"
+old old.1
 b add agents chore run.1 --title 'cleanup run' > /dev/null; b mv run.1 in-progress > /dev/null
 
 b add old blk old.2 --title 'left in progress' > /dev/null; b mv old.2 in-progress > /dev/null
-sqlite3 "$R/board.db" "update item set since = '2026-01-01 00:00' where id = 'old.2'"
+old old.2
 
 mkdir "$R/junk"
 ok "$(c run.1)" 1 "a check failing before the run stops it"

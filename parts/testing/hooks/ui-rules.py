@@ -26,11 +26,7 @@ def ui_paths(data):
     if data.get("tool_name") == "Bash":
         cwd = data.get("cwd") or os.getcwd()
         project = os.environ.get("CLAUDE_PROJECT_DIR", cwd)
-        # board.py rewrites the workspace-root board.html on every board write, so its fresh mtime is no UI edit
-        page = os.path.realpath(os.path.join(project, "board.html"))
-        return touched(
-            ti.get("command", ""), cwd, project, UI, lambda p: os.path.realpath(p) == page, command_started(data)
-        )
+        return touched(ti.get("command", ""), cwd, project, UI, lambda p: False, command_started(data))
     path = ti.get("file_path") or ""
     return [path] if UI.search(path) else []
 

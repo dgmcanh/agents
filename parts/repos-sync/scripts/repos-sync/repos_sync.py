@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -420,11 +421,10 @@ def main(argv):
     update(args)
     print("== cleanup ==", flush=True)
     prune("--yes")
-    if pathlib.Path(".workspace/board").is_dir():
+    if pathlib.Path(".workspace/board").is_dir() and shutil.which("qboard"):
         print("== board ==", flush=True)
-        board = pathlib.Path(__file__).resolve().parents[3] / "board/skills/board/scripts/board.py"
-        subprocess.run(["uv", "run", str(board), "prs"])
-        subprocess.run(["uv", "run", str(board), "compact"])
+        subprocess.run(["qboard", "prs"])
+        subprocess.run(["qboard", "compact"])
     return 0
 
 

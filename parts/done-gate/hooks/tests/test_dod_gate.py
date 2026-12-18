@@ -302,7 +302,7 @@ class Commit(unittest.TestCase):
     def test_a_commit_outside_a_source_repo_passes(self):
         other = use("Skill", skill="test-design")
         for label, command, cwd in (
-            ("workspace repo", "git add .workspace/board/board.db && git commit -m 'chore(a): b'", SOURCE),
+            ("workspace repo", "git add .workspace/board/items && git commit -m 'chore(a): b'", SOURCE),
             ("agents repo", "git -C /Users/x/agents commit -m 'chore(a): b'", "/Users/x/agents"),
             ("own-hunk commit in the agents repo", "uv run scripts/commit-own.py . p -m a", "/Users/x/agents"),
             ("own-hunk script's help", "uv run /x/commit-own.py --help 2>&1 | head", "/Users/x/self/source/m"),

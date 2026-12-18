@@ -10,12 +10,12 @@ argument-hint: "board | <topic> | <topic>: <item id> ..."
 
 # Grind
 
-The argument is the scope: `board` is every open item on the work board, `<topic>` is one board topic, and `<topic>: <id> ...` is those items or blocks only. The call is the user's answer to the scope question `.claude/parts/core/rules/core.md` asks of a mixed list, and their yes to move from item to item without asking. A grind runs with no human turn: it asks the user nothing, no `AskUserQuestion` and no question in a reply. That bends every ask `.claude/parts/core/rules/core.md` sets: a design fork, a write the ask does not cover, and a large dev-only tool are ruled by research (section 3); a shortcut past a blocked official path is never taken, and an action kept for the user's word is skipped (section 3). Load the `board` skill first.
+The argument is the scope: `board` is every open item on the work board, `<topic>` is one board topic, and `<topic>: <id> ...` is those items or blocks only. The call is the user's answer to the scope question `.claude/parts/core/rules/core.md` asks of a mixed list, and their yes to move from item to item without asking. A grind runs with no human turn: it asks the user nothing, no `AskUserQuestion` and no question in a reply. That bends every ask `.claude/parts/core/rules/core.md` sets: a design fork, a write the ask does not cover, and a large dev-only tool are ruled by research (section 3); a shortcut past a blocked official path is never taken, and an action kept for the user's word is skipped (section 3). Load the `qboard` skill first.
 
 ## 1. Build the queue
 
 1. **Unpark each topic in scope that has a card or a handover**, by the `park` skill's unpark steps, and run the gate the project's agent file names before the first item.
-2. **List the open items**: `uv run .claude/parts/board/skills/board/scripts/board.py ls [<topic>]`. Drop an item whose owner is another live session: its id is in the last column of `uv run .claude/parts/peers/skills/peers/scripts/peerctl.py sessions`, and every `on hold` item whose log does not show its blocker cleared, except one held on a question for the user: take that one back and answer it by section 3. An item whose log holds a `for the user's review` line stays held for the user, whatever its status.
+2. **List the open items**: `qboard ls [<topic>]`. Drop an item whose owner is another live session: its id is in the last column of `uv run .claude/parts/peers/skills/peers/scripts/peerctl.py sessions`, and every `on hold` item whose log does not show its blocker cleared, except one held on a question for the user: take that one back and answer it by section 3. An item whose log holds a `for the user's review` line stays held for the user, whatever its status.
 3. **Order it**: items `in progress` or `in review` that a dead session left, then the topic's build order from its `development/` plan, then defects and the rest by id. For `board`, finish one topic before the next, so a topic's end steps run once.
 4. **Trace the user's rulings before you take each item**: the topic's and the package's `decision-log.md`, the item's log lines, and the user's own turns in the session transcripts. An item that contradicts a later user ruling is closed with `mv <id> done --reason "wont do" --note "<the ruling and its date>"`, not built.
 
@@ -25,7 +25,7 @@ Each item runs the full loop the shared rules and its runbook set: `mv <id> in-p
 
 - **Never stop between items to ask "approve?", "continue?" or "which next?"** The queue answers it.
 - **Never skip the tester or the reviewer to go faster.** Their rounds are where these runs find their real defects.
-- **A bug found on the way is a defect item in scope**, whoever saw it, a tester or a reviewer outside the item's paths included: `board.py add <topic> <block> D-<n> --kind defect --fixes <id> --title "<what goes wrong>"`, queued after the item in hand, fixed in this run. One outside the grind's scope goes on its own topic with no `--fixes`, left for a peer by the line below. Never leave it as a line in the run record's Owed or follow-up list, which nothing on the board picks up.
+- **A bug found on the way is a defect item in scope**, whoever saw it, a tester or a reviewer outside the item's paths included: `qboard add <topic> <block> D-<n> --kind defect --fixes <id> --title "<what goes wrong>"`, queued after the item in hand, fixed in this run. One outside the grind's scope goes on its own topic with no `--fixes`, left for a peer by the line below. Never leave it as a line in the run record's Owed or follow-up list, which nothing on the board picks up.
 - **Before any harness change**, whatever section it comes from, run "The checks before any harness change" of `.claude/parts/harness/docs/harness-lesson.md`.
 - **A new topic raised on the way** inside the scope is queued like any item; one outside it goes to a peer by the peer rule in `.claude/parts/peers/rules/peers.md`, a harness lesson excepted (section 4).
 
@@ -43,6 +43,6 @@ Each lesson worth keeping gets the pass of `.claude/parts/harness/docs/harness-l
 
 ## 5. Close each topic, then report once
 
-- **When a topic's last workable item is done**, run its end-of-request steps once: the ones its handover, its agent file or the memory names (a rebuild and reinstall, a push the workspace's rule allows). Once `board.py ls <topic>` lists no item, delete its card and handover by the `board` skill's rule.
-- **Stop when the queue holds nothing workable**: every item is `done`, or on hold with its reason logged. Run `board.py check`.
+- **When a topic's last workable item is done**, run its end-of-request steps once: the ones its handover, its agent file or the memory names (a rebuild and reinstall, a push the workspace's rule allows). Once `qboard ls <topic>` lists no item, delete its card by the `park` skill's rule.
+- **Stop when the queue holds nothing workable**: every item is `done`, or on hold with its reason logged. Run `qboard check`.
 - **Report once**, in the reply shape of `.claude/parts/writing/rules/writing.md`, and ask nothing in it: what landed, summarised by what people see; the rulings you took, each with its `ruling-<slug>.md` path; the harness changes you made, each with its commit, the lessons you left out with the reason, and the items filed for the user's review; the actions skipped for the user's word; each item left on hold with its id, what goes wrong and why it stopped; what nobody proved.

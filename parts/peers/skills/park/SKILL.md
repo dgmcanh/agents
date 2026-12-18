@@ -25,6 +25,12 @@ only place a card goes**, so every open topic sits together. A topic whose whole
 board, in its docs and in git gets the card alone, and the Definition of Done's handover list holds
 the rest.
 
+**Every park ends with `qboard park <topic>`**, after the card and any handover are written: it holds
+each open item of the topic `on hold` with reason `parked`, owner kept, and keeps the handover at its
+path. A topic with no open item has nothing to park, so its card goes instead. **The card is
+deleted once `qboard ls <topic>` lists no open item**, by the session whose move left it so, with an
+`rm` of that one file in a Bash call of its own; qboard deletes the handover itself at that move.
+
 ## The card
 
 A reminder for the person, not a state report. It holds these and nothing else; start from
@@ -126,12 +132,12 @@ A yes the card or the handover passes on covers only the local actions it names.
 Jira or Confluence write, a Slack post, a push, stopping a peer an earlier session started) needs the
 person's word in this session, naming the action and its target: auto mode refuses a passed-on yes.
 
-1. `.workspace/board/artifacts/<topic>/handover.md`, where it exists: read it first, then check each
-   state it names before you trust it.
-2. `board.py topic <topic>` for the topic's `docs:` line, then that folder's `README.md`
+1. `qboard unpark <topic>`: it puts each parked item back where it stood and prints the handover,
+   where one exists. Read the handover first, then check each state it names before you trust it.
+2. `qboard topic <topic>` for the topic's `docs:` line, then that folder's `README.md`
    and the project's agent file (`AGENTS.md` or `CLAUDE.md` at the repo root) for the commands, the
    layout and how the work runs.
-3. `board.py ls <topic>` for the open items; `board.py show` on the last `done` item and on each
+3. `qboard ls <topic>` for the open items; `qboard show` on the last `done` item and on each
    `on hold` or `todo` one, for its log line and its evidence paths. The log line of the last
    item names the next step.
 4. The last lines of the topic's decision log, where it has one: every ruling in force.

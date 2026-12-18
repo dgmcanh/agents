@@ -35,9 +35,13 @@ def human(kb):
 
 
 def statuses():
-    board = HERE.parents[3] / "board/skills/board/scripts/board.py"
-    r = subprocess.run(["uv", "run", str(board), "--root", ".workspace/board", "json"], capture_output=True, text=True)
-    return {i["id"]: i["status"] for i in json.loads(r.stdout or "[]")} if r.returncode == 0 else {}
+    try:
+        r = subprocess.run(
+            ["qboard", "--root", ".workspace/board", "ls", "--all", "--json"], capture_output=True, text=True
+        )
+    except FileNotFoundError:
+        return {}
+    return {i["id"]: i["status"] for i in json.loads(r.stdout)["items"]} if r.returncode == 0 else {}
 
 
 def owner(t, status):

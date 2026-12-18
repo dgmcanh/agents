@@ -1,18 +1,11 @@
 #!/usr/bin/env -S uv run --script
-"""Board gate: a Bash write of a code file or of source text (style, markup, docs, config) under a source tree is refused; an Edit or a Write of a code file in a git tree whose branch names a ticket
-needs an open board item holding that id, and one for an item sized M or L needs a `design*` file in its item or block folder (skills/board/SKILL.md)."""
+"""Shell gate: a Bash write of a code file or of source text (style, markup, docs, config) under a source tree is refused;
+the other paths a Bash call writes go to `qboard gate --path`, the board's check an Edit or a Write meets as well."""
 
-import importlib.util, json, os, re, sqlite3, subprocess, sys
+import importlib.util, json, os, re, subprocess, sys
 from itertools import islice, takewhile
 from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "skills", "board", "scripts")]
-sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
-from _common import CODE  # noqa: E402
-import boardq  # noqa: E402
-
-TICKET = re.compile(r"\b([A-Z][A-Z0-9]+-\d+)\b")
 ASSIGN_WORD = re.compile(r"^[A-Za-z_]\w*=")
 WRAPPERS = {
     "sudo",
@@ -67,7 +60,6 @@ PATCH_VALUED |= {k: k for k in ("-p", "--strip", "-r", "--reject-file", "-D", "-
 PATCH_VALUED |= {k: k for k in ("--get", "--debug", "--fuzz", "--suffix", "--prefix", "--basename-prefix", "--ifdef")}
 PATCH_VALUED |= {k: k for k in ("--version-control", "--reject-format", "--quoting-style")}
 GIT_APPLY_VALUED = {"-p", "-C", "--directory", "--whitespace", "--exclude", "--include", "--build-fake-ancestor"}
-OPEN = ("in progress", "in review")
 SOURCE_ROOT = re.compile(r"/(?:source|\.workspace/\.wt|bench)/|/workspace/agents/")
 BUILT = {"node_modules", "dist", "build", "coverage"}
 GENERATED = re.compile(rf"/(?:{'|'.join(BUILT)}|\.next)/")
@@ -76,59 +68,12 @@ TEXT = re.compile(r"\.(css|scss|less|html|vue|svelte|md|mdx|json|jsonc|toml|ya?m
 PWD = re.compile(r"\$\{PWD\}|\$PWD\b|\$\(pwd\)|`pwd`")
 SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 # an unset variable: a path holding it stays unknown, never the hook's own environment
-UNKNOWN = "$__BOARD_GATE_UNKNOWN__"
+UNKNOWN = "$__SHELL_GATE_UNKNOWN__"
 # `$PWD` held unresolved through `written`, so a shell string it returns resolves it after its own `cd`
-HELD_PWD = "$__BOARD_GATE_PWD__"
+HELD_PWD = "$__SHELL_GATE_PWD__"
 # the staged key of the folders a `mkdir` earlier in the command makes; no path can equal it
 MADE = "\0mkdir"
 BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
-
-
-def tree_of(path):
-    d = os.path.dirname(os.path.abspath(path))
-    while d and d != os.path.dirname(d):
-        if os.path.exists(os.path.join(d, ".git")):
-            return d
-        d = os.path.dirname(d)
-    return None
-
-
-def board_of(path):
-    d = os.path.abspath(path)
-    while d and d != os.path.dirname(d):
-        b = os.path.join(d, ".workspace", "board")
-        if os.path.isdir(b):
-            return b
-        d = os.path.dirname(d)
-    return None
-
-
-def open_items(board, key):
-    """The open items whose id or jira is the key; None for a board with no database, which gates nothing."""
-    db = os.path.join(board, "board.db")
-    if not os.path.exists(db):
-        return None
-    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
-    conn.row_factory = sqlite3.Row
-    return [it for it in boardq.items(conn) if key in (it["id"], it["jira"]) and it["status"] in OPEN]
-
-
-def has_design(board, it):
-    """A non-empty `design*` file, or a `design*` folder holding one, in the item's folder or its block's."""
-    item = os.path.join(board, "artifacts", *it["path"].split("/"))
-    for d in {item, os.path.dirname(item) if it["block"] else item}:
-        for name in os.listdir(d) if os.path.isdir(d) else []:
-            p = os.path.join(d, name)
-            if not name.lower().startswith("design"):
-                continue
-            if (
-                os.path.isfile(p)
-                and os.path.getsize(p)
-                or os.path.isdir(p)
-                and any(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(p) for f in fs)
-            ):
-                return True
-    return False
 
 
 def deny(reason):
@@ -671,59 +616,22 @@ def main():
                 "Nothing ran; make the change with Edit or Write."
             )
             return 0
-        # one check per git tree, a code path first: each runs git, and a glob can name thousands of files
-        trees = {}
-        for path in sorted(paths, key=lambda p: not CODE.search(p)):
-            trees.setdefault(tree_of(path), path)
-        for path in trees.values():
-            if check(path):
-                break
-    elif tool in ("Edit", "MultiEdit", "Write"):
-        check(data.get("tool_input", {}).get("file_path") or "")
+        if paths:
+            # qboard checks a code path first, one per git tree, and prints the hook's refusal itself
+            args = [a for p in paths for a in ("--path", p)]
+            try:
+                said = subprocess.run(["qboard", "gate", *args], capture_output=True, text=True).stdout
+            except FileNotFoundError:
+                print("shell-gate: `qboard` is not on the PATH, so the board cannot check this write.", file=sys.stderr)
+                return 2
+            print(said, end="")
     return 0
-
-
-def check(path):
-    """Prints a refusal and returns True when the gate refuses an edit of path."""
-    tree = tree_of(path)
-    board = board_of(os.environ.get("CLAUDE_PROJECT_DIR") or path)
-    if not tree or not board or tree.startswith(os.path.dirname(board)) and "/.wt/" not in tree + "/":
-        return False
-    branch = subprocess.run(
-        ["git", "-C", tree, "branch", "--show-current"], capture_output=True, text=True
-    ).stdout.strip()
-    m = TICKET.search(branch)
-    if not m or m.group(1).endswith("-0"):
-        return False
-    key = m.group(1)
-    items = open_items(board, key)
-    if items is None:
-        return False
-    if not items:
-        deny(
-            f"No board item holds {key} at in progress or in review, and this tree's branch is `{branch}`. Register the work first: "
-            f"`uv run .claude/parts/board/skills/board/scripts/board.py add <topic> {key} --title … --jira {key} --status in-progress` "
-            f"(the `board` skill; for an epic key the block is `epic`, never the key), or, when an item already holds the work, "
-            f"set its key with `board.py rename <id> <id> --jira {key}`; then repeat this edit."
-        )
-        return True
-    sized = [it for it in items if it["size"] in ("M", "L") and it["status"] == "in progress"]
-    if CODE.search(path) and sized and not any(has_design(board, it) for it in sized):
-        it = sized[0]
-        note = f".workspace/board/artifacts/{it['path']}/design-note.md"
-        deny(
-            f"{it['id']} is size {it['size']}, so its design note comes before the build (definition-of-done.md): write "
-            f"`{note}`, naming every hop a new header, status or field crosses, then repeat this edit. "
-            f"A size set too high is fixed with `board.py mv {it['id']} in-progress --size S`."
-        )
-        return True
-    return False
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception:
-        if os.environ.get("BOARD_GATE_STRICT"):
+        if os.environ.get("SHELL_GATE_STRICT"):
             raise
         sys.exit(0)

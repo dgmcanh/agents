@@ -44,7 +44,7 @@ The peer loads the rules itself and none of this session's history, so the brief
 
 Run `uv run $P watch <name> <report path> 10` as a background Bash call and re-arm it after each return. It returns when the peer ends its turn, stops at a prompt, exits or writes the report, and after 10 minutes otherwise.
 
-**At a timed return, take one look**: `uv run $P screen <name> 1500`, `git -C <worktree> status --short`, and `board.py show <id>`.
+**At a timed return, take one look**: `uv run $P screen <name> 1500`, `git -C <worktree> status --short`, and `qboard show <id>`.
 
 | The return or the look shows | Do |
 | --- | --- |

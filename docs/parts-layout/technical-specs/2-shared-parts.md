@@ -21,15 +21,15 @@ The auto mode defaults, and the allow and soft-deny rules on stopping processes.
 
 ### `board`
 
-The work board: items, statuses and their evidence, the gate on edits in a ticket's tree, and the intake of reported issues.
+The work board on qboard: its rule, the gate on edits in a ticket's tree and on shell writes under a source tree, and the intake of reported issues.
 
 - **Topic**: the work board
 - **On in**: `self`, `alteos`
 - **Needs**: `python-uv`, `core`
 - **Instructions**: `rules/board.md`
-- **Knowledge**: skill `board`; skill `intake`; `docs/board-reference.md`; `docs/board`
-- **Enforcement**: hook on `PreToolUse`: `Edit|MultiEdit|Write|Read hooks/board-gate.py`, a gate; hook on `PreToolUse`: `Bash hooks/board-gate.py`, a gate; auto mode allow: `rm` of a park card or its handover once the topic has no open item
-- **State**: `.workspace/board/board.db` and the run files under `.workspace/board/artifacts/`
+- **Knowledge**: skill `intake`; `docs/board-reference.md`; `docs/board`; the `qboard` skill comes from `qboard skill install`
+- **Enforcement**: hook on `PreToolUse`: `Edit|MultiEdit|Write` runs `qboard gate`, a gate; hook on `PreToolUse`: `Bash hooks/shell-gate.py`, a gate
+- **State**: `.workspace/board/items/`, `board.toml` and the run files under `.workspace/board/artifacts/`, all written by `qboard`
 
 ### `comments`
 
@@ -92,7 +92,7 @@ Peer sessions: start, drive and watch them, hand them a build, grind a scope, pa
 - **Needs**: `python-uv`, `board`
 - **Instructions**: `rules/peers.md`
 - **Knowledge**: skill `peers`; skill `peer-build`; skill `grind`; skill `park`; `docs/claude-code/peer-sessions.md`
-- **Enforcement**: allow `Bash(uv run .claude/parts/peers/skills/peers/scripts/peerctl.py:*)`; auto mode allow: `peerctl.py stop` of a peer this session started or the user named, in the Alteos workspace
+- **Enforcement**: allow `Bash(uv run .claude/parts/peers/skills/peers/scripts/peerctl.py:*)`; auto mode allow: `rm` of a park card once its topic has no open item; auto mode allow: `peerctl.py stop` of a peer this session started or the user named, in the Alteos workspace
 
 ### `pr-workflow`
 

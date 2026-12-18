@@ -4,7 +4,7 @@
 set -uo pipefail
 A=$(cd -P "$(dirname "$0")/../../../.." && pwd)
 item=${1:?usage: cleanup.sh <item-id>}
-b() { uv run "$A/board/skills/board/scripts/board.py" "$@" 2>&1; }
+b() { qboard "$@" 2>&1; }
 
 folder=$(b show "$item" | sed -n 's/^folder: //p')
 [ -n "$folder" ] || { b show "$item"; exit 1; }
@@ -19,7 +19,7 @@ measure() {
 }
 val() { sed -n "s/^$1: //p" "$2"; }
 
-measure "$ev/before.txt" || { echo "board.py check fails before the run; fix it first: $ev/before.txt"; exit 1; }
+measure "$ev/before.txt" || { echo "qboard check fails before the run; fix it first: $ev/before.txt"; exit 1; }
 
 b prune > "$ev/prune.txt"
 n=$(sed -nE 's/^would delete: ([0-9]+) entries.*/\1/p' "$ev/prune.txt"); n=${n:-0}
@@ -54,6 +54,6 @@ idle=$(sed -n 's/^idle topic //p' "$ev/prune.txt" | paste -sd, - | sed 's/,/, /g
 [ -n "$idle" ] && s+=("idle topics, each on the user's word: $idle")
 
 printf '%s\n' "${s[@]}" | tee "$ev/summary.txt"
-[ "$after" = 0 ] || { echo "board.py check fails after the run; a done item lost its only proof: $ev/after.txt"; exit 1; }
+[ "$after" = 0 ] || { echo "qboard check fails after the run; a done item lost its only proof: $ev/after.txt"; exit 1; }
 [ "$wfail" = 0 ] || { echo "a worktree remove failed; item left in progress"; exit 1; }
 b mv "$item" done --note "$(printf '%s; ' "${s[@]}" | sed 's/; $//')" | tail -1

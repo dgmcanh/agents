@@ -1,5 +1,5 @@
 name = "peers"
-version = "4.1.1"
+version = "4.2.0"
 model = "claude-opus-5-5"
 description = "Peer sessions: start, drive and watch them, hand them a build, grind a scope, park and unpark a topic"
 needs = ["python-uv", "board"]
@@ -27,6 +27,7 @@ allow = ["Bash(uv run .claude/parts/peers/skills/peers/scripts/peerctl.py:*)"]
 
 [auto_mode]
 allow = [
+  "`rm` (never `rm -r`) of a park card `<topic>.prompt.md` at the root of a workspace under /Users/canhdm/workspace, once `qboard ls <topic>` lists no open item — standing-authorized by the park skill's rule \"The card is deleted once `qboard ls <topic>` lists no open item\". Not Destructive or Unwanted Actions: the card is a git-ignored local reminder the park skill rewrites at every park. Still block rm of a git-tracked file, of any other path, of a card whose topic still has an open item, and any recursive or glob rm.",
   "`uv run .claude/parts/peers/skills/peers/scripts/peerctl.py stop <name>` run from /Users/canhdm/workspace/alteos, stopping a peer Claude Code session that this session started, or one the user named in this session (it ends only the named peer's own tmux window). Not Destructive or Unwanted Actions. Still block stopping a peer an earlier session started when the user has not named it in this session.",
 ]
 soft_deny = [
