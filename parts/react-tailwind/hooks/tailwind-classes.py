@@ -191,13 +191,32 @@ def strip_span(line, in_block, start, end):
     return out, in_block
 
 
+JSON_OPEN = re.compile(r"<script\b[^>]*(?<![\w-])type=[\"']application/[\w.+-]*json[\"'][^>]*>", re.I)
+JSON_CLOSE = re.compile(r"</script\s*>", re.I)
+
+
+def strip_json(line, inside):
+    """(the line without its `<script type="application/json">` data, still inside one at its end)."""
+    out, i = "", 0
+    while True:
+        if inside:
+            if not (close := JSON_CLOSE.search(line, i)):
+                return out, True
+            i = close.end()
+        m = JSON_OPEN.search(line, i)
+        if not m:
+            return out + line[i:], False
+        out, inside, i = out + line[i : m.start()], True, m.end()
+
+
 def important(path, text, only=None):
     """[(line number, line)] of each line that adds `!important` or a Tailwind important modifier.
     Reads one line at a time: a class string or an `@apply` split across lines is missed, and comment
     markers inside a string are taken as comments."""
-    style, html, found, in_block, in_html = STYLE.search(path), path.endswith(".html"), [], False, False
+    style, html, found, in_block, in_html, in_json = STYLE.search(path), path.endswith(".html"), [], False, False, False
     for n, line in enumerate(text.splitlines(), 1):
-        code, in_block = strip_span(line, in_block, "/*", "*/")
+        code, in_json = strip_json(line, in_json) if html else (line, False)
+        code, in_block = strip_span(code, in_block, "/*", "*/")
         if html:
             code, in_html = strip_span(code, in_html, "<!--", "-->")
         code = re.sub(r"(^|\s)//.*$", "", code)

@@ -116,6 +116,10 @@ class TailwindClasses(unittest.TestCase):
             "/w/src/E.tsx": 'export const E = () => <a className="float-right!" />;\n',
             "/w/src/H.tsx": "export const H = () => <a className={`flex ${a ? 'p-0!' : ''}`} />;\n",
             "/w/src/index.html": "<style>.a { color: red !important; }</style>\n",
+            "/w/src/after-data.html": '<script type="application/json">{}</script><style>.a { color: red !important; }</style>\n',
+            "/w/src/upper-close.html": '<script type="application/json">{}</SCRIPT>\n<style>.a { color: red !important; }</style>\n',
+            "/w/src/data-type.html": "<script data-type=\"application/json\">el.style.color = 'red !important';</script>\n",
+            "/w/src/after-block.html": '<script type="application/json">\n{}\n</script>\n<p>x</p>\n<style>.a { color: red !important; }</style>\n',
             "/w/src/after.css": "/* a */ .a { color: red !important; }\n",
             "/w/src/close.css": "/*\n note\n*/ .b { color: red !important; }\n",
         }
@@ -132,6 +136,8 @@ class TailwindClasses(unittest.TestCase):
             "/w/src/D.tsx": "export const D = () => <p className=\"text-sm\">{'Saved!'} {a !== b}</p>;\n",
             "/w/src/open.css": ".a {} /* start\n.b { color: red !important; }\n*/\n",
             "/w/src/note.html": "<!-- no !important -->\n<!--\n .a { color: red !important; }\n-->\n<p>ok</p>\n",
+            "/w/src/data.html": '<script id="d" type="application/json">{"note": "never add !important"}</script>\n'
+            "<script type='application/json'>\n[\"!important\"]\n</script>\n",
             "/w/src/trail.scss": ".a { color: red; } // !important\n",
             "/w/src/I.tsx": "const m = 'Warning! important change';\nexport const I = () => <p>Hello! important</p>;\n",
             "/w/src/J.tsx": 'export const J = () => <p className="text-sm" title="saved!" />;\n',
