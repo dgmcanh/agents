@@ -616,19 +616,27 @@ def main():
                 "Nothing ran; make the change with Edit or Write."
             )
             return 0
-        # qboard checks a code path first, one per git tree; a batch keeps a huge glob under the command-line limit
-        for i in range(0, len(paths), 1000):
-            args = [a for p in paths[i : i + 1000] for a in ("--path", p)]
+        # qboard checks a code path first, one per git tree; batches of 256 KB keep a huge glob under ARG_MAX
+        batches, size = [[]], 0
+        for p in paths:
+            if size + len(p) > 1 << 18 and batches[-1]:
+                batches.append([])
+                size = 0
+            batches[-1] += ["--path", p]
+            size += len(p) + 8
+        for args in filter(None, batches):
             try:
-                said = subprocess.run(["qboard", "gate", *args], capture_output=True, text=True).stdout
+                r = subprocess.run(["qboard", "gate", *args], capture_output=True, text=True)
             except OSError as e:
+                r = subprocess.CompletedProcess([], 1, "", str(e))
+            if r.returncode:
                 print(
-                    f"shell-gate: `qboard gate` could not run ({e}), so the board cannot check this write.",
+                    f"shell-gate: `qboard gate` failed ({r.stderr.strip()}), so the board cannot check this write.",
                     file=sys.stderr,
                 )
                 return 2
-            if said:
-                print(said, end="")
+            if r.stdout:
+                print(r.stdout, end="")
                 break
     return 0
 

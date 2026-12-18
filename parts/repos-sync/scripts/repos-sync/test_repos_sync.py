@@ -445,5 +445,27 @@ class UpdateRun(unittest.TestCase):
         self.assertEqual((wt / "notes.txt").read_text(), "unsaved work")
 
 
+class Board(unittest.TestCase):
+    def test_a_workspace_board_with_no_qboard_fails_and_says_so(self):
+        import contextlib
+        import io
+
+        import repos_sync
+
+        ws = pathlib.Path(tempfile.mkdtemp())
+        (ws / ".workspace/board").mkdir(parents=True)
+        out, cwd, path = io.StringIO(), os.getcwd(), os.environ["PATH"]
+        try:
+            os.chdir(ws)
+            os.environ["PATH"] = "/usr/bin:/bin"
+            with contextlib.redirect_stdout(out):
+                code = repos_sync.board()
+        finally:
+            os.chdir(cwd)
+            os.environ["PATH"] = path
+        self.assertEqual(code, 1)
+        self.assertIn("qboard is not on the PATH", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

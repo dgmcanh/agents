@@ -421,13 +421,18 @@ def main(argv):
     update(args)
     print("== cleanup ==", flush=True)
     prune("--yes")
-    if pathlib.Path(".workspace/board").is_dir():
-        print("== board ==", flush=True)
-        if not shutil.which("qboard"):
-            print("qboard is not on the PATH, so no board item was landed or compacted", flush=True)
-            return 1
-        subprocess.run(["qboard", "prs"])
-        subprocess.run(["qboard", "compact"])
+    return board()
+
+
+def board():
+    if not pathlib.Path(".workspace/board").is_dir():
+        return 0
+    print("== board ==", flush=True)
+    if not shutil.which("qboard"):
+        print("qboard is not on the PATH, so no board item was landed or compacted", flush=True)
+        return 1
+    subprocess.run(["qboard", "prs"])
+    subprocess.run(["qboard", "compact"])
     return 0
 
 
