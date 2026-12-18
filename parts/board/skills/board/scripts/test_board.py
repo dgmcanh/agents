@@ -295,6 +295,16 @@ class Rename(Case):
         self.assertFalse(os.path.exists(self.d("t", "c", "old")))
         self.no("show", "old")
 
+    def test_rename_keeps_the_proof_other_items_find_in_the_moved_folder(self):
+        self.add("t", "c", "old")
+        self.proof("t", "c", "old")
+        self.add("t", "c", "D-9", "--status", "done", "--evidence", "../old/evidence/run.md")
+        self.add("t", "c", "D-8", "--status", "done", "--evidence", "../old/evidence/run.md#case-2")
+        self.ok("rename", "old", "DPT-1")
+        self.assertEqual(self.get("D-9", "evidence"), "../DPT-1/evidence/run.md")
+        self.assertEqual(self.get("D-8", "evidence"), "../DPT-1/evidence/run.md#case-2")
+        self.ok("check")
+
     def test_rename_onto_a_taken_or_reserved_id_is_refused_and_leaves_the_item_alone(self):
         self.add("t", "c", "a")
         self.add("t", "c", "taken")

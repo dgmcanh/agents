@@ -465,12 +465,23 @@ def cmd_rename(root, conn, args):
         sys.exit(f"{new_dir}: a folder is already there")
     key = (it["topic"], it["block"], it["id"])
     jira = args.jira if args.jira is not None else it["jira"]
+    proofs = [(o, folder(root, o)) for o in boardq.items(conn) if o["evidence"]]
     with conn:
         conn.execute(
             "update item set id = ?, jira = ? where topic = ? and block = ? and id = ?", (args.new, jira, *key)
         )
         conn.execute("update log set item = ? where topic = ? and block = ? and item = ?", (args.new, *key))
         conn.execute("update item set fixes = ? where fixes = ?", (args.new, it["id"]))
+        for o, base in proofs:
+            path, hash_, frag = o["evidence"].partition("#")
+            target, mine = os.path.normpath(os.path.join(base, path)), (o["topic"], o["block"], o["id"]) == key
+            if target == old_dir or target.startswith(old_dir + os.sep):
+                target = new_dir + target[len(old_dir) :]
+            elif not mine:
+                continue
+            ev = os.path.relpath(target, new_dir if mine else base) + hash_ + frag
+            where = (o["topic"], o["block"], args.new if mine else o["id"])
+            conn.execute("update item set evidence = ? where topic = ? and block = ? and id = ?", (ev, *where))
         it["id"] = args.new
         add_log(conn, it, it["status"], it["reason"], args.owner or session() or it["owner"], f"renamed from {key[2]}")
         if os.path.isdir(old_dir):  # inside the transaction, so a failed move rolls the rows back
