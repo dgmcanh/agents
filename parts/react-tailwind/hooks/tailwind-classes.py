@@ -8,7 +8,7 @@ tailwindcss; it states the rule once per session on the first such Read. It also
 PostToolUse on Bash blocks on the lines a shell write added. Fails open on any internal error.
 """
 
-import json, os, re, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -266,6 +266,20 @@ def new_lines(before, after):
     return {n for n, l in enumerate(after.splitlines(), 1) if l.strip() and l.strip() not in old}
 
 
+def head_text(path):
+    """path's text at HEAD, or "" when git holds none."""
+    try:
+        r = subprocess.run(
+            ["git", "-C", os.path.dirname(os.path.realpath(path)), "show", f"HEAD:./{os.path.basename(path)}"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except Exception:
+        return ""
+    return r.stdout if r.returncode == 0 else ""
+
+
 def pre(data):
     ti = data.get("tool_input", {}) or {}
     path = ti.get("file_path", "")
@@ -308,7 +322,10 @@ def post(data):
             continue
         if generated(p, text):
             continue
-        reasons += refusals(p, text, added_lines(p), os.path.relpath(p, project))
+        added = added_lines(p)
+        # a line git diff shows only because it moved or was re-indented is not new
+        only = added if added is None else added & new_lines(head_text(p), text)
+        reasons += refusals(p, text, only, os.path.relpath(p, project))
     if reasons:
         print(json.dumps({"decision": "block", "reason": " ".join(reasons)}))
     return 0

@@ -157,6 +157,25 @@ class TailwindClasses(unittest.TestCase):
             self.assertIn("color: blue", bad.stderr)
             self.assertNotIn("padding", bad.stderr)
 
+    def test_a_shell_write_that_moves_old_important_passes_and_a_new_one_is_blocked(self):
+        with tempfile.TemporaryDirectory() as d:
+            git = lambda *a: subprocess.run(["git", "-C", d, *a], capture_output=True, check=True)
+            git("init", "-q")
+            css = pathlib.Path(d) / "old.css"
+            css.write_text(".btn {\n  padding: 0 !important;\n}\n")
+            git("add", "old.css")
+            git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
+            payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "cwd": d}
+            payload["tool_input"] = {"command": "cat > old.css"}
+            css.write_text(".wrap {\n  .btn {\n    padding: 0 !important;\n  }\n}\n")
+            ok = run(payload, {"CLAUDE_PROJECT_DIR": d})
+            self.assertEqual(ok.stdout.strip(), "", ok.stdout)
+            css.write_text(".wrap {\n  .btn {\n    padding: 0 !important;\n    margin: 0 !important;\n  }\n}\n")
+            bad = run(payload, {"CLAUDE_PROJECT_DIR": d})
+            self.assertEqual(json.loads(bad.stdout)["decision"], "block")
+            self.assertIn("margin", bad.stdout)
+            self.assertNotIn("padding", bad.stdout)
+
     def test_a_malformed_payload_fails_open(self):
         self.assertEqual(run("not json").returncode, 0)
 
