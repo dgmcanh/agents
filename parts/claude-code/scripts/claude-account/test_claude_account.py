@@ -178,6 +178,9 @@ class Pick(unittest.TestCase):
                 p.kill()
                 p.wait()
 
+    def test_a_limits_file_that_is_not_an_object_counts_as_no_limits_seen(self):
+        self.assertEqual(pick("[1]", limits(0, 90, week_in=5 * 86400)), "alteos")
+
     def test_a_session_that_ended_no_longer_holds_room(self):
         h = with_limits(limits(34, 50, week_in=86400), limits(0, 50, week_in=5 * 86400))
         for _ in range(3):

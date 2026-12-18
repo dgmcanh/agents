@@ -151,9 +151,9 @@ class Drive(unittest.TestCase):
         self.assertIn("first=alteos", out("screen", "pc-acct"))
         run("stop", "pc-acct")
 
-    def test_move_resumes_the_same_session_under_the_same_name_on_the_launchers_pick(self):
+    def test_move_resumes_the_same_session_under_the_same_name_and_arguments_on_the_launchers_pick(self):
         exe(FAKE / "launch", '#!/bin/sh\necho first=$1\n[ "$1" = alteos ] && shift\nexec claude "$@"\n')
-        start("pc-move", "--account", "alteos", CLAUDE_LAUNCHER=str(FAKE / "launch"))
+        start("pc-move", "--account", "alteos", "--add-dir", "/tmp/a $HOME b", CLAUDE_LAUNCHER=str(FAKE / "launch"))
         sid = re.search(r"--session-id (\S+)", out("screen", "pc-move")).group(1)
         r = run("move", "pc-move")
         time.sleep(1)
@@ -161,8 +161,17 @@ class Drive(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("first=-n", after)
         self.assertIn(f"-n pc-move --resume {sid} ", after)
+        self.assertIn("--add-dir /tmp/a $HOME b", after)
         self.assertIn("pc-move alive", listed())
         run("stop", "pc-move")
+
+    def test_a_peer_never_carries_the_handoff_token_of_the_cc_session_that_started_it(self):
+        exe(FAKE / "launch-env", '#!/bin/sh\necho "token=${CC_HANDOFF:-none}"\nexec claude "$@"\n')
+        # the tmux server keeps the environment of the start that made it
+        subprocess.run(["tmux", "-L", SOCK, "kill-server"], capture_output=True)
+        start("pc-token", CLAUDE_LAUNCHER=str(FAKE / "launch-env"), CC_HANDOFF="parent-token")
+        self.assertIn("token=none", out("screen", "pc-token"))
+        run("stop", "pc-token")
 
 
 class Hook(unittest.TestCase):

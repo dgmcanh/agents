@@ -69,7 +69,8 @@ def hook(*args):
 
 def claude_cmd(name, o, env=(), flags=()):
     """The peer's command line: the caller's account, its name, a fresh session id, the options, then flags."""
-    cmd = ["env", "-u", "CLAUDE_CODE_CHILD_SESSION"]
+    # CC_HANDOFF is the token of the cc session above: a peer's limit must not hand its session to that terminal
+    cmd = ["env", "-u", "CLAUDE_CODE_CHILD_SESSION", "-u", "CC_HANDOFF"]
     for var in ("PEERCTL_HOOK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER"):
         if val := os.environ.get(var):
             cmd.append(f"{var}={val}")
@@ -116,14 +117,19 @@ def move(name):
     """Restart a live peer with --resume of its session, through the launcher with no pinned account."""
     if state(name) != "alive":
         sys.exit(f"{name}: no live peer")
-    # tmux prints the start command wrapped in one pair of quotes
-    cmd = shlex.split(shlex.split(tmux("display", "-p", "-t", win(name), "#{pane_start_command}").stdout)[0])
+    # pane_start_command comes back with tmux's own escaping, so the window keeps the command as given
+    saved = tmux("show-options", "-wqv", "-t", win(name), "@peer-cmd").stdout.strip()
+    if not saved:
+        sys.exit(f"{name}: started before peerctl kept its command; stop it and start it again")
+    cmd = shlex.split(saved)
     cwd = tmux("display", "-p", "-t", win(name), "#{pane_current_path}").stdout.strip()
     k = next(i for i, a in enumerate(cmd) if a in ("--session-id", "--resume"))
     cmd[k] = "--resume"
-    n = cmd.index("-n")
-    launcher = next(i for i, a in enumerate(cmd) if i > 2 and "=" not in a)
-    del cmd[launcher + 1 : n]
+    # past env's -u pairs and VAR=value words sits the launcher; a pinned account follows it, before -n
+    i = 1
+    while cmd[i] == "-u" or "=" in cmd[i]:
+        i += 2 if cmd[i] == "-u" else 1
+    del cmd[i + 1 : cmd.index("-n")]
     stop(name)
     open_window(name, cwd, cmd)
 
@@ -138,6 +144,7 @@ def open_window(name, cwd, cmd):
     if state(name) == "dead":
         tmux("kill-window", "-t", win(name))
     tmux("new-window", "-d", "-t", f"={SESSION}", "-n", name, "-c", cwd, shlex.join(cmd))
+    tmux("set-option", "-w", "-t", win(name), "@peer-cmd", shlex.join(cmd))
     # with nobody attached, the next attach lands on this peer; an attached person keeps their window
     if not tmux("list-clients", "-t", f"={SESSION}", check=False).stdout.strip():
         tmux("select-window", "-t", win(name))

@@ -51,16 +51,21 @@ def config_dir(account):
 
 def limits(account):
     try:
-        return json.loads((config_dir(account) / "state/rate-limits.json").read_text())
+        d = json.loads((config_dir(account) / "state/rate-limits.json").read_text())
     except OSError, ValueError:
         return None
+    return d if isinstance(d, dict) else None
+
+
+def until(account, name):
+    try:
+        return int((config_dir(account) / name).read_text().strip())
+    except OSError, ValueError:
+        return 0
 
 
 def disabled(account, now):
-    try:
-        return int((config_dir(account) / "disabled-until").read_text().strip()) > now
-    except OSError, ValueError:
-        return False
+    return until(account, "disabled-until") > now
 
 
 def used(account, now):
@@ -75,16 +80,20 @@ def recent(account, now):
     """Live sessions the launcher started on the account in the last RECENT seconds; dead ones are cleared."""
     n = 0
     for f in (config_dir(account) / "launched").glob("*"):
-        if not (f.name.isdigit() and alive(int(f.name))):
-            f.unlink(missing_ok=True)
-        elif now - f.stat().st_mtime < RECENT:
-            n += 1
+        try:
+            if not (f.name.isdigit() and alive(int(f.name))):
+                f.unlink(missing_ok=True)
+            elif now - f.stat().st_mtime < RECENT:
+                n += 1
+        except FileNotFoundError:
+            continue
     return n
 
 
 def room(account, now):
     five, week, _ = used(account, now)
-    return five + FIVE_COST * (recent(account, now) + 1) < 100 and week < WEEK_CAP
+    blocked = until(account, "state/limit-until") > now
+    return not blocked and five + FIVE_COST * (recent(account, now) + 1) < 100 and week < WEEK_CAP
 
 
 def need(account, now):
@@ -95,6 +104,8 @@ def need(account, now):
 
 def score(account, now):
     """Sessions left in the tighter window, or minus the seconds until a blocked one frees; 99 with no state file."""
+    if (hit := until(account, "state/limit-until")) > now:
+        return now - hit
     d = limits(account)
     if not d:
         return 99

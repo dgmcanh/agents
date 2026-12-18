@@ -1,4 +1,5 @@
-"""Critical paths of the limit-handoff hook on scratch homes. Run: uv run test_limit_handoff.py"""
+"""Critical paths of a usage limit, end to end on scratch homes: cc starts the launcher, a stub claude fires the real
+limit-handoff hook, and the test reads which account each start got. Run: uv run test_limit_handoff.py"""
 
 import json
 import os
@@ -8,53 +9,85 @@ import tempfile
 import time
 import unittest
 
-HOOK = pathlib.Path(__file__).with_name("limit-handoff.py")
+HERE = pathlib.Path(__file__).parent
+HOOK = HERE / "limit-handoff.py"
+LAUNCHER = HERE.parent / "claude-account/claude-account"
+CC = HERE.parent.parent / "shell/claude-code.zsh"
+# the first start meets the limit: it fires the hook as Claude Code would, then waits WAIT seconds before it exits
+CLAUDE = f"""#!/bin/sh
+echo "${{CLAUDE_CONFIG_DIR:-alteos}} $*" >> "$HOME/calls"
+if [ -n "$LIMIT_TEXT" ] && [ ! -f "$HOME/fired" ]; then
+  touch "$HOME/fired"
+  printf '{{"session_id":"s-1","error":"rate_limit","last_assistant_message":"%s"}}' "$LIMIT_TEXT" | python3.14 {HOOK}
+  [ -z "$WAIT" ] || sleep "$WAIT"
+fi
+"""
 
 
-def fire(text, limits=None, token="t1"):
-    """(the account's limits after the hook, the handed-off session id or None) for one StopFailure."""
-    h = pathlib.Path(tempfile.mkdtemp())
-    state = h / ".claude/state/rate-limits.json"
-    if limits:
-        state.parent.mkdir(parents=True)
-        state.write_text(json.dumps(limits))
-    env = {**os.environ, "HOME": str(h), "CC_HANDOFF": token}
-    env.pop("CLAUDE_CONFIG_DIR", None)
-    if not token:
-        env.pop("CC_HANDOFF")
-    event = {"session_id": "s-1", "error": "rate_limit", "last_assistant_message": text}
-    subprocess.run(["python3.14", str(HOOK)], input=json.dumps(event), env=env, text=True, check=True)
-    handoff = h / ".claude/handoff" / str(token)
-    return (
-        json.loads(state.read_text()) if state.exists() else None,
-        handoff.read_text().strip() if token and handoff.exists() else None,
-    )
+def limits(five, week, five_in=3600, week_in=86400):
+    t = int(time.time())
+    return {"five_hour": five, "five_resets_at": t + five_in, "seven_day": week, "seven_resets_at": t + week_in}
 
 
-class Handoff(unittest.TestCase):
+class Limit(unittest.TestCase):
     def setUp(self):
-        self.later = int(time.time()) + 3600
-        self.seen = {"five_hour": 60, "five_resets_at": self.later, "seven_day": 40, "seven_resets_at": self.later * 2}
+        self.h = pathlib.Path(tempfile.mkdtemp())
+        (self.h / "bin").mkdir()
+        (self.h / "bin/claude").write_text(CLAUDE)
+        (self.h / "bin/claude").chmod(0o755)
+        # alteos's week resets first, so it is picked first
+        self.state(".claude", limits(10, 50, week_in=86400))
+        self.state(".claude-ab1", limits(10, 50, week_in=5 * 86400))
 
-    def test_a_session_limit_marks_the_5_hour_window_full_until_its_reset_and_hands_the_session_to_cc(self):
-        limits, sid = fire("You've hit your session limit · resets 3:45pm", self.seen)
-        self.assertEqual((limits["five_hour"], limits["five_resets_at"], limits["seven_day"]), (100, self.later, 40))
-        self.assertEqual(sid, "s-1")
+    def state(self, d, value):
+        (self.h / d / "state").mkdir(parents=True, exist_ok=True)
+        (self.h / d / "state/rate-limits.json").write_text(json.dumps(value))
 
-    def test_a_weekly_limit_marks_the_week_full(self):
-        limits, _ = fire("You've hit your weekly limit · resets Dec 23", self.seen)
-        self.assertEqual((limits["five_hour"], limits["seven_day"]), (60, 100))
+    def env(self, text, **extra):
+        e = {**os.environ, "HOME": str(self.h), "PATH": f"{self.h / 'bin'}:{os.environ['PATH']}", "LIMIT_TEXT": text}
+        for k in ("CLAUDE_CONFIG_DIR", "CC_HANDOFF"):
+            e.pop(k, None)
+        return e | extra
 
-    def test_a_throttle_below_the_limits_changes_nothing_and_hands_nothing_over(self):
-        self.assertEqual(fire("API Error: Rate limit reached", self.seen), (self.seen, None))
+    def cc(self, text, *args, **extra):
+        """The account of each start a `cc` run made, then of one later start, after the status line rewrote alteos's
+        limits to a quiet 10%."""
+        script = f"source {CC}; CLAUDE_LAUNCHER={LAUNCHER}; cc {' '.join(args)}"
+        subprocess.run(["zsh", "-fc", script], env=self.env(text, **extra), capture_output=True, timeout=30)
+        return self.starts(), self.next_pick()
+
+    def starts(self):
+        lines = (self.h / "calls").read_text().splitlines()
+        return [line.replace(f"{self.h}/.claude-ab1", "ab1").strip() for line in lines]
+
+    def next_pick(self):
+        self.state(".claude", limits(10, 50, week_in=86400))
+        subprocess.run([str(LAUNCHER)], env=self.env(""), capture_output=True)
+        return self.starts()[-1]
+
+    def test_a_session_limit_resumes_the_session_on_the_other_account_and_keeps_the_limited_one_out(self):
+        got = self.cc("You've hit your session limit · resets 3:45pm")
+        self.assertEqual(got, (["alteos", "ab1 --resume s-1"], "ab1"))
+
+    def test_a_model_limit_that_never_shows_in_the_limits_still_keeps_the_account_out(self):
+        got = self.cc("You've hit your Opus limit · resets Dec 23")
+        self.assertEqual(got, (["alteos", "ab1 --resume s-1"], "ab1"))
+
+    def test_a_throttle_below_the_limits_hands_nothing_over_and_blocks_nothing(self):
+        self.assertEqual(self.cc("API Error: Rate limit reached"), (["alteos"], "alteos"))
 
     def test_a_plain_rate_limit_error_while_the_limits_show_a_full_window_hands_the_session_over(self):
-        full = self.seen | {"five_hour": 100}
-        self.assertEqual(fire("API Error: Rate limit reached", full), (full, "s-1"))
+        self.state(".claude", limits(100, 50, week_in=86400))
+        got = self.cc("API Error: Rate limit reached", "alteos")
+        self.assertEqual(got, (["alteos", "ab1 --resume s-1"], "ab1"))
 
-    def test_a_session_cc_did_not_start_only_marks_the_limit(self):
-        limits, sid = fire("You've hit your session limit · resets 3:45pm", None, token=None)
-        self.assertEqual((limits["five_hour"], sid), (100, None))
+    def test_a_session_that_exits_after_its_limit_reset_is_not_resumed(self):
+        self.state(".claude", limits(10, 50, five_in=2, week_in=86400))
+        self.assertEqual(self.cc("You've hit your session limit · resets 3:45pm", WAIT="3")[0], ["alteos"])
+
+    def test_a_session_cc_did_not_start_hands_nothing_over_but_keeps_the_limited_account_out(self):
+        subprocess.run([str(LAUNCHER)], env=self.env("You've hit your session limit · resets 3:45pm"))
+        self.assertEqual((list((self.h / ".claude").glob("handoff/*")), self.next_pick()), ([], "ab1"))
 
 
 if __name__ == "__main__":
