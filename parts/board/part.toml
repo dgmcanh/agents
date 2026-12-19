@@ -1,11 +1,11 @@
 name = "board"
-version = "3.0.1"
+version = "3.0.2"
 model = "claude-opus-5-5"
 description = "The work board on qboard: its rule, the gate on edits in a ticket's tree and on shell writes under a source tree, and the intake of reported issues"
 needs = ["python-uv", "core"]
 tools = ["qboard"]
 test = "sh hooks/tests/test_shell_gate.sh"
-docs = ["docs/board-reference.md", "docs/board"]
+docs = ["docs/board"]
 
 [[skill]]
 path = "skills/intake"

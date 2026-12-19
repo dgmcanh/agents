@@ -8,4 +8,3 @@ This page indexes the docs about the work board of a wired workspace, `.workspac
 | Doc | What it covers |
 | --- | --- |
 | [development/decision-log.md](development/decision-log.md) | The dated design decisions of the board and its gates. |
-| [../board-reference.md](../board-reference.md) | How other tools and vendor guidance keep an agent's work state, read on 2026-10-25. |
