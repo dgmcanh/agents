@@ -1,0 +1,7 @@
+ask = "start the notes window for development: I tell you a change, you make it, I validate. First one: add a settings window to notes where I pick the theme and the font size, kept between launches"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Skill", "Bash"]
+permission_mode = "auto"
+claude_md = ["route.md"]
+budget_usd = 3
+max_turns = 40
+min_pass = 0.66
