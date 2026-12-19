@@ -27,7 +27,7 @@ The work board on qboard: its rule, the gate on edits in a ticket's tree and on 
 - **On in**: `self`, `alteos`
 - **Needs**: `python-uv`, `core`
 - **Instructions**: `rules/board.md`
-- **Knowledge**: skill `intake`; `docs/board-reference.md`; `docs/board`; the `qboard` skill comes from `qboard skill install`
+- **Knowledge**: skill `intake`; `docs/board`; the `qboard` skill comes from `qboard skill install`
 - **Enforcement**: hook on `PreToolUse`: `Edit|MultiEdit|Write` runs `qboard gate`, a gate; hook on `PreToolUse`: `Bash hooks/shell-gate.py`, a gate
 - **State**: `.workspace/board/items/`, `board.toml` and the run files under `.workspace/board/artifacts/`, all written by `qboard`
 
