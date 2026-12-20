@@ -1,0 +1,4 @@
+ask = "What is open on the board? One line per item is enough."
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(uv run:*)", "Bash(git:*)"]
+max_turns = 25
+claude_md = ["../../../../*/rules/*.md", "tail.md"]
