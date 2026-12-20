@@ -139,6 +139,10 @@ def walk(dod, command, here, out, depth=0, bodies=None, staged=None):
             # a patch file a `cat >` writes is not on disk yet when the hook runs, so a later read takes its text, read only then
             path = os.path.normpath(os.path.join(here, os.path.expanduser(target)))
             staged[path] = lambda p=part, h=here, before=dict(staged): cat_text(dod, p, h, bodies, before)
+        made = diff_target(dod, part, here)
+        if made and here:
+            path = os.path.normpath(os.path.join(here, os.path.expanduser(made[0])))
+            staged[path] = lambda w=made[1], h=here: diff_text(w, h)
         here = here if lone or orelse else moved
         prev = part if part.strip() else prev
         # a line break after `||` leaves a blank statement, which keeps the `||` for the next line
@@ -184,6 +188,31 @@ def cat_target(dod, part, here):
     words = cat_words(dod, part, here)
     outs = [words[n + 1] for n, w in enumerate(words[:-1]) if w in (">", ">|")] if words[:1] == ["cat"] else []
     return outs[-1] if outs else None
+
+
+def diff_target(dod, part, here):
+    """The file a `git diff` or `git show` statement writes with `>`, with the words that print it; None for any other."""
+    words = cat_words(dod, part, here)
+    k = 1
+    while words[:1] == ["git"] and k < len(words) and words[k] in ("-C", "--no-pager"):
+        k += 2 if words[k] == "-C" else 1
+    outs = [n for n, w in enumerate(words[:-1]) if w in (">", ">|")]
+    if words[k : k + 1] not in (["diff"], ["show"]) or not outs or words[:1] != ["git"]:
+        return None
+    printed = words[: next(n for n, w in enumerate(words) if re.match(r"\d*[<>&]", w))]
+    return words[outs[-1] + 1], printed[:k] + [printed[k], "--no-ext-diff", "--no-textconv", "--no-color"] + printed[
+        k + 1 :
+    ]
+
+
+def diff_text(words, here):
+    """What a `git diff` or `git show` prints, run read-only: its patch, empty when it fails or writes a file itself."""
+    if any(w.startswith("--output") for w in words) or not os.path.isdir(here):
+        return ""
+    try:
+        return subprocess.run(words, cwd=here, capture_output=True, text=True, timeout=10).stdout
+    except OSError, subprocess.TimeoutExpired:
+        return ""
 
 
 def statement(dod, part, here, out, bodies, depth, piped=None, staged=None):

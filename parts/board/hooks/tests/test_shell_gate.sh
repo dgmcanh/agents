@@ -247,6 +247,13 @@ for c in "perl -pi -e 's/x/y/' ~/a.ts" "echo x > ~/a.ts" "sed -i '' s/x/y/ ~/a.t
   "python3 -c \"import os; open(os.path.expanduser('~/a.ts'), 'w').write('x')\""; do
   ok "$(HOME=$WS/source/repo bgate "$c" "$T/other" | grep -c deny)" "1" "a source path under ~ is refused from outside the tree: \`$c\`"
 done
+D=$WS/source/diffed; git init -q "$D"; printf 'x\n' > "$D/d.ts"; git -C "$D" add d.ts
+git -C "$D" -c user.name=t -c user.email=t@t commit -qm d; printf 'y\n' > "$D/d.ts"; printf -- '--- a/n.txt\n+++ b/n.txt\n@@ -1 +1 @@\n-a\n+b\n' > "$T/stale.patch"
+for c in "git diff d.ts > $T/d.patch && git apply -R $T/d.patch" "F=d.ts && git diff \$F > $T/d2.patch && git apply -R $T/d2.patch" \
+  "git diff > $T/stale.patch; git apply -R $T/stale.patch" "git show HEAD > $T/s.patch && git apply $T/s.patch"; do
+  ok "$(bgate "$c" "$D" | grep -c deny)" "1" "a patch a git diff or git show writes earlier in the command is read: \`$c\`"
+done
+ok "$(bgate "git diff > $T/c.patch && git apply --check $T/c.patch" "$D" | grep -c deny)" "0" "a git diff patch only checked writes nothing"
 rm "$WS/source/plain/only.patch"; mkdir -p "$T/lib/three.js"
 bgate "git -C" "$WS/source/repo" > /dev/null; bgate "patch -p1 -i $T/code.patch -o" "$WS/source/repo" > /dev/null
 mkfifo "$T/fifo"; s=$(date +%s); bgate "cat $T/fifo | grep x" "$WS/source/repo" > /dev/null; rm "$T/fifo"
