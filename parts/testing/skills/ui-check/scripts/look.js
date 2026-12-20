@@ -337,6 +337,84 @@
       if (![a, b].some((x) => seen(x, ground))) continue
       say('notch', 'bad', b.el, { with: path(a.el), axis: up ? 'y' : 'x', ends: ends.filter(Boolean) }, `two rounded boxes touch with no gap, so the ground shows as a notch at the ${ends.filter(Boolean).join(' and ')} of the join; give them a gap, or square the corners that meet`)
     }
+    const SIDES = ['Top', 'Right', 'Bottom', 'Left']
+    const widths = (c) => SIDES.map((s) => (c[`border${s}Style`] === 'none' ? 0 : px(c[`border${s}Width`])))
+    const drawn = (el) => { const p = paint(el); return !!(p.edge || p.fill) || widths(cs(el)).some((w) => w > 0) }
+    const plain = (el) => el === de || el === document.body || el.matches(INTERACTIVE)
+    // a row of a list, lit or picked, is no card
+    const ROWS = 'label, li, tr, td, [role=option], [role=row], [role=treeitem], [role=listitem], [role=menuitem]'
+    const shape = (k) => { const r = rect(k); return `${k.tagName} ${Math.round(r.width)} ${Math.round(r.height)}` }
+    const groups = new Map()
+    const litRow = (el) => {
+      const p = el.parentElement
+      if (!p) return false
+      if (!groups.has(p)) {
+        const g = new Map()
+        for (const k of [...p.children].filter(inFlow)) { const s = shape(k); g.has(s) ? g.get(s).push(k) : g.set(s, [k]) }
+        groups.set(p, g)
+      }
+      const rows = groups.get(p).get(shape(el)) || []
+      return rows.length >= 2 && !rows.every(drawn)
+    }
+    const fields = new Set([...document.querySelectorAll(CONTROL)].map((x) => boxOf(x)))
+    const cardSet = new Set(all.filter((el) => {
+      const r = rect(el), c = cs(el)
+      if (r.width < 120 || r.height < 32 || plain(el) || el.matches(ROWS) || fields.has(el)) return false
+      const p = paint(el)
+      return !!(p.edge || p.fill) && (CORNERS.some((k) => px(c[k]) >= 2) || widths(c).every((w) => w > 0)) && !litRow(el)
+    }))
+    for (const el of cardSet) {
+      let up = el.parentElement
+      while (up && !cardSet.has(up)) up = up.parentElement
+      if (up) say('card-in-card', 'bad', el, { outer: path(up) }, `a card with its own edge or fill sits inside the card ${path(up)}; drop the inner edge and fill, or give it the outer card's colour`)
+    }
+    for (const el of all) {
+      const c = cs(el), r = rect(el), w = widths(c)
+      if (plain(el) || r.width < 24 || r.height < 16) continue
+      const thick = Math.max(...w), thin = Math.min(...w), sides = w.filter((x) => x > 0).length
+      if (r.width >= 48 && thick >= 3 && ((thin > 0 && thick >= 2 * thin) || (sides === 1 && CORNERS.some((k) => px(c[k]) >= 2) && paint(el).fill))) say('edge-bar', 'bad', el, { widths: w }, `one edge of the box is a ${thick}px bar over ${thin}px on the others; a card takes one even border, and its colour goes on the label, an icon or the fill`)
+      const pad = SIDES.map((s) => px(c[`padding${s}`]))
+      const framed = paint(el).fill || w.every((x) => x > 0)
+      if (!el.matches(BOXY) && framed && contentBox(el) && pad[0] > 0 && pad[2] > 0 && Math.abs(pad[0] - pad[2]) > 1) say('padding-asymmetry', 'bad', el, { top: pad[0], bottom: pad[2] }, `the box pads ${pad[0]}px at the top and ${pad[2]}px at the bottom; a box pads its top and its bottom the same`)
+      const kids = [...el.children].filter(inFlow), rs = kids.map(rect)
+      const row = kids.length >= 2 && rs.every((k) => Math.abs((k.top + k.bottom) / 2 - (rs[0].top + rs[0].bottom) / 2) <= 2)
+      const boxes = row ? kids.filter((k) => k.matches(BOXY) && drawn(k) && rect(k).height >= 16) : []
+      if (boxes.length >= 2 && !boxes.every(isValue) && spread(boxes.map((k) => rect(k).height)) > 1) say('uneven-heights', 'bad', el, { heights: boxes.map((k) => Math.round(rect(k).height)) }, `boxes on one line are ${boxes.map((k) => Math.round(rect(k).height)).join(', ')}px tall; boxed elements on one line take one height`)
+    }
+    for (const [bar, els] of bars) {
+      // the parts of a joined group are one control, read by joined-end
+      const boxedActs = els.filter((el) => !isValue(el) && drawn(el)), touch = (a, b) => { const p = rect(a), q = rect(b); return Math.abs(p.right - q.left) <= 1 || Math.abs(q.right - p.left) <= 1 }
+      const acts = boxedActs.filter((el) => !boxedActs.some((o) => o !== el && touch(el, o))).map((el) => ({ el, c: cs(el), ...paint(el) }))
+      const rad = (x) => Math.round(radius(x.c, rect(x.el)))
+      // buttons of one fill and one text colour are one variant, so their edges match; a step under 24 in every channel is the same edge to the eye
+      const far = (p, q) => [0, 1, 2].some((i) => Math.abs(p[i] - q[i]) >= 24)
+      const drift = acts.filter((x) => x.edge && acts.some((o) => o.edge && alike(o.fill, x.fill) && alike(rgb(o.c.color), rgb(x.c.color)) && far(o.edge, x.edge)))
+      if (acts.length >= 2 && (spread(acts.map(rad)) > 1 || drift.length)) say('sibling-drift', 'bad', bar, { buttons: acts.map((x) => ({ where: path(x.el), radius: rad(x), edge: x.edge && hex(x.edge) })) }, `the buttons of one bar are drawn more than one way: corners ${[...new Set(acts.map(rad))].join(', ')}px${drift.length ? `, edges ${[...new Set(drift.map((x) => hex(x.edge)))].join(', ')} on one fill` : ''}; copy the corner and the edge of the button beside it`)
+    }
+    // a scroller's bar sits on the edge of its frame: the window, a dialog, a popover or the painted pane around it
+    for (const s of all) {
+      if (s === de || s === document.body || !/auto|scroll/.test(cs(s).overflowY) || s.clientHeight < 48 || s.scrollHeight <= s.clientHeight + 1 || paint(s).edge || paint(s).fill) continue
+      const open = { top: true, right: true, bottom: true, left: true }
+      let a = s, frame = null
+      while (a.parentElement && a.parentElement !== de) {
+        const p = a.parentElement, ar = rect(a)
+        // a fixed or absolute bar beside the scroller holds that side too
+        for (const k of [...p.children].filter((x) => x !== a && visible(x)).map(rect).filter((k) => k.width > 0 && k.height > 0)) {
+          if (k.bottom <= ar.top + 1) open.top = false
+          if (k.top >= ar.bottom - 1) open.bottom = false
+          if (k.right <= ar.left + 1) open.left = false
+          if (k.left >= ar.right - 1) open.right = false
+        }
+        a = p
+        if (a === document.body || a.matches('dialog, [role=dialog], [popover]') || /auto|scroll/.test(cs(a).overflowY) || paint(a).edge || paint(a).fill) { frame = a; break }
+      }
+      if (!frame || (frame === document.body && rect(s).height < innerHeight / 2)) continue
+      const win = frame === document.body, fr = win ? { top: 0, left: 0, right: de.clientWidth, bottom: innerHeight } : rect(frame), sr = rect(s)
+      const inner = win ? [0, 0, 0, 0] : widths(cs(frame))
+      const gap = { top: sr.top - fr.top - inner[0], right: fr.right - inner[1] - sr.right, bottom: fr.bottom - inner[2] - sr.bottom, left: sr.left - fr.left - inner[3] }
+      const off = Object.entries(gap).filter(([k, v]) => open[k] && v > 1).map(([k, v]) => [k, Math.round(v)])
+      if (off.length) say('scrollbar-inset', 'bad', s, { frame: win ? 'window' : path(frame), gaps: Object.fromEntries(off) }, `the scroller stops ${off.map(([k, v]) => `${v}px from the ${k}`).join(', ')} of its ${win ? 'window' : 'frame'}, so the bar sits short of the edge; move that padding or cap inside the scroller`)
+    }
     return { url: location.href, viewport: `${innerWidth}×${innerHeight}`, coarse, dark: matchMedia('(prefers-color-scheme: dark)').matches, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, count: f.length, findings: f }
   }
 

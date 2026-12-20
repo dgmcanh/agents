@@ -142,10 +142,16 @@ class Look(unittest.TestCase):
 
     def test_composition_kinds_are_found_and_no_c_row_fires(self):
         load("compose.html")
-        kinds = ("mixed-controls", "notch", "cramped", "joined-end", "joined-strength")
+        kinds = ("mixed-controls", "notch", "cramped", "joined-end", "joined-strength", "card-in-card", "edge-bar")
+        kinds += ("padding-asymmetry", "uneven-heights", "sibling-drift", "scrollbar-inset")
         found = ev("JSON.stringify(look({ coarse: false }))")["findings"]
         self.assertEqual({f["kind"] for f in found if f["kind"] in kinds}, set(kinds))
         self.assertFalse([f["where"] for f in found if "#c-" in f["where"]])
+        rows = {("card-in-card", "#d-incard"), ("edge-bar", "#d-edgebar"), ("padding-asymmetry", "#d-pad")}
+        rows |= {("uneven-heights", "#d-heights"), ("sibling-drift", "#d-drift"), ("sibling-drift", "#d-edgedrift")}
+        rows |= {("scrollbar-inset", "#d-scroll"), ("edge-bar", "#d-onebar")}
+        new = {kind for kind, _ in rows}
+        self.assertEqual({(f["kind"], f["where"].split(" ")[0]) for f in found if f["kind"] in new}, rows)
 
     def test_diff_names_a_change_with_no_transition_and_spares_a_transitioned_one(self):
         load("dirty.html")

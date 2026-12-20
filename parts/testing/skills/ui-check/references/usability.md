@@ -20,6 +20,7 @@ The table sets these rules:
 
 - **What comes first on the screen answers the top task's question.** On a monitoring screen that question is "is there anything for me to do?", so it opens with that count, and the list is sorted by need, never by name or id.
 - **Every control serves a task.** Cut a control that serves none. Do not show a field the person never decides on, such as an engine, a mode nobody switches, or an internal id.
+- **Every container serves a task too.** Add no wrapper card, section, collapsible, switch per row or Open button unless a task in the table needs it: an item opens on a click on the item.
 - **The words are the person's.** Never show an API field name, a code or an internal id as a label. A mark that carries meaning, such as a dot, a colour or an icon, gets a label or a legend the person can see without hovering.
 
 ## Defaults
@@ -41,7 +42,7 @@ The table sets these rules:
 - **Confirm in proportion to the harm.** A low-impact action takes no dialog, and offers an undo where one is possible. A moderate one takes a dialog that says what will happen. A high-impact one takes the resource's name typed in.
 - **A destructive or irreversible action says so in its dialog, and its button names the action and its object** ("Skip 3 messages", never "OK"). A choice that deletes data is never a bare checkbox.
 - **A bulk action works on items the person can see and pick.** Rows carry a checkbox, and the bulk actions act on the picked rows. Before an action on a whole group is confirmed, show what is in the group: its count and why its items are there.
-- **Row actions go in a "…" menu at the end of the row**, and the same menu opens on a right click. The most common action may also sit on the row.
+- **Row actions go in a "…" menu at the end of the row**, and the same menu opens on a right click. The most common actions may also sit on the row, as icon buttons shown while the row is hovered or focused, and always under `(hover: none)`, where no hover can show them; adding or removing a list item is such a button, never a switch.
 - **One decision has one entry point.** Actions that are alternatives in one decision share a single button that opens the choice. They are not sibling buttons.
 
 ## Structure

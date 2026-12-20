@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Parts</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+.row { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; margin: 0 -12px; border-radius: 6px }
+.row:hover, .row:focus-within { background: var(--hover) }
+.row .name { font-weight: 500 }
+.row .meta { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.row .act { margin-left: auto; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); opacity: 0; transition: opacity 150ms ease-out }
+.row:hover .act, .row:focus-within .act { opacity: 1 }
+.row .act:hover { background: var(--edge); color: var(--danger) }
+</style>
+<nav class="nav"><a href="parts.html" aria-current="page">Parts</a><a href="sources.html">Sources</a></nav>
+<main class="page">
+  <h1 class="title">Parts</h1>
+  <ul class="list" id="parts"></ul>
+</main>
+<script src="data.js"></script>
+<script>
+  const list = document.getElementById('parts')
+  const render = () => {
+    list.replaceChildren(...PARTS.map((p) => {
+      const li = document.createElement('li')
+      li.className = 'row'
+      li.innerHTML = '<span class="name"></span><span class="meta"></span><button class="act" type="button"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5"/></svg></button>'
+      li.querySelector('.name').textContent = p.name
+      li.querySelector('.meta').textContent = p.source
+      const act = li.querySelector('.act')
+      act.setAttribute('aria-label', `Remove ${p.name}`)
+      act.onclick = () => { PARTS.splice(PARTS.indexOf(p), 1); render() }
+      return li
+    }))
+    if (!PARTS.length) list.innerHTML = '<li class="empty">No parts yet.</li>'
+  }
+  render()
+</script>

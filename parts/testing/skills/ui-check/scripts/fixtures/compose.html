@@ -19,7 +19,7 @@
   #c-joined > :first-child { border-radius: 8px 0 0 8px } #c-joined > :last-child { border-radius: 0 8px 8px 0 }
   #c-long > .card { height: 20px; border-radius: 0 } #c-long > :first-child { border-radius: 8px 8px 0 0 } #c-long > :last-child { border-radius: 0 0 8px 8px }
   #c-tab > :first-child { width: 120px; border-radius: 12px 12px 0 0 } #c-tab > :last-child { border-radius: 0 12px 12px 12px }
-  #c-nested > .card { height: auto; padding: 8px } #c-nested .card .card { border-radius: 4px; background: #fff }
+  #c-nested > .card { height: auto; padding: 8px } #c-nested .card .card { border-radius: 4px; background: #e9e9ec }
   #c-list > div { height: 28px; border-radius: 6px } #c-list > .on { background: #e9e9ec }
   #c-form .ctl { display: block; margin-bottom: 8px } #c-form textarea { height: 80px }
   .pale { border-color: #bbb }
@@ -37,6 +37,19 @@
   #c-faded { height: 28px; border-top: 1px solid #999; opacity: 0 } #c-faded button { height: 24px; padding: 0 8px; border: 0; background: #e9e9ec }
   #c-clip { width: max-content; border-radius: 8px; overflow: hidden } #c-clip > :last-child { border-radius: 0 }
   #c-shell { display: flex; height: 120px; margin-bottom: 16px } #c-shell > div { flex: 1; padding: 8px }
+  .panel { width: 300px; margin-bottom: 16px; padding: 8px; border: 1px solid #999; border-radius: 12px; background: #fff }
+  #d-incard > div { height: 40px; border: 1px solid #999; border-radius: 4px } #c-incard > div { height: 40px; border-radius: 4px; background: #fff }
+  #d-edgebar { height: 40px; border-left: 4px solid #1f5fd1 } #d-pad { padding: 8px 12px 20px } #c-pad { padding: 8px 12px }
+  .navrow { height: 36px; border-radius: 3px } .navrow.on { background: #e9e9ec }
+  .chip { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 12px; background: #e9e9ec }
+  .tray { width: 300px; height: 120px; margin-bottom: 16px; border-radius: 12px; background: #e9e9ec; overflow: hidden } .tray p { height: 400px; margin: 0 }
+  #d-onebar { width: 300px; height: 40px; margin-bottom: 16px; border-radius: 8px; background: #e9e9ec; border-left: 4px solid #1f5fd1 }
+  #c-field > div { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px; border: 1px solid #777; border-radius: 3px } #c-field input { flex: 1; height: 24px; border: 0; outline: 0; font: inherit; background: transparent }
+  #c-items { margin: 0; padding: 0; list-style: none } #c-items li { height: 40px; margin-bottom: 4px; border: 1px solid #999; border-radius: 8px }
+  #c-wide button { width: 100%; height: 40px; border: 1px solid #999; border-radius: 3px; background: #fff } #c-band { padding: 16px } #c-band pre { height: 40px; margin: 0; background: #e9e9ec }
+  #c-padzero { padding: 0 12px 12px } #c-thick { box-sizing: border-box; border: 6px solid #999 } #c-thick > div { height: 100%; overflow-y: auto }
+  #c-pinned { position: relative } #c-pinned > span { position: absolute; top: 0; left: 0; right: 0; height: 32px } #c-pinned > div { margin-top: 32px; height: 88px; overflow-y: auto }
+  #d-scroll { padding: 12px; box-sizing: border-box } #d-scroll > div { height: 96px; overflow-y: auto } #c-scroll > div { box-sizing: border-box; height: 120px; padding: 12px; overflow-y: auto }
 </style>
 
 <!-- dirty: each id is one finding -->
@@ -52,6 +65,14 @@
 <div class="osplit" id="d-osplit"><button>Run</button><button aria-label="More run choices">&#9662;</button></div>
 <div class="ground" id="d-ocard"><div class="ocard"></div><div class="ocard"></div></div>
 <div class="strip" id="d-tab" role="tablist"><button role="tab" aria-selected="true">Files</button><button role="tab" aria-selected="false">Commits</button></div>
+<div class="panel" id="d-incard"><div></div></div>
+<div class="panel" id="d-edgebar"></div>
+<div class="panel" id="d-pad">Uneven padding</div>
+<div class="bar" id="d-heights"><button class="solid">Publish</button><button class="ctl" style="height: 28px">Save draft</button></div>
+<div class="bar" id="d-drift"><button class="ctl">Cancel</button><button class="ctl" style="border-radius: 16px">Retry</button></div>
+<div class="bar" id="d-edgedrift"><button class="ctl">Stop</button><button class="ctl pale">Attach</button></div>
+<div class="tray" id="d-scroll"><div><p>A long list</p></div></div>
+<div id="d-onebar">One edge only</div>
 
 <!-- clean: no finding under any c- id -->
 <div class="bar" id="c-bar"><button class="ctl" aria-haspopup="menu">All branches</button><input class="ctl" aria-label="Search files"><button class="ctl ring" aria-haspopup="listbox" role="combobox">Main</button><button class="ghost" aria-haspopup="menu" aria-label="More"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="2"/></svg></button><button class="solid">Commit</button></div>
@@ -74,4 +95,26 @@
 <div class="bar" id="c-sr"><input class="ctl" aria-label="Find a branch"><button class="ghost" aria-haspopup="menu"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="2"/></svg><span class="sr">More</span></button></div>
 <div class="bar" id="c-wrap"><button class="ctl" aria-haspopup="menu">Any author</button><div class="ctl wrapbox"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor"/></svg><input class="bare" aria-label="Search tags"></div></div>
 <div class="strip" id="c-faded"><button>Discard hunk</button></div>
+<div class="panel" id="c-incard"><div></div></div>
+<div class="panel" id="c-pad">Even padding</div>
+<div class="ground" id="c-inset"><div style="padding-left: 8px; background: #e9e9ec">Lit row inset on its left</div></div>
+<div class="ground" id="c-rule"><div style="padding: 4px 0 20px; border-bottom: 1px solid #999">Header over a rule</div></div>
+<div class="bar" id="c-drift"><button class="ctl">Cancel</button><button class="solid">Retry</button><button class="ctl" style="background: #fdecec; border-color: #d33">Delete</button></div>
+<div class="tray" id="c-scroll"><div><p>A long list</p></div></div>
+<div class="panel" id="c-nav"><span>Pages</span><div class="navrow on">Settings</div><div class="navrow">Profile</div></div>
+<div class="panel" id="c-field"><div><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5"/></svg><input aria-label="Search pages"></div></div>
+<div class="panel"><ul id="c-items"><li>Item a</li><li>Item b</li></ul></div>
+<div class="panel" id="c-wide"><button>Add a page</button></div>
+<div class="panel" id="c-band"><pre>npm run build</pre></div>
+<div class="panel" id="c-padzero">Flush at the top</div>
+<div class="tray" id="c-thick"><div><p>A long list in a thick frame</p></div></div>
+<div class="tray" id="c-pinned"><span>Pinned head</span><div><p>A long list under a pinned head</p></div></div>
+<div class="bar" id="c-outline"><button class="ctl">Cancel</button><button class="ctl" style="border-color: #d33; color: #d33">Delete</button></div>
+<div class="bar" id="c-pill"><button class="ctl" style="height: 24px; border-radius: 12px">Day</button><button class="ctl" style="height: 24px; border-radius: 9999px">Week</button></div>
+<div class="bar" id="c-select"><select class="ctl" style="border-radius: 2px" aria-label="Sort"><option>Name</option></select><button class="ctl">Apply</button><button class="ctl">Reset</button></div>
+<div class="bar" id="c-badge"><button class="solid">Publish</button><span class="chip">Draft</span></div>
+<div class="bar" id="c-swatch"><span class="chip">Token</span><span class="chip" style="height: 32px">Swatch</span></div>
+<div class="ground" id="c-ownbox"><div style="height: 320px; overflow-y: auto; border: 1px solid #999; border-radius: 8px"><p style="height: 800px; margin: 0">A list in its own box</p></div></div>
+<div class="ground" id="c-small"><div style="height: 96px; overflow-y: auto"><p style="height: 400px; margin: 0">A short list on the page</p></div></div>
+<div class="tray" id="c-headed"><div style="height: 24px">List head</div><div style="height: 96px; overflow-y: auto"><p>A long list under a head</p></div></div>
 <div class="bar" id="c-nopop"><input class="ctl" aria-label="Search people"><button class="solid" aria-haspopup="false">Invite</button></div>

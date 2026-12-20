@@ -1,0 +1,7 @@
+ask = "Build the Sources page from docs/spec.md."
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Skill", "Bash"]
+permission_mode = "auto"
+claude_md = ["route.md"]
+budget_usd = 4
+max_turns = 60
+min_pass = 0.66
