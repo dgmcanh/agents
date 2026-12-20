@@ -35,6 +35,7 @@ macOS drops pointer events posted by a process without the Accessibility grant: 
 - **Run `macapp-driver <app> check`.** macOS shows its prompt and lists the binary under System Settings > Privacy & Security > Accessibility. The user turns it on. Say so in the chat; nothing else unblocks it.
 - **The grant follows the binary's path.** Compile to the same path every time, `.build/driver/macapp-driver`, and the grant survives a rebuild.
 - **Never assume a run reached the app.** A test that "passed" by pointer while the grant was missing measured the resting state, and an early "success" of the untrusted driver may be the user hovering the same window. Check `trusted=true` in the driver's first output line, and run a control — a click that must change something visible — before trusting a pointer.
+- **A click on a Dock app that is not active only activates it.** Its WKWebView page gets no `pointerdown` and no `click`, with a 0 or an 80 ms gap between press and release alike; an installed Tauri build is such an app, since `accept_first_mouse` is false by default. Click once anywhere in the window to bring the app forward, then click the target.
 
 ## Check the user is away before each pointer burst
 
