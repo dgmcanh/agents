@@ -1,8 +1,8 @@
 ---
 name: park
 description: >-
-  Park a topic: write the root card `TOPIC.prompt.md` with the line to paste, plus a board handover when the
-  board cannot hold the state; or unpark one. Load it on "park", "hand this over", "write the next prompt",
+  Park a topic: hand qboard the card with the line to paste, plus a handover when the board cannot hold
+  the state; or unpark one. Load it on "park", "hand this over", "write the next prompt",
   "wrap up the topic", "unpark/resume/carry on with TOPIC", or when a session ends with work open. Not for a
   status report or a `docs/` doc.
 ---
@@ -14,22 +14,19 @@ The user is ending a session with work still open. Every park writes the **card*
 
 | File | Where | For | Written | Deleted |
 | --- | --- | --- | --- | --- |
-| The card | `<workspace root>/<topic>.prompt.md`; for one ticket's work whose topic has no card, `<KEY>-<slug>.prompt.md` (`ABC-123-refund-key.prompt.md`) | The person: the topic is still open, and the line to paste | At every park | When its ticket's or topic's work is done, by the session that closes its last open item |
-| The handover | `.workspace/board/artifacts/<topic>/handover.md` | The next session: the state the board cannot hold | When there is such state: a worktree, a tree that does not build, a claim on a shared env, an open PR chain | Once its state is back on the board |
+| The card | `.workspace/board/artifacts/<topic>/card.md`, written by `qboard park <topic> --card -` from standard input | The person: the topic is still open, and the line to paste; the qboard window lists every card | At every park | By qboard, at the move that leaves the topic with no open item |
+| The handover | `.workspace/board/artifacts/<topic>/handover.md` | The next session: the state the board cannot hold | When there is such state: a worktree, a tree that does not build, a claim on a shared env, an open PR chain | By qboard at that same move, or by you once its state is back on the board |
 
 `<topic>` is the topic's own name, the one its `docs/` folder carries — `rig`, `dunning`,
-`flow-filter`. One card per ticket, or per topic for work with no ticket, and one handover per
-topic, each overwritten at every park, never a second one beside it. **A ticket whose topic already
-has a card parks on that card**: add its lines there, never a ticket card beside it. **The workspace root is the
-only place a card goes**, so every open topic sits together. A topic whose whole state is on the
-board, in its docs and in git gets the card alone, and the Definition of Done's handover list holds
-the rest.
+`flow-filter`. One card and one handover per topic, each overwritten at every park, never a second
+one beside it. A ticket's work parks on its topic's card, with its own lines there. A topic whose
+whole state is on the board, in its docs and in git gets the card alone, and the Definition of
+Done's handover list holds the rest.
 
-**Every park ends with `qboard park <topic>`**, after the card and any handover are written: it holds
-each open item of the topic `on hold` with reason `parked`, owner kept, and keeps the handover at its
-path. A topic with no open item has nothing to park, so its card goes instead. **The card is
-deleted once `qboard ls <topic>` lists no open item**, by the session whose move left it so, with an
-`rm` of that one file in a Bash call of its own; qboard deletes the handover itself at that move.
+**Every park ends with `qboard park <topic> --card -`**, the card's text on standard input, after
+any handover is written: it holds each open item of the topic `on hold` with reason `parked`,
+owner kept, writes the card and keeps the handover at its path. A topic with no open item has
+nothing to park and gets no card. Never write a card at the workspace root.
 
 ## The card
 
@@ -37,8 +34,7 @@ A reminder for the person, not a state report. It holds these and nothing else; 
 [assets/card-template.md](assets/card-template.md).
 
 1. **The line to paste**, in a code block: `unpark <topic>`, or `unpark <topic>: <item id>` when
-   only some items of a wide topic are open. A ticket's card still names its topic, since the
-   handover lives under it.
+   only some items of a wide topic are open.
 2. **What the topic is about**, short enough for a person who forgot it to read at a glance, with
    the park date in the heading.
 3. **The scope**, one line under it: the repo paths or services the work may touch, and what it
@@ -145,7 +141,7 @@ person's word in this session, naming the action and its target: auto mode refus
    agent file names, read to its exit codes.
 6. Report "Where things stand" in the handover's shape — repo, sha, the checks with their results,
    the open items — then take the next item by the item's own runbook. Delete the handover once its
-   state is back on the board. The card stays until its ticket's or topic's work is done.
+   state is back on the board. The card stays until qboard deletes it with the topic's last open item.
 
 A lesson, a trap or a fixed port the unparked session needs and finds in no doc goes into the
 project's agent file or runbook in the same pass, since no handover will carry it.
