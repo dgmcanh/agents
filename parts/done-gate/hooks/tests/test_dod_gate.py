@@ -17,6 +17,11 @@ import uuid
 
 HOOK = os.environ.get("HOOK") or str(pathlib.Path(__file__).resolve().parents[1] / "dod-gate.py")
 STATE = tempfile.mkdtemp()
+# a parts store whose part declares a check command, and one whose build.toml is broken
+for part, text in (("sample", "checks = ['tally\\s+test']\n"), ("broken", "checks = ['(']\n")):
+    pathlib.Path(STATE, ".handbook/parts", part).mkdir(parents=True)
+    pathlib.Path(STATE, ".handbook/parts", part, "build.toml").write_text(text)
+os.environ["HOME"] = STATE
 DOC = "| C1.1 | a | b | 7 | {} |"
 SOURCE = "/Users/x/alteos"
 
@@ -438,7 +443,8 @@ class Stop(unittest.TestCase):
 
     def test_a_check_or_a_tester_after_the_edit_passes(self):
         for label, call in (
-            ("test run", use("Bash", command="cargo test > t.log 2>&1")),
+            ("test run", use("Bash", command="pytest > t.log 2>&1")),
+            ("check a part declares", use("Bash", command="tally test > t.log 2>&1")),
             ("python test file under uv", use("Bash", command="uv run hooks/tests/test_dod_gate.py 2>&1 | tail -3")),
             ("python test file on the pinned interpreter", use("Bash", command='python3.14 "$HOME"/x/test_targets.py')),
             ("python test file with a package", use("Bash", command="uv run --with requests x/test_y.py")),

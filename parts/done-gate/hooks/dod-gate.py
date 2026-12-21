@@ -4,7 +4,7 @@ a status cell is checked; a done claim after a code edit with no check run is se
 a source-repo commit before manual-test, and a test-file write before test-design, are refused once;
 a closing ask a rule already settles is sent back once."""
 
-import ast, hashlib, json, os, re, shlex, sys, tempfile, time, warnings
+import ast, glob, hashlib, json, os, re, shlex, sys, tempfile, time, tomllib, warnings
 from datetime import datetime
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
@@ -96,8 +96,23 @@ MOVES = {
     ("shutil", "move"),
 }
 CHECK = re.compile(
-    r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+(?:test|run\s+(?:test|lint|typecheck|check|gate|build))|bunx\s+(?:tsc|eslint|vitest|prettier|playwright)|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)|\bpython[\d.]*\s+(?:-\S+\s+)*-m\s+unittest(?![\w.])|\b(?:uv\s+run|python[\d.]*)\s+(?:(?:--with|--python|--project|--directory|-W|-X)\s+\S+\s+|-\S+\s+)*(?:[^\s;&|]*/)?test_[\w-]+\.py(?![\w.-])"
+    r"\b(vitest|jest|mocha|pytest|go\s+test|bun\s+(?:test|run\s+(?:test|lint|typecheck|check|gate|build))|bunx\s+(?:tsc|eslint|vitest|prettier|playwright)|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)|\bpython[\d.]*\s+(?:-\S+\s+)*-m\s+unittest(?![\w.])|\b(?:uv\s+run|python[\d.]*)\s+(?:(?:--with|--python|--project|--directory|-W|-X)\s+\S+\s+|-\S+\s+)*(?:[^\s;&|]*/)?test_[\w-]+\.py(?![\w.-])"
 )
+
+
+def declared_checks():
+    """The check commands each part in the parts store declares in its build.toml; a broken one is skipped."""
+    out = []
+    for f in sorted(glob.glob(os.path.expanduser("~/.handbook/parts/*/build.toml"))):
+        try:
+            with open(f, "rb") as fh:
+                out += [re.compile(rf"\b(?:{c})") for c in tomllib.load(fh).get("checks", [])]
+        except OSError, ValueError, TypeError, re.error:
+            continue
+    return out
+
+
+DECLARED = declared_checks()
 # a closing skipped/risk line names what was not done, so it carries no done claim
 TRAILER = re.compile(r"\s*\**\s*(skipped|risks?|not checked|unchecked)\b", re.I)
 CLAIM = re.compile(
@@ -866,7 +881,7 @@ def stop(data):
         if name == "Bash":
             if shell_edits_code(cmd):
                 worked = True
-            if CHECK.search(cmd):
+            if CHECK.search(cmd) or any(d.search(cmd) for d in DECLARED):
                 checked = True
         if name == "Agent" and re.search(r"test", json.dumps(ti), re.I):
             checked = True

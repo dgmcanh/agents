@@ -11,7 +11,7 @@ argument-hint: "<target>"
 
 # Polish
 
-A polish session is a loop, while the user rules changes from the running target, then a finish, once they say they are done. The loop is built for speed: one small change per turn, nothing else run. `ui-check` owns the look and motion rules, `test-design` the cases, `manual-test` the run, the work board the item and `.claude/parts/done-gate/docs/definition-of-done.md` what done takes; this file puts them in order for this job.
+A polish session is a loop, while the user rules changes from the running target, then a finish, once they say they are done. The loop is built for speed: one small change per turn, nothing else run. `ui-check` owns the look and motion rules, `test-design` the cases, `manual-test` the run, the work board the item and the Definition of Done what done takes; this file puts them in order for this job.
 
 ## Start
 
@@ -30,16 +30,16 @@ A polish session is a loop, while the user rules changes from the running target
   ```
 
 - **Say where the fix lands before the edit**: the target, or the shared package on "shared" or when the fault is the package's. A "shared" ruling changes the package's own default, so every user of it gets it. A fix for one target takes an option the package has, or one you add there, never a value patched at the call site (for a screen, `ui-check`'s composition rule). A package change follows the package's own agent file.
-- **Size the ruling before the edit** by `.claude/parts/done-gate/docs/work-size.md`. Build it in this session when it is `S`, or a small `M` on files no running peer holds: one new option or prop on a shared piece and its use, a few lines in each file. A larger `M` or an `L` goes to a peer: add it to the board as its own item, hand its build to a peer session, and keep taking the rulings you build here on files the peer does not hold. Its item reaches done by its own Definition of Done, not by this session's finish.
+- **Size the ruling before the edit** by the work size rule. Build it in this session when it is `S`, or a small `M` on files no running peer holds: one new option or prop on a shared piece and its use, a few lines in each file. A larger `M` or an `L` goes to a peer: add it to the board as its own item, hand its build to a peer session, and keep taking the rulings you build here on files the peer does not hold. Its item reaches done by its own Definition of Done, not by this session's finish.
 - **Make the smallest change and hand it back for the user to check.** The loop runs no test suite, no gate and no subagent, unless the user asks: the finish runs them once. Say when a change needs a restart that hot reload does not give.
-- **A ruling that comes back "still not working" is reproduced before the next edit.** Run the case yourself and read what differs from the ask. A screen goes headless in Chromium and in WebKit (a Tauri app's page by `manual-test`'s `references/tauri-app.md`, a transition by `ui-check`'s frames), since a fix seen in one engine proves nothing in the other.
+- **A ruling that comes back "still not working" is reproduced before the next edit.** Run the case yourself and read what differs from the ask. A screen goes headless in Chromium and in WebKit (a web-view desktop app's page by the desktop app build skill's drive reference, a transition by `ui-check`'s frames), since a fix seen in one engine proves nothing in the other.
 - **Fill the ledger row in the same turn**: the ruling in the user's words, what changed, target or package, and any place the build departs from the ask with its reason. A departure is also said in that turn's reply.
 
 ## The finish, on "that's it"
 
 In this order:
 
-1. **Size the work** by `.claude/parts/done-gate/docs/work-size.md` from the whole diff, and set it on the item.
+1. **Size the work** by the work size rule from the whole diff, and set it on the item.
 2. **Review the whole diff against the ledger yourself**: every ruling met, none undone by a later one, no stray file.
 3. **Tests**, chosen with `test-design`. Rewrite each test the change broke against the new behaviour. Add a case for each behaviour the loop fixed or added that a test can see, and see it fail on the old code by undoing the fix for one run. A look-only ruling gets no unit test: the `ui-check` pass proves it.
 4. **The gates**: the target's checks and tests, the package's whole suite when it changed, and the tests of every other user of a package piece you changed.

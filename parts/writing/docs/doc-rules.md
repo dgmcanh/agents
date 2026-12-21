@@ -151,7 +151,7 @@ Links between docs point one way only, so no two docs ever depend on each other.
 | 4 (lowest) | `testing/` · `how-to/` · everything else (`artifacts/`, topic `README.md`, topic `glossary.md`) | levels 1-3 |
 
 - **A lower level may link a higher one. A higher level may never link a lower one.** A `how-to` cites the spec it automates; the spec never cites the how-to. A `development` doc cites the design it builds; `technical-specs` never cites the plan.
-- **Same level links freely** — one finding may cite another, a `how-to` may cite a `testing` doc.
+- **Same level links freely** — one finding may cite another, a `how-to` may cite a `testing/` doc.
 - **Lower trusts higher, no re-deriving.** A level-3 or level-4 doc states the rule by linking the spec that owns it. It never restates it in its own words, never argues with it, never keeps a second copy that can drift. The topic's `glossary.md` is the one exception, and it copies a one-sentence gloss and nothing else. Disagree with a higher doc? Fix that doc, or open a register question — do not work around it downstream.
 - **Level 1 trusts upstream, not us.** A `business-specs` doc is right because the product says so; a `references` doc because the vendor says so; a `findings` doc because it was reproduced. None of them justify themselves by pointing at one of our lower docs.
 - **The fix when a link points the wrong way** is almost always that the content is in the wrong doc — move it up to the level that owns it, then link up from below.
@@ -180,7 +180,7 @@ The same test runs when an existing topic grows a group of docs about one part o
 
 - **Nest a topic only when it exists because of its parent** and would go if the parent went — a mock of the parent's external system, a tool built only for the parent's work. A topic that is only related stays a sibling at the top of `docs/`.
 - **One level only.** A sub-topic never holds a sub-topic of its own.
-- **Its folder never takes a reserved name**: a kind folder from the frontmatter table (`business-specs`, `technical-specs`, `references`, `development`, `findings`, `how-to`, `testing`, `artifacts`), a folder a workspace adds to that table, or a topic-root file name. Every other folder directly under a topic is a sub-topic.
+- **Its folder never takes a reserved name**: a kind folder from the frontmatter table (`business-specs/`, `technical-specs/`, `references/`, `development/`, `findings/`, `how-to/`, `testing/`, `artifacts/`), a folder a workspace adds to that table, or a topic-root file name. Every other folder directly under a topic is a sub-topic.
 - **A sub-topic is a full topic.** It has its own `README.md` with `type: Topic Index`, its own kind folders, and its own topic-root files. Every "one per topic" rule on this page counts it as a topic. A term the parent already defines links the parent's `glossary.md` and is never copied into the sub-topic's.
 - **The parent `README.md` lists its sub-topics** in a `Sub-topics` table: the folder, and what it holds.
 - **`docs/README.md` gives every sub-topic its own row**, directly under its parent's row. The index tables carry a `Parent` column after `Topic`: the Topic cell holds the sub-topic's own name, the Parent cell holds the parent topic's name, and the Parent cell stays empty for a top-level topic. The entry point links the sub-topic's `README.md` by its full path. A sub-topic named only inside its parent's description is a rule break: an agent scanning the index misses it.

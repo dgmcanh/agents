@@ -111,9 +111,10 @@ def fixture(home):
     put(ws / "proj/deep/.DS_Store")
     for name in ("build", "out", "dist", "coverage"):
         put(ws / "proj" / name / "kept.txt")
-    put(ws / "rust/Cargo.toml")
-    put(ws / "rust/target/debug/big.o")
-    put(ws / "notrust/target/kept.txt")
+    put(home / ".handbook/parts/sample/build.toml", 'manifest = "Tally.toml"\noutput = "target"\n')
+    put(ws / "tally/Tally.toml")
+    put(ws / "tally/target/debug/big.o")
+    put(ws / "notally/target/kept.txt")
     put(cl / "settings.json", "{}")
     put(cl / "projects/p/memory/MEMORY.md", "- note\n")
     for name in SKIPPED_IN_CLAUDE_DIR:
@@ -166,9 +167,12 @@ def main():
         check("no build or dependency folder is archived at any depth, nor a .DS_Store", not hit, str(hit[:3]))
         for name in ("build", "out", "dist", "coverage"):
             check(f"a folder named {name} is kept", f"workspace/proj/{name}/kept.txt" in m)
-        check("target beside a Cargo.toml is left out", not [n for n in m if n.startswith("workspace/rust/target")])
-        check("the Cargo.toml itself is archived", "workspace/rust/Cargo.toml" in m)
-        check("target with no Cargo.toml beside it is kept", "workspace/notrust/target/kept.txt" in m)
+        check(
+            "a build output beside the manifest a part declares is left out",
+            not [n for n in m if n.startswith("workspace/tally/target")],
+        )
+        check("the manifest itself is archived", "workspace/tally/Tally.toml" in m)
+        check("a build output with no manifest beside it is kept", "workspace/notally/target/kept.txt" in m)
 
         for name in SKIPPED_IN_CLAUDE_DIR:
             check(

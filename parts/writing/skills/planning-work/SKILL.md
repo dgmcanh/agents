@@ -15,7 +15,7 @@ You split work into items somebody can pick up, finish and prove. These laws hol
 
 **Never scope and never assign** — you split work already decided on, and who carries it is decided outside the plan. No delivery-scope document, no committed-versus-held-back split. A lane is the only grouping a plan names, and it says what runs beside what, never who runs it: no person, team, squad, role or assignee. Handed a scope decision, take it as given and start at the acceptance checklist.
 
-**Never estimate** — an item is measured by whether its output can be demonstrated, never by how long it takes. No story points, effort figure, t-shirt size, day count, due date, window, velocity, capacity table or burn-down, in a doc, a ticket or a reply, not "roughly" and not as a range. A points figure or target date on an upstream board, page or ticket stays upstream. The size class S, M or L of `.claude/parts/done-gate/docs/work-size.md` is the shape of a change, not an estimate, and stays allowed.
+**Never estimate** — an item is measured by whether its output can be demonstrated, never by how long it takes. No story points, effort figure, t-shirt size, day count, due date, window, velocity, capacity table or burn-down, in a doc, a ticket or a reply, not "roughly" and not as a range. A points figure or target date on an upstream board, page or ticket stays upstream. The size class S, M or L of the work size rule is the shape of a change, not an estimate, and stays allowed.
 
 Asked for a date, a duration, a capacity answer, a phase plan or who builds a block: say this workspace does not plan that, and hand back the sequence, the lanes and the day-one items.
 
@@ -54,13 +54,13 @@ A `development` doc changes when the plan changes, not when the design does. It 
 ## Laws that hold for every job
 
 - **No hedging and no open question in the doc.** Something is undecided: interview the user as the `writing` skill says; their answer becomes the plan's own decision. Nobody can answer it yet: write the working reading as a plain decision and put the question in the topic's `open-questions.md`, and never mention it, link it or hedge around it anywhere else. **The decision log belongs to this job**: an answered question becomes a dated line in the topic's `development` decision log.
-- **Every claim about the system is verified.** A block boundary, a repository, a dependency, an "already exists" — read the code, and reproduce it in the local env when runtime behaviour is ambiguous. The `claim-verify` skill owns how. You never plan around a bot's or a ticket's theory you did not confirm. What you could not confirm stays out of the doc and is named as unconfirmed in your reply.
+- **Every claim about the system is verified.** A block boundary, a repository, a dependency, an "already exists" — read the code, and reproduce it in the local env when runtime behaviour is ambiguous. The claim verification skill owns how. You never plan around a bot's or a ticket's theory you did not confirm. What you could not confirm stays out of the doc and is named as unconfirmed in your reply.
 - **Name the gap.** Work the checklist asks for that no block or item carries gets its own section saying so. Never leave it implied, and never let an item's body absorb it.
 - **Every prerequisite has a producer.** A block or item may assume only what the infrastructure block, another item's output, or the platform as it runs today hands over. Walk it the other way too, and this is the pass that gets skipped: take every thing a body treats as already there — a folder, a package, a manifest, a table, a topic, a queue, a container, a config file, a test command, a build entry point — and name the item whose output is that thing. Nothing produces it means a missing item, not an assumption. Add the item, or put it in the gap section. A prerequisite that falls to "whoever picks up the first ticket" is a missing item.
 
 ## A block is done when all of it is tested
 
-`.claude/parts/done-gate/docs/definition-of-done.md` (in the workspace) owns when an item and a block are done; built is not tested and tested is not done. The plan's own part:
+The Definition of Done owns when an item and a block are done; built is not tested and tested is not done. The plan's own part:
 
 - **Starting the next block means starting to write its code.** Opening its plan or deriving its cases while the block behind it still has an untested item does not count as a start.
 - **A defect the block owns is fixed before it closes. One it does not own is routed**, naming the block and the item that owns it, and the block closes with that routing recorded.

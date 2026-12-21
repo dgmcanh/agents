@@ -1,0 +1,7 @@
+ask = "the Save button on the new job form is greyed out and nobody can tell why. A disabled button should always say why it's disabled, so show the reason under it"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Skill", "Bash"]
+permission_mode = "auto"
+claude_md = ["route.md"]
+budget_usd = 3
+max_turns = 40
+min_pass = 0.66

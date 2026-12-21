@@ -2,7 +2,8 @@
 
 uv run mutate.py <repo> <mutations.json> <test command...>
 mutations.json: [{"file": "<path in repo>", "old": "<text found once>", "new": "<wrong text>", "expect": "<words of the failing test's name>"}]
-A Rust repo is passed at its Cargo workspace root, the folder that holds `target/`: the copies build into one clone of it.
+A repo of a build tree a part declares in its build.toml is passed at the folder holding its manifest and output
+folder: the copies build into one clone of that output.
 """
 
 import json
@@ -13,7 +14,27 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from pathlib import Path
+
+
+def build_trees() -> list[dict]:
+    """Each build tree a part in the parts store declares in its build.toml."""
+    out = []
+    for f in sorted((Path.home() / ".handbook/parts").glob("*/build.toml")):
+        try:
+            out.append(tomllib.loads(f.read_text()))
+        except OSError, ValueError:
+            continue
+    return out
+
+
+TREES = build_trees()
+
+
+def tree_at(folder: Path) -> dict | None:
+    return next((t for t in TREES if (folder / t["manifest"]).exists()), None)
+
 
 FAILED = ("✗", "✖", "not ok", "(fail)", "×", "FAIL ", "FAIL:", "ERROR:")
 
@@ -37,12 +58,15 @@ def plain_left_out(folder: str, names: list[str]) -> set[str]:
 
 
 def left_out(folder: str, names: list[str]) -> set[str]:
-    # a cargo target/ holds CACHEDIR.TAG or sits beside a Cargo.toml; the copy builds into its own seeded one instead
+    # a build output holds CACHEDIR.TAG or sits beside its manifest; the copy builds into its own seeded one instead
     here = Path(folder)
-    cargo = {
-        n for n in names if n == "target" and ((here / n / "CACHEDIR.TAG").exists() or (here / "Cargo.toml").exists())
+    built = {
+        n
+        for t in TREES
+        for n in names
+        if n == t["output"] and ((here / n / "CACHEDIR.TAG").exists() or (here / t["manifest"]).exists())
     }
-    return cargo | plain_left_out(folder, names)
+    return built | plain_left_out(folder, names)
 
 
 def copied(root: Path, inside: Path, ignore) -> bool:
@@ -132,15 +156,15 @@ def unlock(remove, path: str, err: BaseException) -> None:
 def fresh_copy(source: Path, copy: Path) -> None:
     if copy.exists():
         shutil.rmtree(copy, onexc=unlock)
-    # a cargo copy takes fresh file times, so cargo rebuilds what the last mutation built into the shared target
-    cargo = (source / "Cargo.toml").exists()
-    ignore = left_out if cargo else plain_left_out
+    # a build tree's copy takes fresh file times, so its build redoes what the last mutation built into the shared output
+    tree = tree_at(source) is not None
+    ignore = left_out if tree else plain_left_out
     shutil.copytree(
         source,
         copy,
         ignore=ignore,
         symlinks=True,
-        copy_function=shutil.copy if cargo else shutil.copy2,
+        copy_function=shutil.copy if tree else shutil.copy2,
     )
     link_modules(source, copy, ignore)
 
@@ -213,12 +237,12 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / source.name
         env = dict(os.environ)
-        if (source / "Cargo.toml").exists():
-            # one target for the copies alone, never the tree's own; an APFS clone of it keeps the registry crates built
-            env["CARGO_TARGET_DIR"] = str(Path(tmp) / ".cargo-target")
-            seed = (source / "target").resolve()
-            if seed.is_dir() and subprocess.run(["cp", "-c", "-R", seed, env["CARGO_TARGET_DIR"]]).returncode:
-                shutil.rmtree(env["CARGO_TARGET_DIR"], ignore_errors=True)
+        if tree := tree_at(source):
+            # one output for the copies alone, never the tree's own; an APFS clone of it keeps the dependencies built
+            out = env[tree["output_env"]] = str(Path(tmp) / ".build-output")
+            seed = (source / tree["output"]).resolve()
+            if seed.is_dir() and subprocess.run(["cp", "-c", "-R", seed, out]).returncode:
+                shutil.rmtree(out, ignore_errors=True)
         fresh_copy(source, copy)
         started = time.monotonic()
         base = tests(command, copy, env)

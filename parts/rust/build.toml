@@ -1,0 +1,7 @@
+# The Rust build tree, read from the parts store by the shared scripts that copy, back up or check a repo.
+# manifest: the file at a tree's root; output: the build folder beside it; output_env: the variable that moves it.
+manifest = "Cargo.toml"
+output = "target"
+output_env = "CARGO_TARGET_DIR"
+# a command that runs a tree's tests or lints, as a regular expression
+checks = ['cargo\s+(?:test|clippy)']

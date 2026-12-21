@@ -36,11 +36,12 @@ def load(dirs):
 
 
 def names(word, line):
-    """True when the line holds the word as a token: a hyphen, a dot or a CamelCase step ends it, `_` and a letter do not."""
+    """True when the line holds the word as a token: a hyphen, a dot or a CamelCase step ends it, `_` and a letter do not.
+    A CamelCase step is a lower-case letter then a capital, so a word inside a base64 run like `VLghIW` stays glued."""
     for m in re.finditer(re.escape(word), line, re.I):
         a, b = line[m.start() - 1 : m.start()], line[m.end() : m.end() + 1]
-        glued_before = a == "_" or (a.isalnum() and (a.isdigit() or a.isupper() == m.group()[0].isupper()))
-        glued_after = b == "_" or (b.isalnum() and (b.isdigit() or b.isupper() == m.group()[-1].isupper()))
+        glued_before = a == "_" or (a.isalnum() and not (a.islower() and m.group()[0].isupper()))
+        glued_after = b == "_" or (b.isalnum() and not (m.group()[-1].islower() and b.isupper()))
         if not glued_before and not glued_after:
             return True
     return False

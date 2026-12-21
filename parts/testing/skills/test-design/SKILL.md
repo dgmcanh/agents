@@ -40,7 +40,7 @@ Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick t
 - **Never take the expected value from the code under test** — not by running it and copying the answer, not by calling the same function in the test. That case passes on the bug.
 - **Expect an error only where the rule says one is raised.** Any other expected exception pins a fault.
 - **An outcome the rule does not decide is a spec question.** Ask whoever owns the spec; never pick what the code does today.
-- **A case that disagrees with the code is a finding about the code or the spec.** Edit the case only when it misreads the rule, naming the rule line; never to match the code. `.claude/parts/done-gate/docs/definition-of-done.md` bans loosening a failing check.
+- **A case that disagrees with the code is a finding about the code or the spec.** Edit the case only when it misreads the rule, naming the rule line; never to match the code. The Definition of Done bans loosening a failing check.
 - **The one exception is a characterization case.** Before you refactor code that has no spec, pin what it does today, bugs included, and mark the case as one. It proves the refactor changed nothing, never that the behaviour is right.
 
 ## What a case asserts
@@ -69,7 +69,7 @@ Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick t
 ## A bug fix
 
 - **A bug is a case the list missed**: the rule it broke, with the input that broke it. That case joins the behaviour's cases, under the behaviour's name.
-- **Write it before the fix, from the expected behaviour in the report**, and see it fail on the unfixed code by its own assertion (`.claude/parts/done-gate/docs/definition-of-done.md`).
+- **Write it before the fix, from the expected behaviour in the report**, and see it fail on the unfixed code by its own assertion, as the Definition of Done asks.
 - **The second-fix test.** A case that a different correct fix would fail pins the fix, not the behaviour: rewrite it against the outcome that went wrong.
 - **Look for its siblings.** A bug at one boundary means the rule's other boundaries; in one status, the other statuses; for one role, the other roles.
 - **No behaviour change — a refactor, a renamed internal, a log line — means no new case.** Say so in one line.

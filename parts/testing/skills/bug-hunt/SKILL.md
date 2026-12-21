@@ -9,7 +9,7 @@ description: >-
 
 # Bug hunt
 
-A hunt takes one target and ends with an issue list where every row was run or traced, refuted by someone other than its finder, and graded. This skill owns the order of the work, the ledger and the gate. `test-design` owns the cases, `manual-test` the run, `claim-verify` the proof of one claim, the work board the state and the evidence, `.claude/parts/done-gate/docs/confidence.md` the score.
+A hunt takes one target and ends with an issue list where every row was run or traced, refuted by someone other than its finder, and graded. This skill owns the order of the work, the ledger and the gate. `test-design` owns the cases, `manual-test` the run, `claim-verify` the proof of one claim, the work board the state and the evidence, the Definition of Done's confidence bars the score.
 
 ## The call
 

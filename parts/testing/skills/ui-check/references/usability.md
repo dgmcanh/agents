@@ -62,7 +62,7 @@ The table sets these rules:
 
 A **task walk** proves the rules above on the running screen. It runs before hand-back on every change that adds a screen or changes a task's steps.
 
-1. **A fresh agent walks, never the builder**, since an agent grading its own work skews positive. It gets the task table, the state list and the running app. It never gets the code or the spec, since those tell it what the screen meant to do. The walker drives the app headless: a web page through `agent-browser`, a desktop app through a drive socket in a test build (the `manual-test` skill's `references/browser.md` and `references/tauri-app.md`). An app with no drive yet needs one before the first walk, and that setup is often most of the walk's cost, so the design note plans it.
+1. **A fresh agent walks, never the builder**, since an agent grading its own work skews positive. It gets the task table, the state list and the running app. It never gets the code or the spec, since those tell it what the screen meant to do. The walker drives the app headless: a web page through `agent-browser`, a desktop app through a drive socket in a test build (the `manual-test` skill's `references/browser.md`, and the desktop app build skill's drive reference). An app with no drive yet needs one before the first walk, and that setup is often most of the walk's cost, so the design note plans it.
 2. **For each task, at each step, it answers the cognitive-walkthrough questions**:
    - Would the person try to do the right thing here?
    - Would they notice that the right control is there?

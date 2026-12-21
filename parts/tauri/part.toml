@@ -1,5 +1,5 @@
 name = "tauri"
-version = "2.0.0"
+version = "2.1.0"
 model = "claude-opus-5-5"
 description = "Tauri desktop apps: the bundle-free build, startup time on macOS, and the Swift language server for their native side"
 needs = ["git"]

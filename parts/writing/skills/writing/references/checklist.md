@@ -9,7 +9,7 @@ Run it before you report done on any doc or any draft that leaves the machine, a
 | Self-justifying preamble | a "How to read this page" or "Why this doc exists" block | Facts only |
 | Hedge or open question | `TBD`, `to be confirmed`, `still open`, `probably`, `seems to`, `unclear whether`, `assumed to`, `open-questions`, a question id | Open questions |
 | Sync state outside its log | a source table, page ids, ticket lists or `re-checked` prose in a doc that is not `sync-log.md` | Upstream sync state |
-| Wrong reference direction | a `technical-specs` doc linking `development`, `testing` or `how-to`; any higher group naming a lower one | Reference direction |
+| Wrong reference direction | a `technical-specs/` doc linking `development/`, `testing/` or `how-to/`; any higher group naming a lower one | Reference direction |
 | Wrong doc kind | name the question each section answers; a section answering a different one than its doc | One purpose per doc |
 | Term paraphrased away | a generic stand-in, an invented synonym, the same thing under two names, a gloss missing or repeated | Plain English |
 | Counted claim | `seven properties` — count the bullets under it | Plain English |

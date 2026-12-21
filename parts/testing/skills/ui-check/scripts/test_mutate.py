@@ -11,6 +11,13 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
+# a parts store whose one part declares a build tree, as the rust part's build.toml does
+STORE = Path(tempfile.mkdtemp())
+(STORE / ".handbook/parts/sample").mkdir(parents=True)
+(STORE / ".handbook/parts/sample/build.toml").write_text(
+    'manifest = "Tally.toml"\noutput = "target"\noutput_env = "TALLY_TARGET_DIR"\nchecks = []\n'
+)
+os.environ["HOME"] = str(STORE)
 CHECK = 'grep -q "^2$" value.txt || { echo "✗ value is two"; exit 1; }; echo "✔ value is two"'
 
 
@@ -198,7 +205,7 @@ with tempfile.TemporaryDirectory() as tmp:
         [*plain, 'grep -q "^2$" value.txt || { echo "FAIL value is two"; exit 1; }'], capture_output=True, text=True
     )
     assert worded.stdout.startswith("BITES exit=1 value.txt"), worded.stdout
-    # `cargo test -q` names a failed test only as `<name> --- FAILED`
+    # a quiet Rust test run names a failed test only as `<name> --- FAILED`
     (repo.parent / "mutations.json").write_text(json.dumps([{**bite, "expect": "value_is_two"}]))
     quiet = subprocess.run(
         [*plain, 'grep -q "^2$" value.txt || { echo "value_is_two --- FAILED"; exit 101; }'],
@@ -214,20 +221,20 @@ with tempfile.TemporaryDirectory() as tmp:
             text=True,
         )
         assert caught.stdout.startswith("BITES exit=1 value.txt"), (word, caught.stdout)
-    # cargo's own failure line, and a target/ the copy leaves behind but reaches through CARGO_TARGET_DIR
-    (repo / "Cargo.toml").write_text("[workspace]\n")
+    # a Rust test's own failure line, and a target/ the copy leaves behind but reaches through TALLY_TARGET_DIR
+    (repo / "Tally.toml").write_text("[workspace]\n")
     for target in (repo / "target", repo / "crate" / "target"):
         target.mkdir(parents=True)
         (target / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
-    cargo = (
-        '[ ! -e target ] && [ ! -e crate/target ] && [ -e "$CARGO_TARGET_DIR/CACHEDIR.TAG" ] '
+    tally = (
+        '[ ! -e target ] && [ ! -e crate/target ] && [ -e "$TALLY_TARGET_DIR/CACHEDIR.TAG" ] '
         '|| { echo "FAIL target handling"; exit 1; }; '
-        'touch "$CARGO_TARGET_DIR/built"; '
+        'touch "$TALLY_TARGET_DIR/built"; '
         'grep -q "^2$" value.txt || { echo "test config::tests::value_is_two ... FAILED"; exit 101; }'
     )
     (repo.parent / "mutations.json").write_text(json.dumps([{**bite, "expect": "value_is_two"}]))
-    clean = {k: v for k, v in os.environ.items() if k != "CARGO_TARGET_DIR"}
-    built = subprocess.run([*plain, cargo], capture_output=True, text=True, env=clean)
+    clean = {k: v for k, v in os.environ.items() if k != "TALLY_TARGET_DIR"}
+    built = subprocess.run([*plain, tally], capture_output=True, text=True, env=clean)
     assert built.stdout.startswith("BITES exit=101 value.txt"), built.stdout
     assert "test config::tests::value_is_two ... FAILED" in built.stdout, built.stdout
     assert not (repo / "target" / "built").exists(), "a copy built into the source's own target"
@@ -236,7 +243,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.move(repo / "target", real)
     (repo / "target").symlink_to(real)
     linked = subprocess.run(
-        [*plain, '[ ! -L "$CARGO_TARGET_DIR" ] || { echo "FAIL linked target"; exit 1; }; ' + cargo],
+        [*plain, '[ ! -L "$TALLY_TARGET_DIR" ] || { echo "FAIL linked target"; exit 1; }; ' + tally],
         capture_output=True,
         text=True,
         env=clean,
@@ -245,22 +252,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not (real / "built").exists(), "a copy built into the linked target"
     (repo / "target").unlink()
     shutil.move(real, repo / "target")
-    # a cargo tree whose target lives elsewhere still builds the copies into their own
+    # a build tree whose target lives elsewhere still builds the copies into their own
     outside = Path(tmp) / "elsewhere"
     outside.mkdir()
     shutil.rmtree(repo / "target")
     shutil.rmtree(repo / "crate")
     (repo.parent / "mutations.json").write_text(json.dumps([bite]))
     away = subprocess.run(
-        [*plain, f'[ "$CARGO_TARGET_DIR" != "{outside}" ] || {{ echo "FAIL shared target"; exit 1; }}; ' + CHECK],
+        [*plain, f'[ "$TALLY_TARGET_DIR" != "{outside}" ] || {{ echo "FAIL shared target"; exit 1; }}; ' + CHECK],
         capture_output=True,
         text=True,
-        env={**clean, "CARGO_TARGET_DIR": str(outside)},
+        env={**clean, "TALLY_TARGET_DIR": str(outside)},
     )
     assert away.stdout.startswith("BITES exit=1 value.txt"), away.stdout
-    (repo / "Cargo.toml").unlink()
-    # a cargo copy carries fresh file times, so cargo never takes a restored file for one it already built
-    (repo / "Cargo.toml").write_text("[workspace]\n")
+    (repo / "Tally.toml").unlink()
+    # a build tree's copy carries fresh file times, so its build never takes a restored file for one it already built
+    (repo / "Tally.toml").write_text("[workspace]\n")
     os.utime(repo / "value.txt", (1000, 1000))
     (repo.parent / "mutations.json").write_text(json.dumps([bite]))
     fresh = subprocess.run(
@@ -269,20 +276,20 @@ with tempfile.TemporaryDirectory() as tmp:
         text=True,
     )
     assert fresh.stdout.startswith("BITES exit=1 value.txt"), fresh.stdout
-    (repo / "Cargo.toml").unlink()
+    (repo / "Tally.toml").unlink()
     os.utime(repo / "notes.txt", (1000, 1000))
     kept = subprocess.run(
         [
             *plain,
             '[ "$(stat -f %m notes.txt)" -lt 100000 ] || { echo "FAIL time not kept"; exit 1; }; '
-            f'[ "$CARGO_TARGET_DIR" = "{outside}" ] || {{ echo "FAIL env changed"; exit 1; }}; ' + CHECK,
+            f'[ "$TALLY_TARGET_DIR" = "{outside}" ] || {{ echo "FAIL env changed"; exit 1; }}; ' + CHECK,
         ],
         capture_output=True,
         text=True,
-        env={**clean, "CARGO_TARGET_DIR": str(outside)},
+        env={**clean, "TALLY_TARGET_DIR": str(outside)},
     )
     assert kept.stdout.startswith("BITES exit=1 value.txt"), kept.stdout
-    # a repo with no Cargo.toml at its root keeps a nested target/ in its copy, as it always did
+    # a repo with no Tally.toml at its root keeps a nested target/ in its copy, as it always did
     (repo / "sub" / "target").mkdir(parents=True)
     (repo / "sub" / "target" / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
     nested = subprocess.run(
@@ -291,9 +298,9 @@ with tempfile.TemporaryDirectory() as tmp:
         text=True,
     )
     assert nested.stdout.startswith("BITES exit=1 value.txt"), nested.stdout
-    # a cargo target/ cargo wrote no CACHEDIR.TAG into still stays out and seeds the copies; a package's own
+    # a target/ its build wrote no CACHEDIR.TAG into still stays out and seeds the copies; a package's own
     # node_modules, as bun keeps it, reaches the copy
-    (repo / "Cargo.toml").write_text("[workspace]\n")
+    (repo / "Tally.toml").write_text("[workspace]\n")
     shutil.rmtree(repo / "sub")
     (repo / "target").mkdir()
     (repo / "target" / "seed").write_text("built\n")
@@ -306,7 +313,7 @@ with tempfile.TemporaryDirectory() as tmp:
     untagged = subprocess.run(
         [
             *plain,
-            '[ ! -e target ] && [ -e "$CARGO_TARGET_DIR/seed" ] && [ -e pkg/node_modules/dep ] '
+            '[ ! -e target ] && [ -e "$TALLY_TARGET_DIR/seed" ] && [ -e pkg/node_modules/dep ] '
             "&& [ -e pkg/node_modules/wasm/seed ] && [ -e pkg/node_modules/hooks/marker ] "
             '|| { echo "FAIL untagged target or package modules"; exit 1; }; ' + CHECK,
         ],
@@ -317,8 +324,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert untagged.stdout.startswith("BITES exit=1 value.txt"), untagged.stdout
     shutil.rmtree(repo / "target")
     shutil.rmtree(repo / "pkg")
-    (repo / "Cargo.toml").unlink()
-    # a folder named target that is no cargo target keeps its node_modules link
+    (repo / "Tally.toml").unlink()
+    # a folder named target that is no build tree's output keeps its node_modules link
     (repo / "web" / "target" / "node_modules" / "dep").mkdir(parents=True)
     kept_target = subprocess.run(
         [*plain, '[ -e web/target/node_modules/dep ] || { echo "FAIL target modules"; exit 1; }; ' + CHECK],

@@ -25,7 +25,7 @@ The script keeps an archive only when a second reader finds every listed entry i
 
 ## What goes in
 
-The sources are `~/workspace` and every `~/.claude*` entry. `SKIP_ANYWHERE` and `SKIP_IN_CLAUDE_DIR` in the script are the names left out, and `target` is left out only beside a `Cargo.toml`. `build`, `out`, `dist` and `coverage` stay in, since real source folders carry those names too. To leave out another name, add it to the script's list and a case to `scripts/test_backup.py`.
+The sources are `~/workspace` and every `~/.claude*` entry. `SKIP_ANYWHERE` and `SKIP_IN_CLAUDE_DIR` in the script are the names left out, and a build output folder is left out only beside the manifest a part's `build.toml` in the parts store declares. `build`, `out`, `dist` and `coverage` stay in, since real source folders carry those names too. To leave out another name, add it to the script's list and a case to `scripts/test_backup.py`.
 
 ## When a run fails
 

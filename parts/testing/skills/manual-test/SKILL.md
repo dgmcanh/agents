@@ -20,11 +20,11 @@ description: >-
 | Which cases to write, at any layer — a unit test, a test for a bug fix, a test plan: the rules behind them, the edge-case techniques, the expected values, the cases never written | the [`test-design`](../test-design/SKILL.md) skill |
 | A check that needs a real browser (UI screenshots, clicking a real page, an unpacked MV3 extension) | [references/browser.md](references/browser.md) — `agent-browser`, the session rule, evidence capture, what still needs the user's own screen, and the teardown |
 | A change a person will look at or use — a component, a page, a style, a transition: can they do their task on it, and does it look right before the user sees it | the [`ui-check`](../../../testing/skills/ui-check/SKILL.md) skill — the task walk, the geometry probe, the frame capture, the screenshot read, the matrix of modes, and what only a real phone can prove |
-| A check inside a Tauri app's webview (its pages, buttons, forms, windows made at runtime) | [references/tauri-app.md](references/tauri-app.md) — the feature-gated drive socket, Playwright-shaped specs on the real WKWebView, no pointer and no focus steal, and what still belongs to the pointer |
-| A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) — a Tauri app's native shell too: menus, traffic lights, window placement, full screen | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
+| A check inside a web-view desktop app (its pages, buttons, forms, windows made at runtime) | the desktop app build skill's drive reference — the feature-gated drive socket, Playwright-shaped specs on the real WKWebView, no pointer and no focus steal, and what still belongs to the pointer |
+| A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) — a web-view desktop app's native shell too: menus, traffic lights, window placement, full screen | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
 | The suite and build commands for a repo | that repo's own `CLAUDE.md` / `AGENTS.md` |
 | Where the run record, the evidence and the learnings get written | [references/workflow.md](references/workflow.md), Phase 3 |
-| What must be true before a change is handed in | `~/.claude/parts/contributing/rules/contributing.md` |
+| What must be true before a change is handed in | the contributing rule |
 
 Load the `test-design` skill before you write the first case, and read the runbook before you run it. The runbook owns the phases, what counts as evidence, what blocks a hand-off and the checklist.
 

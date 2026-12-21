@@ -47,6 +47,7 @@ class Kinds(unittest.TestCase):
                 "flow/rules/w.md": "File it with TALLY.\nSee tallys, metally and tally_version.\n",
                 "flow/hooks/x.py": "createTallyIssue()\nrun-it now\n",
                 "flow/evals/cases/c/fixture/a.md": "keep .tally-band\n",
+                "flow/scripts/package-lock.json": '"integrity": "sha512-VLtallyIWNM6ELQ=="\n',
                 "prose/part.toml": 'name = "prose"\nneeds = ["ledger"]\n',
             }
         )

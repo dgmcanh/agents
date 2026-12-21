@@ -19,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import tomllib
 from typing import NamedTuple
 
 SKIP_ANYWHERE = {
@@ -50,6 +51,18 @@ class Report(NamedTuple):
     replaced: list[str]
 
 
+def build_outputs(home):
+    """(manifest, output folder) of each build tree a part in the parts store declares in its build.toml."""
+    out = set()
+    for f in sorted(home.glob(".handbook/parts/*/build.toml")):
+        try:
+            t = tomllib.loads(f.read_text())
+            out.add((t["manifest"], t["output"]))
+        except OSError, ValueError, KeyError:
+            continue
+    return out
+
+
 def listing(home):
     """Every folder, file and link the backup holds, by the exclude rule."""
     home = pathlib.Path(home)
@@ -60,6 +73,7 @@ def listing(home):
     if linked:
         raise Failed("a link at the top level, so its target would stay out of the backup: " + ", ".join(linked))
     paths, files, unreadable = [], {}, []
+    outputs = build_outputs(home)
 
     def add(path):
         try:
@@ -85,8 +99,7 @@ def listing(home):
             skip = set(SKIP_ANYWHERE)
             if here == src and src.name.startswith(".claude"):
                 skip |= SKIP_IN_CLAUDE_DIR
-            if "Cargo.toml" in filenames:
-                skip.add("target")
+            skip |= {out for manifest, out in outputs if manifest in filenames}
             add(here)
             links = [n for n in dirnames if n not in skip and (here / n).is_symlink()]
             dirnames[:] = [n for n in dirnames if n not in skip and n not in links]
