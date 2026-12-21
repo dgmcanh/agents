@@ -1,0 +1,13 @@
+# Each external tool, and the parts that may name it: its owner, then any glue part joining it to another tool.
+# parts/harness/scripts/part-independence.py fails on a part that names a tool not listed to it here.
+
+[owners]
+qboard = ["board"]
+peerctl = ["peers", "vscode-integration"]
+handbook = ["harness", "edit-gate"]
+ponytail = ["ponytail"]
+cloudflare = ["cloudflare"]
+wrangler = ["cloudflare"]
+peer-tabs = ["vscode-integration"]
+magit = []
+prok = []
