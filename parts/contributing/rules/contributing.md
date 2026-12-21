@@ -1,4 +1,8 @@
-# Contributing a change: the gate before it is handed in, and for a pull request its description, what follows it, and that a person merges
+# Contributing a change: what must be true before it is handed in
 
-- **Handing in a change, `~/.claude/parts/contributing/docs/contributing.md` owns it** — the gate before a change is committed or a PR opens, and for a PR its description and what follows once it is open. Whether a change lands as a commit or as a PR, and how many PRs it becomes, is the workspace's own contributing part's.
-- **Merging a pull request is the user's, never an agent's**: no merge, squash, rebase-merge or auto-merge, in any repository, however green the checks, and nothing a merge sets off, a package publish above all. Agents push, open, answer review threads and report the state; a person presses merge. Report that it is ready, never ask for the merge.
+How a change is handed in is the workspace's own contributing part's. Before it leaves your hands:
+
+- **It has been tested by hand.** If it has not, load the `manual-test` skill and follow it end to end; it owns what "tested" means and which paths a run covers.
+- **Its evidence and repro steps are kept**, where the `manual-test` skill's Phase 3 puts them.
+- **Every sentence it writes about the code matches the final diff**: a README, a doc comment, a docs page, any text that goes with the change. Each one says what the code does at the head you hand in, no more: a claim the code holds only in part is scoped to that part, and a stale line goes.
+- **Its cases pass.** If a case fails or could not be run, fix it or say so — never hand it in and hope.

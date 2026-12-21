@@ -13,7 +13,7 @@ One block per part, in name order. A group a part brings nothing in is left out.
 
 ### `alteos-contributing`
 
-Contributing at Alteos: how many pull requests, create, land, notify, review, watch, and the repo guard.
+Contributing at Alteos: a team repo change as a pull request, how many, create, land, notify, review, watch, that a person merges, and the repo guard.
 
 - **Topic**: contributing at Alteos
 - **On in**: `alteos`

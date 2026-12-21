@@ -1,6 +1,6 @@
 ---
 name: writing
-description: 'Router to the workspace writing rules. Load it before writing prose anyone else reads — adding, moving, rewriting or reviewing a doc under `docs/`, and drafting text that leaves the machine (a PR description or comment, a GitHub issue). Also load it when the user says "write to docs", "write things learnt to docs", "clean up the docs", "review this doc", or "write the PR description". Not for a reply in the chat, a commit message, a code comment or a log string — the facts-only rule in the workspace `CLAUDE.md` and the reply rules in `.claude/parts/writing/rules/writing.md` cover those.'
+description: 'Router to the workspace writing rules. Load it before writing prose anyone else reads — adding, moving, rewriting or reviewing a doc under `docs/`, and drafting text that leaves the machine, such as a GitHub issue. Also load it when the user says "write to docs", "write things learnt to docs", "clean up the docs" or "review this doc". Not for a reply in the chat, a commit message, a code comment or a log string — the facts-only rule in the workspace `CLAUDE.md` and the reply rules in `.claude/parts/writing/rules/writing.md` cover those.'
 ---
 
 # Writing
@@ -23,7 +23,6 @@ This page routes you to the file your job needs, and adds nothing of its own.
 | Rewriting an existing doc for plainness | [../../../writing/skills/writing/references/rewriting-for-plainness.md](../../../writing/skills/writing/references/rewriting-for-plainness.md) |
 | Writing, moving or rewriting a doc under `docs/` | `.claude/parts/self-conventions/docs/doc-rules.md`, then the steps below |
 | A chat message — a thread reply, an answer to someone's questions | [../../../writing/skills/writing/references/chat-messages.md](../../../writing/skills/writing/references/chat-messages.md), then the steps below |
-| A PR description or comment | [.claude/parts/self-contributing/docs/contributing.md](../../../self-contributing/docs/contributing.md), then the steps below |
 | Writing or editing a rule for agents — a `CLAUDE.md` line, a skill, a part's rule file | [../../../writing/skills/writing/references/rules-for-agents.md](../../../writing/skills/writing/references/rules-for-agents.md), then the checklist |
 | Testing a change | the `manual-test` skill |
 
@@ -36,6 +35,5 @@ This page routes you to the file your job needs, and adds nothing of its own.
 
 ## Drafting text that leaves the machine
 
-- Strip every local reference, per the ban in `CLAUDE.md`. Write "how to test" against the environment a reviewer has.
+- Strip every local reference, per the ban in `CLAUDE.md`. Write "how to test" against the environment its reader has.
 - Run [../../../writing/skills/writing/references/checklist.md](../../../writing/skills/writing/references/checklist.md) over it.
-- When it is posted, and whether the user sees it first, is `.claude/parts/self-contributing/docs/contributing.md`'s call.

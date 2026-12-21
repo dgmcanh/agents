@@ -24,7 +24,7 @@ description: >-
 | A check on a native macOS window (a hover, a click, full screen, a transition, what AppKit built) — a Tauri app's native shell too: menus, traffic lights, window placement, full screen | [references/macos-app.md](references/macos-app.md) — the trusted pointer driver and its grant, capture by window id, pixel sampling, frame tables from a recording, the in-app probe |
 | The suite and build commands for a repo | that repo's own `CLAUDE.md` / `AGENTS.md` |
 | Where the run record, the evidence and the learnings get written | [references/workflow.md](references/workflow.md), Phase 3 |
-| When the run happens around handing in a change, and what a pull request says about it | `~/.claude/parts/contributing/docs/contributing.md` |
+| What must be true before a change is handed in | `~/.claude/parts/contributing/rules/contributing.md` |
 
 Load the `test-design` skill before you write the first case, and read the runbook before you run it. The runbook owns the phases, what counts as evidence, what blocks a hand-off and the checklist.
 

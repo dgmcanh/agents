@@ -35,12 +35,11 @@ The Cloudflare plugin and its marketplace, for bulletin and the Workers, and the
 
 ### `contributing`
 
-Contributing a change: the gate before it is handed in, and for a pull request its description, what follows it, and that a person merges.
+Contributing a change: what must be true before it is handed in.
 
 - **Topic**: contributing a change
 - **On in**: `user`
 - **Instructions**: `rules/contributing.md`
-- **Knowledge**: `docs/contributing.md`
 
 ### `ponytail`
 
@@ -76,13 +75,12 @@ Rust builds that do not fill the disk: the cargo profile, the target cap and the
 
 ### `self-contributing`
 
-Contributing in the self workspace: a change is a commit on main, and a pull request only when one is asked for.
+Contributing in the self workspace: a change is a commit on main.
 
 - **Topic**: contributing in the self workspace
 - **On in**: `self`
 - **Needs**: `contributing`
 - **Instructions**: `rules/self-contributing.md`
-- **Knowledge**: `docs/contributing.md`
 
 ### `self-conventions`
 
