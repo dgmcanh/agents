@@ -42,7 +42,7 @@ The peer loads the rules itself and none of this session's history, so the brief
 
 ## 3. Watching
 
-Run `uv run $P watch <name> <report path> 10` as a background Bash call and re-arm it after each return. It returns when the peer ends its turn, stops at a prompt, exits or writes the report, and after 10 minutes otherwise.
+Run `uv run $P watch <name> <report path> 10` as a background Bash call and re-arm it after each return. It returns when the peer ends its turn, stops at a prompt, exits or writes the report, and after 10 minutes otherwise. The report path must not exist yet, or `watch` returns at once: a second round of work gets its own report file, named in what you type.
 
 **At a timed return, take one look**: `uv run $P screen <name> 1500`, `git -C <worktree> status --short`, and the board item.
 
