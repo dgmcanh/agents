@@ -757,7 +757,8 @@ class SettledAsk(unittest.TestCase):
     SETTLED = (
         "Should I open the PR now? The gh pr create prompt is where you approve it.",
         "Should I close DPT-12404 now and open a follow-up ticket for those two ports?",
-        "May I create a Jira ticket for this change under the epic DPT-10085 and pick it?",
+        "May I create a tracker ticket for this change under the epic DPT-10085 and pick it?",
+        "Should I file a follow-up tracker ticket for the two ports?",
         "Should DPT-12429 stay open in the backlog, or be closed as Won't Do?",
         "Do you want a small script that counts log rows per class?",
         "Should I go ahead and open the PR?",

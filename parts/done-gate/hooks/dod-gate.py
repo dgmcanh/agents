@@ -98,7 +98,7 @@ MOVES = {
 CHECK = re.compile(
     r"\b(vitest|jest|mocha|pytest|cargo\s+(?:test|clippy)|go\s+test|bun\s+(?:test|run\s+(?:test|lint|typecheck|check|gate|build))|bunx\s+(?:tsc|eslint|vitest|prettier|playwright)|npm\s+(?:test|run\s+(?:test|lint|typecheck|check|build))|pnpm\s+(?:test|lint|typecheck|check|run\s+(?:test|lint|typecheck|check|build))|yarn\s+(?:test|lint)|npx\s+(?:tsc|eslint|vitest|jest|prettier|playwright)|tsc\b|eslint\b|prettier\s+--check|ruff|mypy|rspec|phpunit|mvn\s+(?:test|verify)|gradle\s+test|als\s+(?:e2e|int-tests|admin-e2e)|terraform\s+(?:validate|plan))|--self-test\b|(?:\b(?:sh|bash)\s+|(?<![\w.])\./)[\w./$-]*(?:test[_-][\w-]+\.sh|tests/[\w/-]*run\.sh)|\bpython[\d.]*\s+(?:-\S+\s+)*-m\s+unittest(?![\w.])|\b(?:uv\s+run|python[\d.]*)\s+(?:(?:--with|--python|--project|--directory|-W|-X)\s+\S+\s+|-\S+\s+)*(?:[^\s;&|]*/)?test_[\w-]+\.py(?![\w.-])"
 )
-# ponytail's skipped/risk line names what was not done, so it carries no done claim
+# a closing skipped/risk line names what was not done, so it carries no done claim
 TRAILER = re.compile(r"\s*\**\s*(skipped|risks?|not checked|unchecked)\b", re.I)
 CLAIM = re.compile(
     r"\b(done|finished|completed?|fixed|verified|implemented|shipped|ready (?:for|to)|all (?:pass|green)|passes)\b",
@@ -824,7 +824,7 @@ def shell_edits_code(command):
 # a closing ask the user, a rule or the harness already settled (rules.md, "Inside the ask")
 ASK_LINE = re.compile(r"^\s*\d+[.)]\s+(.*)$", re.M)
 SETTLED_ASK = re.compile(
-    r"follow-?up\s+(?:jira\s+)?(?:ticket|pr|pull request|story)"
+    r"follow-?up\s+(?:\w+\s+)?(?:ticket|pr|pull request|story)"
     r"|\b(?:(?:shall|should|may|can)\s+I|want me to|ready to)\s+(?:go ahead and\s+)?(?:open|raise|create)\b"
     r"[^?\n]*\b(?:pr|pull request|ticket)s?\b"
     r"|\b(?:stay |keep (?:it )?|leave (?:it )?)open\b|\bwon.t do\b|\bfor your review\b",
