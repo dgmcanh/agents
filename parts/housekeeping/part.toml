@@ -1,8 +1,8 @@
 name = "housekeeping"
-version = "5.0.0"
+version = "5.1.0"
 model = "claude-opus-5-5"
 description = "Freeing disk and removing what work left: workspace cleanup, project and Mac app removal, backups"
-needs = ["repos-sync", "docker", "handbook", "git", "uv"]
+needs = ["repos-sync"]
 test = "sh skills/workspace-cleanup/scripts/test_cleanup.sh"
 
 [[skill]]

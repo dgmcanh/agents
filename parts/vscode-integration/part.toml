@@ -1,8 +1,8 @@
 name = "vscode-integration"
-version = "2.0.0"
+version = "2.1.0"
 model = "claude-opus-5-5"
 description = "How Claude Code meets VS Code: no extension installed on its own, no automatic connection to the IDE, a terminal tab per peer"
-needs = ["peers", "tmux", "uv"]
+needs = ["peers"]
 tools = ["uv", "tmux"]
 test = "uv run peer-tabs/test_hook.py"
 docs = ["docs/peer-tabs.md"]

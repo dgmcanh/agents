@@ -1,8 +1,8 @@
 name = "python-uv"
-version = "5.0.0"
+version = "5.1.0"
 model = "claude-opus-5-5"
 description = "Python through uv on the pinned CPython: the python shim first on the PATH, the pin and the ruff config"
-needs = ["eval-kit", "uv", "git"]
+needs = ["eval-kit"]
 tools = ["uv", "python3.14", "git"]
 test = "sh bin/tests/test_python_shim.sh"
 bin = "bin"

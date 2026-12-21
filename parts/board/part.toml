@@ -1,8 +1,8 @@
 name = "board"
-version = "6.0.0"
+version = "6.1.0"
 model = "claude-opus-5-5"
 description = "The work board on qboard: its rule, the gate on edits in a ticket's tree and on shell writes under a source tree, the intake of reported issues, grinding a scope, parking and unparking a topic, and the board's cleanup"
-needs = ["hook-kit", "eval-kit", "git", "gh", "uv"]
+needs = ["hook-kit", "eval-kit"]
 tools = ["qboard", "uv"]
 test = "sh hooks/tests/test_shell_gate.sh && sh skills/board-cleanup/scripts/test_board_cleanup.sh"
 docs = ["docs/board"]

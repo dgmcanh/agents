@@ -31,4 +31,5 @@ This page is the dated log of decisions about the parts layout.
 - **2026-12-21**, by the user: a part's name as a whole quoted string counts as a mention, like a backticked one; a quoted dictionary key or subscript (`"comments":`, `["comments"]`) is data and does not.
 - **2026-12-21**, by the user: the eval check helpers and the review judge live in `eval-kit`, a library tool part that brings nothing the model reads. Every part with evals needs it; the eval runner puts it on a check's path, so a `check.py` adds no path to it.
 - **2026-12-21**, by the user: the shell parsing and Python write tracing that the board's shell gate and the Definition of Done gate share live in `hook-kit`, so the board's gate no longer loads the other gate's file.
+- **2026-12-21**, by the user, which replaces the declaration-only parts above, `handbook` included: a part that brings nothing is not kept. `git`, `gh`, `uv`, `tmux`, `docker`, `kubectl`, `agent-browser` and `handbook` go, with every need on them, and any part may name those tools.
 
