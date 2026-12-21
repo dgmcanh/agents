@@ -23,7 +23,7 @@ ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item on hold closes i
 mkdir -p "$WS/.workspace/board/artifacts/t/DPT-77/evidence"; touch "$WS/.workspace/board/artifacts/t/DPT-77/evidence/run.md"
 q --root "$WS/.workspace/board" mv DPT-77 done > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item at done closes it again"
-q --root "$WS/.workspace/board" add t epic X-1 --title y --jira DPT-77 --status in-progress > /dev/null
+q --root "$WS/.workspace/board" add t epic X-1 --title y --ticket DPT-77 --status in-progress > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a ticket key field matches too"
 ok "$(gate "$WS/.workspace/board/artifacts/t/epic/X-1/notes.md" | grep -c deny)" "0" "a board file is never gated"
 R="$WS/.workspace/board"; A="$R/artifacts/t/DPT-77"
@@ -51,7 +51,7 @@ ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "a design note in the top
 q --root "$R" mv DPT-77 in-progress --size L > /dev/null
 printf 'note\n' > "$A/design.md"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a design.md opens a size L item's tree"
-q --root "$R" add t 13 X-2 --title z --jira DPT-78 --status in-progress --size M > /dev/null
+q --root "$R" add t 13 X-2 --title z --ticket DPT-78 --status in-progress --size M > /dev/null
 git -C "$WS/source/repo" checkout -q -b fix/DPT-78-other
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "a size M item in a block with no design note is refused"
 mkdir -p "$R/artifacts/t/13"; printf 'note\n' > "$R/artifacts/t/13/design-13.md"
