@@ -12,13 +12,13 @@ A part, a scope, a need, a mention and the groups of the harness are Handbook's 
 Each line is one layer: the scope that turns its parts on, then the parts.
 
 ```
-user scope        claude-code  ponytail  python-uv  vscode-integration
+user scope        claude-code  contributing  ponytail  python-uv  vscode-integration
 every workspace   core  board  done-gate  testing  writing  comments  peers  subagents
-                  harness  housekeeping  pr-workflow  repos-sync  react-tailwind
+                  harness  housekeeping  repos-sync  react-tailwind
 alteos, systems   jira  confluence  aws  kronos  secrets  remote-env  prok-integration  prod-config
-                  local-stack  okf  pull-requests  ci-triage  firefighting  dave-ai  digests
-alteos, its own   alteos-conventions  alteos-git  alteos-writing
-self              self-conventions  self-git  cloudflare  rust  tauri
+                  local-stack  okf  ci-triage  firefighting  dave-ai  digests
+alteos, its own   alteos-conventions  alteos-contributing  alteos-git  alteos-writing
+self              self-conventions  self-contributing  self-git  cloudflare  rust  tauri
 ```
 
 ## What a part is cut by
@@ -44,6 +44,7 @@ self              self-conventions  self-git  cloudflare  rust  tauri
 ## Mentions and needs
 
 - **A mention points down the layers**, in the order of the diagram: a workspace's own part may name a system part or a shared part, and a system part a shared part. A shared part never names a system part or a workspace's own part.
+- **A user-scope part may name an every-workspace part**, as `claude-code` names `peers` and `contributing` names `testing`, `done-gate` and `harness`. In a workspace that turns the named part off, that pointer leads nowhere and the rest of the part still holds.
 - **A need is declared only where a part cannot work without the other part.**
 - **A line a shared part needs about one workspace sits in that workspace's own part.**
 

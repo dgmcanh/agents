@@ -33,6 +33,15 @@ The Cloudflare plugin and its marketplace, for bulletin and the Workers, and the
 - **Enforcement**: allow `Bash(wrangler *)`
 - **In no group**: marketplace `cloudflare`; plugin `cloudflare@cloudflare`
 
+### `contributing`
+
+Contributing a change: what happens before a pull request opens, its description, after it opens, and that a person merges.
+
+- **Topic**: contributing a change
+- **On in**: `user`
+- **Instructions**: `rules/contributing.md`
+- **Knowledge**: `docs/contributing.md`
+
 ### `ponytail`
 
 The ponytail plugin, its marketplace, its mode state, and the user rules on how it shares the reply.
@@ -65,15 +74,25 @@ Rust builds that do not fill the disk: the cargo profile, the target cap and the
 - **State**: `.workspace/cap-targets.log`
 - **In no group**: marketplace `claude-plugins-official`; plugin `rust-analyzer-lsp@claude-plugins-official`; file link `.cargo/config.toml`
 
+### `self-contributing`
+
+Contributing in the self workspace: one pull request per change, opened at once, no ticket key, and the proof kept locally.
+
+- **Topic**: contributing in the self workspace
+- **On in**: `self`
+- **Needs**: `contributing`
+- **Instructions**: `rules/self-contributing.md`
+- **Knowledge**: `docs/contributing.md`
+
 ### `self-conventions`
 
-How agents work in the self workspace: commits straight on main, pull requests opened at once, no review status, apps named by what they are; its allow rules, its auto mode environment, and its writing router, doc rules and source trust.
+How agents work in the self workspace: commits straight on main, no review status, apps named by what they are; its allow rules, its auto mode environment, and its writing router, doc rules and source trust.
 
 - **Topic**: the self workspace's own conventions
 - **On in**: `self`
-- **Needs**: `self-git`, `board`, `pr-workflow`, `writing`
+- **Needs**: `self-git`, `board`, `writing`
 - **Instructions**: `rules/self-conventions.md`
-- **Knowledge**: skill `writing`; `docs/pr-workflow.md`; `docs/doc-rules.md`; `docs/source-trust.md`
+- **Knowledge**: skill `writing`; `docs/doc-rules.md`; `docs/source-trust.md`
 - **Enforcement**: allow `Bash(/Users/canhdm/workspace/self/.workspace/board/artifacts/monorepo/annotated/*/run-*.sh *)`; allow `Bash(gh *)`; allow `Bash(gh pr merge:*)`; allow `Bash(npx *)`; allow `Bash(pnpm *)`; auto mode environment lines
 - **In no group**: file link `.claude/docs/source-trust.md`
 

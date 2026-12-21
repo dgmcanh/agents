@@ -23,7 +23,7 @@ This page routes you to the file your job needs, and adds nothing of its own.
 | Rewriting an existing doc for plainness | [../../../writing/skills/writing/references/rewriting-for-plainness.md](../../../writing/skills/writing/references/rewriting-for-plainness.md) |
 | Writing, moving or rewriting a doc under `docs/` | `.claude/parts/self-conventions/docs/doc-rules.md`, then the steps below |
 | A chat message — a thread reply, an answer to someone's questions | [../../../writing/skills/writing/references/chat-messages.md](../../../writing/skills/writing/references/chat-messages.md), then the steps below |
-| A PR description or comment | [.claude/parts/self-conventions/docs/pr-workflow.md](../../../self-conventions/docs/pr-workflow.md), then the steps below |
+| A PR description or comment | [.claude/parts/self-contributing/docs/contributing.md](../../../self-contributing/docs/contributing.md), then the steps below |
 | Writing or editing a rule for agents — a `CLAUDE.md` line, a skill, a part's rule file | [../../../writing/skills/writing/references/rules-for-agents.md](../../../writing/skills/writing/references/rules-for-agents.md), then the checklist |
 | Testing a change | the `manual-test` skill |
 
@@ -38,4 +38,4 @@ This page routes you to the file your job needs, and adds nothing of its own.
 
 - Strip every local reference, per the ban in `CLAUDE.md`. Write "how to test" against the environment a reviewer has.
 - Run [../../../writing/skills/writing/references/checklist.md](../../../writing/skills/writing/references/checklist.md) over it.
-- When it is posted, and whether the user sees it first, is `.claude/parts/self-conventions/docs/pr-workflow.md`'s call.
+- When it is posted, and whether the user sees it first, is `.claude/parts/self-contributing/docs/contributing.md`'s call.

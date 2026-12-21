@@ -11,6 +11,17 @@ The rules that place a piece in a part, and the groups, are in [1-layout.md](1-l
 
 One block per part, in name order. A group a part brings nothing in is left out.
 
+### `alteos-contributing`
+
+Contributing at Alteos: how many pull requests, create, land, notify, review, watch, and the repo guard.
+
+- **Topic**: contributing at Alteos
+- **On in**: `alteos`
+- **Needs**: `jira`, `contributing`, `alteos-git`, `repos-sync`, `okf`
+- **Instructions**: `rules/alteos-contributing.md`
+- **Knowledge**: skill `pr-create`; skill `pr-land`; skill `pr-notify`; skill `pr-review`; skill `pr-watch`; `docs/contributing.md`; `docs/pr-watch`; `docs/claude-code/ship-and-steward.md`
+- **Enforcement**: hook on `PreToolUse`: `Bash hooks/repo-guard.py`, a gate; ask `Bash(gh pr create *)`; ask `Bash(gh stack submit *)`; auto mode allow: the `pr-notify` Jira comment, transition and Slack message
+
 ### `alteos-conventions`
 
 How agents work in the Alteos workspace: the source checkouts, commits, drafts, scratch, the platform's repo rules, the workspace's session settings and its auto mode environment, Poetry in the Alteos Python repos with the agent-python topic, and Alteos's manual-test router over the shared runbook.
@@ -159,17 +170,6 @@ prok in the Alteos workspace: every backend call through .workspace/prok, and th
 - **Instructions**: `rules/prok-integration.md`
 - **Enforcement**: auto mode allow: a read-only `prok run` against a deployed environment
 - **State**: the prok workspace `.workspace/prok`
-
-### `pull-requests`
-
-Alteos pull requests: create, land, notify, review, watch, and the repo guard.
-
-- **Topic**: pull requests
-- **On in**: `alteos`
-- **Needs**: `jira`, `pr-workflow`, `alteos-git`, `repos-sync`
-- **Instructions**: `rules/pull-requests.md`
-- **Knowledge**: skill `pr-create`; skill `pr-land`; skill `pr-notify`; skill `pr-review`; skill `pr-watch`; `docs/pr-workflow.md`; `docs/pr-watch`
-- **Enforcement**: hook on `PreToolUse`: `Bash hooks/repo-guard.py`, a gate; ask `Bash(gh pr create *)`; ask `Bash(gh stack submit *)`; auto mode allow: the `pr-notify` Jira comment, transition and Slack message
 
 ### `remote-env`
 

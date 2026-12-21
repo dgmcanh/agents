@@ -1,0 +1,9 @@
+name = "contributing"
+version = "1.0.0"
+model = "claude-opus-5-5"
+description = "Contributing a change: what happens before a pull request opens, its description, after it opens, and that a person merges"
+tools = ["gh"]
+docs = ["docs/contributing.md"]
+
+[[rule]]
+path = "rules/contributing.md"

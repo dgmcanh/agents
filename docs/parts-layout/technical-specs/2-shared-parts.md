@@ -86,15 +86,6 @@ Peer sessions: start, drive and watch them, hand them a build, grind a scope, pa
 - **Knowledge**: skill `peers`; skill `peer-build`; skill `grind`; skill `park`; `docs/claude-code/peer-sessions.md`
 - **Enforcement**: allow `Bash(uv run .claude/parts/peers/skills/peers/scripts/peerctl.py:*)`; auto mode allow: `rm` of a park card once its topic has no open item; auto mode allow: `peerctl.py stop` of a peer this session started or the user named, in the Alteos workspace
 
-### `pr-workflow`
-
-How many pull requests, what happens before one opens, its description, and that a person merges.
-
-- **Topic**: pull requests
-- **On in**: `self`, `alteos`
-- **Instructions**: `rules/pr-workflow.md`
-- **Knowledge**: `docs/pr-workflow.md`; `docs/claude-code/ship-and-steward.md`
-
 ### `react-tailwind`
 
 React, Tailwind and TypeScript rules: no class constants, date-fns for date math.

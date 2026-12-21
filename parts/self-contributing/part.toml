@@ -1,0 +1,9 @@
+name = "self-contributing"
+version = "1.0.0"
+model = "claude-opus-5-5"
+description = "Contributing in the self workspace: one pull request per change, opened at once, no ticket key, and the proof kept locally"
+needs = ["contributing"]
+docs = ["docs/contributing.md"]
+
+[[rule]]
+path = "rules/self-contributing.md"

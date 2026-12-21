@@ -1,6 +1,10 @@
-# PR workflow — self
+# Contributing — self
 
-**Read [../../pr-workflow/docs/pr-workflow.md](../../pr-workflow/docs/pr-workflow.md) first — it is the runbook.** How many PRs, the stack mechanics, what happens before one opens and the description rules all live there. This page holds only what is this workspace's own, and it wins where the two differ.
+**Read `~/.claude/parts/contributing/docs/contributing.md` first — it is the runbook.** What happens before a PR opens, the description rules and what follows once it is open all live there. This page holds only what is this workspace's own, and it wins where the two differ.
+
+## How many PRs
+
+**A change is one PR.** A change that needs another merged first waits for it, and its reply names what it waits on.
 
 ## Opening the PR
 
