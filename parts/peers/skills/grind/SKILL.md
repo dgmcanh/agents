@@ -43,6 +43,6 @@ Each lesson worth keeping gets the pass of `.claude/parts/harness/docs/harness-l
 
 ## 5. Close each topic, then report once
 
-- **When a topic's last workable item is done**, run its end-of-request steps once: the ones its handover, its agent file or the memory names (a rebuild and reinstall, a push the workspace's rule allows). qboard deletes the topic's card and handover at the move that closes its last item.
+- **When a topic's last workable item is done**, run its end-of-request steps once: the ones its handover, its agent file or the memory names (a rebuild and reinstall, a push the workspace's rule allows). Once `qboard ls <topic>` lists no item, delete its card by the `park` skill's rule.
 - **Stop when the queue holds nothing workable**: every item is `done`, or on hold with its reason logged. Run `qboard check`.
 - **Report once**, in the reply shape of `.claude/parts/writing/rules/writing.md`, and ask nothing in it: what landed, summarised by what people see; the rulings you took, each with its `ruling-<slug>.md` path; the harness changes you made, each with its commit, the lessons you left out with the reason, and the items filed for the user's review; the actions skipped for the user's word; each item left on hold with its id, what goes wrong and why it stopped; what nobody proved.
