@@ -1,4 +1,4 @@
-# Changing, syncing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass
+# Changing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass
 
 - **A lesson about how agents work is fixed by the session that meets it, with no ask.** The lesson is what would have saved this session a round: a gate that refused a call its rule does not ban, the gate that checks your own turn included, a skill that did not load when its job came up, a rule you broke that a gate, the tester or the reviewer caught, the user correcting how you work, a trap hit a second time. Run the pass in `.claude/parts/harness/docs/harness-lesson.md` yourself, at once when the lesson blocks the item in hand and otherwise before you report; the reply names each change with its commit, and never asks "do you want me to fix the hook?". A subagent reports the lesson to its caller instead.
 

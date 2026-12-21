@@ -57,13 +57,13 @@ The Definition of Done and the work size, enforced at a push, a pull request, a 
 
 ### `harness`
 
-Changing, syncing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass.
+Changing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass.
 
 - **Topic**: the harness itself
 - **On in**: `self`, `alteos`
 - **Needs**: `python-uv`, `writing`
 - **Instructions**: `rules/harness.md`
-- **Knowledge**: skill `harness-change`; skill `harness-learn`; skill `harness-sync`; `docs/harness-lesson.md`; `docs/claude-code/instruction-loading.md`; `docs/claude-code/permission-prompt.md`; `docs/claude-code/rule-adherence-reference.md`; `docs/claude-code/test-a-rule-live.md`; `docs/claude-code/test-a-stop-hook-live.md`
+- **Knowledge**: skill `harness-change`; skill `harness-learn`; `docs/harness-lesson.md`; `docs/claude-code/instruction-loading.md`; `docs/claude-code/permission-prompt.md`; `docs/claude-code/rule-adherence-reference.md`; `docs/claude-code/test-a-rule-live.md`; `docs/claude-code/test-a-stop-hook-live.md`
 - **Enforcement**: hook on `PreToolUse`: `Edit|MultiEdit|Write|Read hooks/skill-lint.py`, a gate; hook on `PostToolUse`: `Bash hooks/skill-lint.py`; hook on `PreToolUse`: `Edit|MultiEdit|Write hooks/lookup-gate.py`, a gate
 
 ### `housekeeping`

@@ -1,6 +1,6 @@
 ---
 name: harness-change
-description: "Make one change the user asks for to the agent harness — a rule, a skill, a hook, a permission or settings key, a role card, a doc agents read, a memory note — after checking whether the harness already covers it, and say so with its path when it does. Load it when the user says \"harness-change\", \"change the harness so…\", \"add a rule that…\", \"make agents always…\", \"agents should never…\" or \"add a hook for…\". Not for learning from transcripts or auditing the whole setup (`/harness-learn`), and not for bringing the workspaces in step (`/harness-sync`)."
+description: "Make one change the user asks for to the agent harness — a rule, a skill, a hook, a permission or settings key, a role card, a doc agents read, a memory note — after checking whether the harness already covers it, and say so with its path when it does. Load it when the user says \"harness-change\", \"change the harness so…\", \"add a rule that…\", \"make agents always…\", \"agents should never…\" or \"add a hook for…\". Not for learning from transcripts or auditing the whole setup (`/harness-learn`)."
 argument-hint: "<request>"
 disable-model-invocation: true
 ---
