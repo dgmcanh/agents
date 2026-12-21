@@ -1,4 +1,4 @@
-# Peer sessions: start, drive and watch them, hand them a build, grind a scope, park and unpark a topic
+# Peer sessions: start, drive and watch them, and hand them a build
 
 - **Read your context usage; never guess it or say you cannot.** Run `uv run .claude/parts/peers/skills/peers/scripts/peerctl.py context self <window>`, with `<window>` your model's context window in tokens (`1000000` for a 1M model): it prints the tokens in context and the percent, from the last request's usage in your transcript, on any Claude account. A subagent shares the session id, so it gets the main session's figure, not its own.
 - **Ask before you start a Fable session**, a peer with `--model fable` or a subagent with `model: "fable"`: interview the user through `AskUserQuestion` first, unless they asked for Fable in this session, since the user rules each Fable spend. The auto-mode check blocks the call without that yes.

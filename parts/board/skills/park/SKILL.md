@@ -101,7 +101,7 @@ placeholder under each.
 10. **Running the work.** The worktrees in use, what the shared checkout costs, and what the test and
     review subagents get.
 11. **The rules that bind you.** Name the rulebooks and the rules that bite in the first hour; do
-    not restate them. What a subagent brief must carry is `.claude/parts/subagents/rules/subagents.md`'s.
+    not restate them. What a subagent brief must carry is the subagent rule's.
 12. **Do not.** The things a fresh session will reach for that this topic has already refused.
 13. **When the design is wrong.** How this topic handles a spec that disagrees with the code.
 
@@ -115,7 +115,7 @@ placeholder under each.
   the file.
 - **Absolute state, never relative.** Dates, shas, counts, exact commands. "Recently", "the other
   day" and "the last one" are unreadable in a fresh session.
-- **No estimates and no phases** — the `planning-work` skill owns that ban, and a parked topic is
+- **No estimates and no phases** — the planning rules ban them, and a parked topic is
   not the exception.
 - **Overwrite the file, keeping the state of every item still open that another session parked.** Do
   not append a new run to the bottom — the file is the state now, and the history lives in the run
@@ -129,7 +129,7 @@ reads as Claude Code's `/resume`. A line that names items (`unpark <topic>: <ite
 work to those items, and the card's scope line limits it the same way: work outside it waits for the
 person's yes, even when the board topic or its docs list it.
 A yes the card or the handover passes on covers only the local actions it names. An outward write (a
-Jira or Confluence write, a Slack post, a push, stopping a peer an earlier session started) needs the
+tracker or wiki write, a Slack post, a push, stopping a peer an earlier session started) needs the
 person's word in this session, naming the action and its target: auto mode refuses a passed-on yes.
 
 1. `qboard unpark <topic>`: it puts each parked item back where it stood and prints the handover,

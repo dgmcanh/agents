@@ -1,13 +1,13 @@
 ---
 name: intake
-description: "File the issues and requests the user shows, one message at a time, as items on the workspace's work board, and do nothing else with them — no code reading, no repro, no fix. Load it when the user says \"intake\", \"I will show you issues, file them to the board\", or \"just record the work item, don't dig in\". Not for working an item (the `qboard` skill and the item's own runbook) and not for planning one (`planning-work`)."
+description: "File the issues and requests the user shows, one message at a time, as items on the workspace's work board, and do nothing else with them — no code reading, no repro, no fix. Load it when the user says \"intake\", \"I will show you issues, file them to the board\", or \"just record the work item, don't dig in\". Not for working an item (the `qboard` skill and the item's own runbook) and not for planning one."
 argument-hint: "<topic>"
 disable-model-invocation: true
 ---
 
 # Intake
 
-The argument is the board topic the items go on, such as `prok`. Load the `qboard` skill first; it owns the blocks, the ids and the commands. Until the user ends the session or says to work an item, every message that shows an issue or asks for a feature is one filing: file it, reply, stop.
+The argument is the board topic the items go on, such as `qboard`. Load the `qboard` skill first; it owns the blocks, the ids and the commands. Until the user ends the session or says to work an item, every message that shows an issue or asks for a feature is one filing: file it, reply, stop.
 
 ## Each filing
 

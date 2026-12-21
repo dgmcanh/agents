@@ -24,7 +24,7 @@ mkdir -p "$WS/.workspace/board/artifacts/t/DPT-77/evidence"; touch "$WS/.workspa
 q --root "$WS/.workspace/board" mv DPT-77 done > /dev/null
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "1" "an item at done closes it again"
 q --root "$WS/.workspace/board" add t epic X-1 --title y --jira DPT-77 --status in-progress > /dev/null
-ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a jira field matches too"
+ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a ticket key field matches too"
 ok "$(gate "$WS/.workspace/board/artifacts/t/epic/X-1/notes.md" | grep -c deny)" "0" "a board file is never gated"
 R="$WS/.workspace/board"; A="$R/artifacts/t/DPT-77"
 q --root "$R" rm t > /dev/null; rm -rf "$R/artifacts"

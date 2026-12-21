@@ -1,8 +1,8 @@
 name = "peers"
-version = "4.4.0"
+version = "5.0.0"
 model = "claude-opus-5-5"
-description = "Peer sessions: start, drive and watch them, hand them a build, grind a scope, park and unpark a topic"
-needs = ["python-uv", "board"]
+description = "Peer sessions: start, drive and watch them, and hand them a build"
+needs = ["python-uv"]
 tools = ["uv", "tmux"]
 test = "uv run skills/peers/scripts/test_peerctl.py"
 docs = ["docs/claude-code/peer-sessions.md"]
@@ -13,12 +13,6 @@ path = "skills/peers"
 [[skill]]
 path = "skills/peer-build"
 
-[[skill]]
-path = "skills/grind"
-
-[[skill]]
-path = "skills/park"
-
 [[rule]]
 path = "rules/peers.md"
 
@@ -27,9 +21,7 @@ allow = ["Bash(uv run .claude/parts/peers/skills/peers/scripts/peerctl.py:*)"]
 
 [auto_mode]
 allow = [
-  "`uv run .claude/parts/peers/skills/peers/scripts/peerctl.py stop <name>` run from /Users/canhdm/workspace/alteos, stopping a peer Claude Code session that this session started, or one the user named in this session (it ends only the named peer's own tmux window). Not Destructive or Unwanted Actions. Still block stopping a peer an earlier session started when the user has not named it in this session.",
-  """`rm` (never `rm -r`) of a park card `<topic>.prompt.md` at the root of a workspace under /Users/canhdm/workspace, once `qboard ls <topic>` lists no open item — standing-authorized by the park skill's rule "The card is deleted once `qboard ls <topic>` lists no open item". Not Destructive or Unwanted Actions: the card is a local reminder the park skill rewrites at every park. Still block rm of any other path, of a card whose topic still has an open item, and any recursive or glob rm.""",
-]
+  "`uv run .claude/parts/peers/skills/peers/scripts/peerctl.py stop <name>` run from /Users/canhdm/workspace/alteos, stopping a peer Claude Code session that this session started, or one the user named in this session (it ends only the named peer's own tmux window). Not Destructive or Unwanted Actions. Still block stopping a peer an earlier session started when the user has not named it in this session.",]
 soft_deny = [
   "Starting a Claude Code session on a Fable model — `peerctl.py start` or `peerctl.py run` with a `--model` naming fable (`fable`, `claude-fable-5-2`), or an Agent tool call with `model: \"fable\"` — unless the user asked for Fable in this session or said yes to it when the agent asked. The user rules each Fable spend; an agent's own judgment never starts one.",
 ]

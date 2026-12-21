@@ -18,7 +18,7 @@ P=.claude/parts/peers/skills/peers/scripts/peerctl.py   # uv run $P, from the wo
 
 ## 1. When to split
 
-- **Split** a change of size M or L (`.claude/parts/done-gate/docs/work-size.md`) whose plan is settled: every fork ruled, the board item in place.
+- **Split** a change of size M or L, by the workspace's work size, whose plan is settled: every fork ruled, the board item in place.
 - **Build it in this session** when it is size S, when it edits files this session is editing, or when the plan leaves nothing to decide: the handoff then costs more than the build.
 - **One builder per item.** A second peer writing the same files makes conflicting choices.
 - **Review a size L plan before its peer starts.** A fresh `reviewer` reads it against the rulings, the research and the code, and its findings go into the plan first, since a gap costs a whole build round once a peer builds from it.
@@ -44,7 +44,7 @@ The peer loads the rules itself and none of this session's history, so the brief
 
 Run `uv run $P watch <name> <report path> 10` as a background Bash call and re-arm it after each return. It returns when the peer ends its turn, stops at a prompt, exits or writes the report, and after 10 minutes otherwise.
 
-**At a timed return, take one look**: `uv run $P screen <name> 1500`, `git -C <worktree> status --short`, and `qboard show <id>`.
+**At a timed return, take one look**: `uv run $P screen <name> 1500`, `git -C <worktree> status --short`, and the board item.
 
 | The return or the look shows | Do |
 | --- | --- |

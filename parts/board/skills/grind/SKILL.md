@@ -4,7 +4,7 @@ description: >-
   Work a scope — the whole board, a topic, or named items — to the end without the user: each item to its
   Definition of Done, every question ruled by research and recorded as evidence, one report at the end. Load it
   on "/grind", "grind until done", "grind the board", "grind TOPIC", "clear the topic, you own this". Not for
-  one item, for planning (`planning-work`) or for parking (`park`).
+  one item, for planning or for parking (`park`).
 argument-hint: "board | <topic> | <topic>: <item id> ..."
 ---
 
@@ -15,7 +15,7 @@ The argument is the scope: `board` is every open item on the work board, `<topic
 ## 1. Build the queue
 
 1. **Unpark each topic in scope that has a card or a handover**, by the `park` skill's unpark steps, and run the gate the project's agent file names before the first item.
-2. **List the open items**: `qboard ls [<topic>]`. Drop an item whose owner is another live session: its id is in the last column of `uv run .claude/parts/peers/skills/peers/scripts/peerctl.py sessions`, and every `on hold` item whose log does not show its blocker cleared, except one held on a question for the user: take that one back and answer it by section 3. An item whose log holds a `for the user's review` line stays held for the user, whatever its status.
+2. **List the open items**: `qboard ls [<topic>]`. Drop an item whose owner is another live session, by the list of live sessions and their ids, and every `on hold` item whose log does not show its blocker cleared, except one held on a question for the user: take that one back and answer it by section 3. An item whose log holds a `for the user's review` line stays held for the user, whatever its status.
 3. **Order it**: items `in progress` or `in review` that a dead session left, then the topic's build order from its `development/` plan, then defects and the rest by id. For `board`, finish one topic before the next, so a topic's end steps run once.
 4. **Trace the user's rulings before you take each item**: the topic's and the package's `decision-log.md`, the item's log lines, and the user's own turns in the session transcripts. An item that contradicts a later user ruling is closed with `mv <id> done --reason "wont do" --note "<the ruling and its date>"`, not built.
 
@@ -26,8 +26,8 @@ Each item runs the full loop the shared rules and its runbook set: `mv <id> in-p
 - **Never stop between items to ask "approve?", "continue?" or "which next?"** The queue answers it.
 - **Never skip the tester or the reviewer to go faster.** Their rounds are where these runs find their real defects.
 - **A bug found on the way is a defect item in scope**, whoever saw it, a tester or a reviewer outside the item's paths included: `qboard add <topic> <block> D-<n> --kind defect --fixes <id> --title "<what goes wrong>"`, queued after the item in hand, fixed in this run. One outside the grind's scope goes on its own topic with no `--fixes`, left for a peer by the line below. Never leave it as a line in the run record's Owed or follow-up list, which nothing on the board picks up.
-- **Before any harness change**, whatever section it comes from, run "The checks before any harness change" of `.claude/parts/harness/docs/harness-lesson.md`.
-- **A new topic raised on the way** inside the scope is queued like any item; one outside it goes to a peer by the peer rule in `.claude/parts/peers/rules/peers.md`, a harness lesson excepted (section 4).
+- **Before any harness change**, whatever section it comes from, run the checks the harness lesson pass names before any harness change.
+- **A new topic raised on the way** inside the scope is queued like any item; one outside it goes to a peer session by the rule on new topics, a harness lesson excepted (section 4).
 
 ## 3. When an item stalls
 
@@ -39,10 +39,10 @@ Each item runs the full loop the shared rules and its runbook set: `mv <id> in-p
 
 ## 4. Learn as you go
 
-Each lesson worth keeping gets the pass of `.claude/parts/harness/docs/harness-lesson.md` now, as every session runs it. A fork inside the pass is answered like any other question (section 3), and the final report lists what the pass would put in a reply. Then go back to the item in hand.
+Each lesson worth keeping gets the harness lesson pass now, as every session runs it. A fork inside the pass is answered like any other question (section 3), and the final report lists what the pass would put in a reply. Then go back to the item in hand.
 
 ## 5. Close each topic, then report once
 
 - **When a topic's last workable item is done**, run its end-of-request steps once: the ones its handover, its agent file or the memory names (a rebuild and reinstall, a push the workspace's rule allows). Once `qboard ls <topic>` lists no item, delete its card by the `park` skill's rule.
 - **Stop when the queue holds nothing workable**: every item is `done`, or on hold with its reason logged. Run `qboard check`.
-- **Report once**, in the reply shape of `.claude/parts/writing/rules/writing.md`, and ask nothing in it: what landed, summarised by what people see; the rulings you took, each with its `ruling-<slug>.md` path; the harness changes you made, each with its commit, the lessons you left out with the reason, and the items filed for the user's review; the actions skipped for the user's word; each item left on hold with its id, what goes wrong and why it stopped; what nobody proved.
+- **Report once**, in the workspace's reply shape, and ask nothing in it: what landed, summarised by what people see; the rulings you took, each with its `ruling-<slug>.md` path; the harness changes you made, each with its commit, the lessons you left out with the reason, and the items filed for the user's review; the actions skipped for the user's word; each item left on hold with its id, what goes wrong and why it stopped; what nobody proved.
