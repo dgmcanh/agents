@@ -78,8 +78,9 @@ def gates(root, target):
 
 
 def guarded(cwd):
-    """Every guarded path, as (path, under, part): `under` guards the folder below it too; and the gates' sources."""
-    out, sources = [], []
+    """Every guarded path, as (path, under, part): `under` guards the folder below it too; the gates' sources; and
+    the source folder of each part a scope links."""
+    out, sources, live = [], [], []
     for root, state in scopes(cwd):
         try:
             with open(os.path.join(state, "lock.json")) as f:
@@ -101,10 +102,12 @@ def guarded(cwd):
             path = (
                 t.get({"link": "path", "copy": "path", "key": "file", "member": "file"}.get(kind, "")) if kind else None
             )
+            if kind == "link" and isinstance(path, str) and path.startswith(".claude/parts/"):
+                live.append((os.path.realpath(os.path.join(root, path)), True, path.rsplit("/", 1)[-1]))
             if isinstance(path, str):
                 parts = t.get("parts") if isinstance(t.get("parts"), list) else []
                 out.append((os.path.join(root, path), kind in ("link", "copy"), ", ".join(f"`{p}`" for p in parts)))
-    return out, sources
+    return out, sources, live
 
 
 def hit(path, whole, rules):
@@ -360,10 +363,11 @@ def main():
         paths = shell_writes(inp.get("command") or "", cwd, commits)
     else:
         return 0
-    rules, sources = guarded(cwd)
+    rules, sources, live = guarded(cwd)
     for path, whole in paths:
         found = hit(path, whole, rules)
         source = whole and hit(os.path.realpath(path), True, sources)
+        applied = whole and hit(os.path.realpath(path), True, live)
         if found:
             at, part = found
             owner = f", written for part {part}" if part else ""
@@ -376,7 +380,14 @@ def main():
                 f"there is refused. Run `handbook off {part}` and `handbook apply` in each scope that has it on, and "
                 "let the person approve the gate's removal, before you move or delete it."
             )
-        if found or source:
+        elif applied:
+            reason = (
+                f"{path} is in part `{applied[1]}`, which a scope runs straight from this checkout, so whatever "
+                "imports or links it breaks at once. Copy it to its new place, point everything that uses it there, "
+                "run `handbook apply`, and leave the old file's delete to the person (the harness-change skill, "
+                "step 4); a file nothing will use again is the person's to delete too."
+            )
+        if found or source or applied:
             return deny(reason)
     added = set()
     for kind, at, data in commits:

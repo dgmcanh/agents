@@ -28,7 +28,12 @@ class EditGate(unittest.TestCase):
                     "to": "../parts/sample/skills/sample",
                     "parts": ["sample"],
                 },
-                {"kind": "copy", "path": ".claude/rules/handbook/sample/rules/b.md", "sha256": "0", "parts": ["sample"]},
+                {
+                    "kind": "copy",
+                    "path": ".claude/rules/handbook/sample/rules/b.md",
+                    "sha256": "0",
+                    "parts": ["sample"],
+                },
                 {
                     "kind": "member",
                     "file": ".claude/settings.local.json",
@@ -270,6 +275,26 @@ class EditGate(unittest.TestCase):
         ]:
             self.assertIsNone(self.call("Bash", command=command, cwd=self.src), command)
         self.assertIsNone(self.call("Write", file_path=os.path.join(self.src, "parts/g/hooks/g.sh")))
+
+    def test_removing_or_moving_a_file_of_a_part_a_scope_applies_is_refused(self):
+        os.makedirs(os.path.join(self.src, "parts/kit/hooks"))
+        open(os.path.join(self.src, "parts/kit/hooks/_lib.py"), "w").close()
+        os.makedirs(os.path.join(self.ws, ".claude/parts"))
+        os.symlink(os.path.join(self.src, "parts/kit"), os.path.join(self.ws, ".claude/parts/kit"))
+        state = os.path.join(self.ws, ".claude/handbook")
+        with open(os.path.join(state, "lock.json")) as f:
+            targets = json.load(f)["targets"]
+        self.lock(state, targets + [{"kind": "link", "path": ".claude/parts/kit", "to": "x", "parts": ["kit"]}])
+        for command in [
+            "git mv parts/kit/hooks/_lib.py parts/other/_lib.py",
+            "rm parts/kit/hooks/_lib.py",
+            "rm -rf parts/kit",
+            "mv parts/kit parts/kit2",
+        ]:
+            reason = self.refused("Bash", command=command, cwd=self.src)
+            self.assertIn("copy it", reason.lower(), command)
+        for command in ["cp parts/kit/hooks/_lib.py parts/other/_lib.py", "sed -i '' 's/a/b/' parts/kit/hooks/_lib.py"]:
+            self.assertIsNone(self.call("Bash", command=command, cwd=self.src), command)
 
     def test_a_workspace_with_no_lock_refuses_nothing(self):
         os.remove(os.path.join(self.ws, ".claude/handbook/lock.json"))
