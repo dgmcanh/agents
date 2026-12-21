@@ -37,7 +37,7 @@ The peer loads the rules itself and none of this session's history, so the brief
 | Done | The Definition of Done section that applies, the evidence folder, each write that leaves the machine and whose prompt it is |
 | The report | The file to write last, `peer-report.md` beside the brief: what landed, each place it departed from the brief with the reason, the rulings it took alone, what is unproved, what it left running |
 
-- **Say who rules a new fork.** One the brief and the rulings do not settle is the peer's to rule inside their intent, logged on the board item, except where a new deployed unit lives, which goes back to the user by the placement ask in `.claude/parts/core/rules/core.md`.
+- **Say who rules a new fork.** One the brief and the rulings do not settle is the peer's to rule inside their intent, logged on the board item, except where a new deployed unit lives, which goes back to the user by the placement ask of the shared standing rules.
 - **Start it on Opus**: `uv run $P start <name> --model opus`, then `uv run $P type <name> "Read <brief path> and do the work it describes, end to end."`. A code change is always built on Opus, never Sonnet, whatever model the watcher runs on.
 
 ## 3. Watching

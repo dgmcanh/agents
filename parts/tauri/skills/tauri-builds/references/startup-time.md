@@ -41,7 +41,7 @@ A timeline needs one clock. Keep a `static OnceLock<Instant>` set at the top of 
 
 For the webview, add a temporary `js_mark(what, at)` command and call it from an inline `<script>` in the head of `index.html` through `window.__TAURI_INTERNALS__.invoke` (this runs before any bundle), from a Rollup `banner` on the bundle (its first statement), and from the frontend's mount and effects. The `at` is `performance.now()`; the head mark ties the webview clock to the Rust one.
 
-A fast rebuild loop while measuring: `bun run build`, then in `src-tauri/` `cargo build --release --features tauri/custom-protocol`, then copy `target/release/<app>` over `target/release/bundle/macos/<app>.app/Contents/MacOS/<app>`. The feature flag is what `tauri build` sets; without it the binary loads `devUrl` and the page never starts.
+A fast rebuild loop while measuring: `bun run build`, then in `src-tauri/` a release build of the Rust binary with `--features tauri/custom-protocol`, then copy `target/release/<app>` over `target/release/bundle/macos/<app>.app/Contents/MacOS/<app>`. The feature flag is what `tauri build` sets; without it the binary loads `devUrl` and the page never starts.
 
 ## 3. Where a launch goes
 
@@ -81,9 +81,9 @@ tauri::Builder::default()
 
 In the git client the load spawns a login shell to find `git` (~35 ms); `setup` went from 44 ms to 2 ms.
 
-**Never wait for an interactive login shell before the builder.** `$SHELL -ilc` reads the person's `.zshrc`, which took 1.46 s of Handbook's 1.9 s start on 2026-12-21. Start the read on a thread in a `LazyLock`, and pass its `PATH` to each tool with `Command::env("PATH", …)`, which Rust also searches for the program. A tool run then waits for the read only when it needs it. Never call `std::env::set_var` once Tauri has started threads. Handbook went from 1.9 s to about 380 ms.
+**Never wait for an interactive login shell before the builder.** `$SHELL -ilc` reads the person's `.zshrc`, which took 1.46 s of a harness manager app's 1.9 s start on 2026-12-21. Start the read on a thread in a `LazyLock`, and pass its `PATH` to each tool with `Command::env("PATH", …)`, which Rust also searches for the program. A tool run then waits for the read only when it needs it. Never call `std::env::set_var` once Tauri has started threads. That app went from 1.9 s to about 380 ms.
 
-**Count the processes the boot commands spawn.** Put a logging `git` first on the `PATH` the app gets. Handbook's boot ran its version check's `git status` once for every scope view it built, 121 to 272 runs back to back at about 20 ms each. That check is now computed only for a view that reads it, and the boot runs 31.
+**Count the processes the boot commands spawn.** Put a logging `git` first on the `PATH` the app gets. The harness manager app's boot ran its version check's `git status` once for every scope view it built, 121 to 272 runs back to back at about 20 ms each. That check is now computed only for a view that reads it, and the boot runs 31.
 
 ## 5. Measured and moved nothing
 

@@ -71,7 +71,7 @@ for c in "python3 -s run.py <<'EOF'${NL}open('a.ts', 'w')${NL}EOF" "cat <<'X' | 
   ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "0" "a heredoc that a script or a filter reads as data is no write: \`$c\`"
 done
 for c in "grep -q bash <<EOF${NL}echo hi > a.ts${NL}EOF" "which bash <<EOF${NL}echo hi > a.ts${NL}EOF" \
-  "kubectl exec -i pod -- bash <<EOF${NL}psql -c 'select 1' > a.ts${NL}EOF" "grep python <<EOF${NL}open('a.ts','w')${NL}EOF" \
+  "tally exec -i pod -- bash <<EOF${NL}psql -c 'select 1' > a.ts${NL}EOF" "grep python <<EOF${NL}open('a.ts','w')${NL}EOF" \
   "cat > notes.python <<EOF${NL}open('a.ts','w')${NL}EOF"; do
   ok "$(bgate "$c" "$WS/source/repo" | grep -c deny)" "0" "a heredoc that is data for another command is no write: \`$c\`"
 done

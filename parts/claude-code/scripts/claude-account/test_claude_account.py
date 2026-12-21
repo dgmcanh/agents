@@ -90,6 +90,20 @@ class Linking(unittest.TestCase):
         self.assertEqual(next(backups.glob("CLAUDE.md.*")).read_text(), "theirs")
         self.assertEqual((next(backups.glob("sessions.*")) / "1.json").read_text(), "dup")
 
+    def test_links_each_entry_a_part_in_the_store_shares_and_skips_a_broken_list(self):
+        h = home()
+        store = h / ".handbook/parts"
+        (store / "sample").mkdir(parents=True)
+        (store / "sample/account-shared.toml").write_text('shared = ["tally-modes", ".tally-active"]\n')
+        (store / "broken").mkdir()
+        (store / "broken/account-shared.toml").write_text("shared = [\n")
+        (h / ".claude/tally-modes").mkdir()
+        (h / ".claude/.tally-active").write_text("on")
+        (h / ".claude/settings.json").write_text("{}")
+        run(h, "ab1")
+        v = h / ".claude-ab1"
+        self.assertTrue(all((v / e).is_symlink() for e in ("tally-modes", ".tally-active", "settings.json")))
+
     def test_the_first_start_of_a_new_account_links_its_shared_entries(self):
         h = home()
         v = h / ".claude-ab1"

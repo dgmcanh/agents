@@ -1,5 +1,6 @@
 name = "hook-kit"
-version = "1.0.1"
+version = "2.0.0"
 description = "The shell parser and file helpers that hooks import; it brings nothing the model reads"
-tools = ["python3.14"]
+needs = ["git", "uv"]
+tools = ["python3.14", "git", "uv"]
 test = "uv run hooks/tests/test_git_lines.py"

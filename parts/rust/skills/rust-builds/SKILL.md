@@ -1,10 +1,10 @@
 ---
 name: rust-builds
 description: >-
-  Build a Rust app, Tauri included, without filling the disk: where a build runs, what a tree or a frozen build keeps,
-  and the cleanup after an item. Load it before building a Rust tree outside its checkout or freezing a build for a
-  tester, and on "disk is full" or "cargo target is huge". Not for Tauri bundles or startup time (`tauri-builds`), or
-  for driving an app in a test (`manual-test`).
+  Build a Rust app, a desktop app's Rust side included, without filling the disk: where a build runs, what a tree or
+  a frozen build keeps, and the cleanup after an item. Load it before building a Rust tree outside its checkout or
+  freezing a build for a tester, and on "disk is full" or "cargo target is huge". Not for desktop app bundles or
+  startup time (the desktop app build skill), or for driving an app in a test (the manual test run).
 ---
 
 # Rust builds that do not fill the disk
@@ -25,7 +25,7 @@ The `rust` part links `<workspace>/.cargo/config.toml` to [assets/cargo-config.t
 - **One `target/` per tree, never a `CARGO_TARGET_DIR` shared with another checkout of the same workspace.** Cargo names a workspace member's build by its path inside the workspace, so every checkout that shares it uses one test binary and its freshness record: after a worktree builds a change, `cargo test` in the untouched checkout runs the worktree's binary as up to date. A shared directory also blocks each build on cargo's lock. Brief a reviewer's or tester's worktree with its own `target/`, seeded as the next line says.
 - **Seed a new worktree's `target/` with an APFS clone of a lean one**, right after `git worktree add` and before its first build: `cp -c -R <checkout>/target <worktree>/target`. The clone shares its blocks until cargo rewrites them, so the worktree adds only what its change rebuilds. Seed only from a `target/` built from the same `Cargo.lock`, holding little more than one build, and with no build writing to it; otherwise build from empty.
 - **A tester or a freeze builds with `CARGO_INCREMENTAL=0`.** Incremental state only speeds up the next edit, and a frozen tree has none.
-- **A tree moved to another folder needs `cargo clean` before its next build.** Build-script output under `target/` keeps the old absolute path, so tauri's build script fails with "failed to read plugin permissions" naming the old folder, and clippy and `cargo test` fail with it.
+- **A tree moved to another folder needs `cargo clean` before its next build.** Build-script output under `target/` keeps the old absolute path, so a desktop app's build script fails with "failed to read plugin permissions" naming the old folder, and clippy and `cargo test` fail with it.
 
 ## What the board item keeps
 

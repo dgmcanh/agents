@@ -370,7 +370,7 @@ class VersionGate(unittest.TestCase):
         self.assertIsNone(self.bash("git commit --only -m x -- parts/new/part.toml README.md"))
 
     def test_commit_own_reads_the_files_and_the_version_from_its_patch(self):
-        script = "uv run .claude/parts/self-git/scripts/commit-own.py"
+        script = "uv run .claude/parts/sample/scripts/commit-own.py"
         patch = os.path.join(self.repo, "p.diff")
         skill = "--- a/parts/sample/SKILL.md\n+++ b/parts/sample/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n"
         with open(patch, "w") as f:

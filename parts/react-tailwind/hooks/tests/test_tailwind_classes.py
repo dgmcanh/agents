@@ -59,7 +59,7 @@ class TailwindClasses(unittest.TestCase):
             env = {"CLAUDE_PROJECT_DIR": d + "/p"}
             payload = {"tool_name": "Write", "tool_input": {"file_path": f"{d}/src/actionTones.ts", "content": src}}
             self.assertEqual(run(payload, env).returncode, 2)
-            (pathlib.Path(d) / "package.json").write_text('{"dependencies": {"vscode-textmate": "^9.0.0"}}')
+            (pathlib.Path(d) / "package.json").write_text('{"dependencies": {"sample-lib": "^9.0.0"}}')
             self.assertEqual(run(payload, env).returncode, 0)
 
     def test_an_edit_beside_an_old_constant_passes_and_a_new_one_is_refused(self):

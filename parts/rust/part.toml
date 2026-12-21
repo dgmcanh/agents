@@ -1,9 +1,9 @@
 name = "rust"
-version = "2.1.0"
+version = "3.0.0"
 model = "claude-opus-5-5"
 description = "Rust builds that do not fill the disk: the cargo profile, the target cap and the build guards, and the Rust language server from the official plugin marketplace"
-needs = ["hook-kit"]
-tools = ["cargo", "rust-analyzer"]
+needs = ["hook-kit", "git", "uv"]
+tools = ["cargo", "rust-analyzer", "uv"]
 test = "uv run skills/rust-builds/scripts/test_targets.py && sh hooks/tests/test_cargo_target.sh && uv run hooks/tests/test_rustfmt_guard.py"
 
 [[skill]]

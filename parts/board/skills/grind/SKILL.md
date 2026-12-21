@@ -10,7 +10,7 @@ argument-hint: "board | <topic> | <topic>: <item id> ..."
 
 # Grind
 
-The argument is the scope: `board` is every open item on the work board, `<topic>` is one board topic, and `<topic>: <id> ...` is those items or blocks only. The call is the user's answer to the scope question `.claude/parts/core/rules/core.md` asks of a mixed list, and their yes to move from item to item without asking. A grind runs with no human turn: it asks the user nothing, no `AskUserQuestion` and no question in a reply. That bends every ask `.claude/parts/core/rules/core.md` sets: a design fork, a write the ask does not cover, and a large dev-only tool are ruled by research (section 3); a shortcut past a blocked official path is never taken, and an action kept for the user's word is skipped (section 3). Load the `qboard` skill first.
+The argument is the scope: `board` is every open item on the work board, `<topic>` is one board topic, and `<topic>: <id> ...` is those items or blocks only. The call is the user's answer to the scope question the shared standing rules ask of a mixed list, and their yes to move from item to item without asking. A grind runs with no human turn: it asks the user nothing, no `AskUserQuestion` and no question in a reply. That bends every ask the shared standing rules set: a design fork, a write the ask does not cover, and a large dev-only tool are ruled by research (section 3); a shortcut past a blocked official path is never taken, and an action kept for the user's word is skipped (section 3). Load the `qboard` skill first.
 
 ## 1. Build the queue
 
@@ -31,7 +31,7 @@ Each item runs the full loop the shared rules and its runbook set: `mv <id> in-p
 
 ## 3. When an item stalls
 
-- **Every question is yours to answer**, a design fork, taste the specs leave open and a business trade-off included. Rule it as a decision the user handed back, by that rule in `.claude/parts/core/rules/core.md`, with the user's rulings traced in step 1.4 and the spec's intent as the ask's, a look change kept small and minimal.
+- **Every question is yours to answer**, a design fork, taste the specs leave open and a business trade-off included. Rule it as a decision the user handed back, by the shared standing rule on such a decision, with the user's rulings traced in step 1.4 and the spec's intent as the ask's, a look change kept small and minimal.
 - **Record each answer as evidence**: `evidence/ruling-<slug>.md` in the item's folder, holding the question, the user rulings and sources checked, each source as `[name](url)` with its date, the answer and its reason. Add one dated line to the topic's decision log, `ruled by the agent`, pointing at that file, and name the file in the item's log line. The ruling sits in `evidence/` by the user's word, unlike other notes, and never stands in for the item's test record, which `done` still needs. Then carry on with the item.
 - **An action that leaves the machine with no rule allowing it** (a deploy, a push or a post the workspace's rules keep for the user's word) is not a question: skip it and list it in the final report. When the item's Definition of Done needs it, `mv <id> on-hold --reason blocked --note "<the skipped action and the rule that keeps it>"`; otherwise log it and carry on.
 - **An official path that stays blocked**, where only a shortcut would get through: `mv <id> on-hold --reason blocked --note "<the limit and where the vendor states it>"`, list it in the report, and take the next item.

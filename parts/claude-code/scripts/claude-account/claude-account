@@ -13,6 +13,7 @@ import pathlib
 import shutil
 import sys
 import time
+import tomllib
 
 HOME = pathlib.Path.home()
 ACCOUNTS = ("alteos", "ab1")
@@ -28,21 +29,29 @@ SHARED = [
     "history.jsonl",
     "ide",
     "plugins",
-    "ponytail-modes",
     "projects",
     "rules",
     "settings.json",
     "skills",
     "statusline-command.sh",
     "teams",
-    ".ponytail-active",
-    ".ponytail-band",
     "sessions",
     "file-history",
     "tasks",
     "paste-cache",
     "session-env",
 ]
+
+
+def shared():
+    """SHARED, plus each entry a part in the Handbook store names in its account-shared.toml."""
+    out = list(SHARED)
+    for f in sorted((HOME / ".handbook/parts").glob("*/account-shared.toml")):
+        try:
+            out += [e for e in tomllib.loads(f.read_text()).get("shared", []) if e not in out]
+        except OSError, ValueError:
+            continue
+    return out
 
 
 def config_dir(account):
@@ -165,7 +174,7 @@ def link_shared(d):
     except OSError:
         return
     try:
-        for e in SHARED:
+        for e in shared():
             here, there = d / e, main / e
             if here.is_symlink() or not (here.exists() or there.exists()):
                 continue

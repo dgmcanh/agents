@@ -1,0 +1,2 @@
+# The entries of ~/.claude that every Claude account shares, read by the account launcher from the parts store.
+shared = ["ponytail-modes", ".ponytail-active", ".ponytail-band"]
