@@ -4,7 +4,7 @@
 
 ## Opening the PR
 
-**Draft it, then open it.** No preview-and-wait step and no approval to wait for. The description rules in the shared runbook still hold: self-contained, no local reference.
+**Draft it, then open it.** No preview-and-wait step and no approval to wait for. The description rules in the shared runbook still hold: self-contained, no local reference. `## Why` carries no ticket key, since this workspace has no tracker.
 
 ## After opening the PR
 

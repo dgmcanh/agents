@@ -5,7 +5,7 @@ type: Agent Rulebook
 
 This page is the standing runbook for the work around a pull request: prove the change works before the PR exists, and record the proof after it does. It sits on top of the `manual-test` skill — that skill is how you test; this page is when, around a PR.
 
-A workspace's own `.claude/parts/pr-workflow/docs/pr-workflow.md` points here and adds only what is that workspace's own: how many PRs a change becomes, where the proof is posted after the PR opens, and whether opening a PR needs approval first.
+A workspace's own PR page, in one of that workspace's own parts, points here and adds only what is that workspace's own: how many PRs a change becomes, where the proof is posted after the PR opens, and whether opening a PR needs approval first.
 
 ## Before opening the PR
 
