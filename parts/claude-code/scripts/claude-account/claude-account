@@ -48,8 +48,8 @@ def shared():
     out = list(SHARED)
     for f in sorted((HOME / ".handbook/parts").glob("*/account-shared.toml")):
         try:
-            out += [e for e in tomllib.loads(f.read_text()).get("shared", []) if e not in out]
-        except OSError, ValueError:
+            out += [e for e in tomllib.loads(f.read_text()).get("shared", []) if isinstance(e, str) and e not in out]
+        except OSError, ValueError, TypeError:
             continue
     return out
 

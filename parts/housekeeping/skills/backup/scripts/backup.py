@@ -57,9 +57,10 @@ def build_outputs(home):
     for f in sorted(home.glob(".handbook/parts/*/build.toml")):
         try:
             t = tomllib.loads(f.read_text())
-            out.add((t["manifest"], t["output"]))
-        except OSError, ValueError, KeyError:
+        except OSError, ValueError:
             continue
+        if isinstance(t.get("manifest"), str) and isinstance(t.get("output"), str):
+            out.add((t["manifest"], t["output"]))
     return out
 
 

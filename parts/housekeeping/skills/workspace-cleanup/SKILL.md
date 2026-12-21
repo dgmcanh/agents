@@ -24,7 +24,7 @@ Run from the workspace root. The run is a `chore` item on the work board: add it
 | Pass | What the script does |
 | --- | --- |
 | Merged worktrees | `repos-sync` phase 3, `repos_sync.py prune --yes`, which removes only what its own safety rules allow |
-| Rust build trees | `stale-targets.py`, report only; the Rust build skill's "Cleanup" section owns a delete |
+| Build trees | the `stale` script each part's `build.toml` in the parts store declares, report only; that part's build skill owns a delete |
 | uv cache | `uv cache prune`, shared by every workspace; the next `uv run` rebuilds what it needs |
 | Docker | names whether it runs and the size of `Docker.raw`; the workspace's own Docker skill owns the delete |
 | Disk free | the free disk before and after |

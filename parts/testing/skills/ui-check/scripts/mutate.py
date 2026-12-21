@@ -19,13 +19,15 @@ from pathlib import Path
 
 
 def build_trees() -> list[dict]:
-    """Each build tree a part in the parts store declares in its build.toml."""
+    """Each build tree a part in the parts store declares in its build.toml; one missing a key is skipped."""
     out = []
     for f in sorted((Path.home() / ".handbook/parts").glob("*/build.toml")):
         try:
-            out.append(tomllib.loads(f.read_text()))
+            t = tomllib.loads(f.read_text())
         except OSError, ValueError:
             continue
+        if all(isinstance(t.get(k), str) for k in ("manifest", "output", "output_env")):
+            out.append(t)
     return out
 
 

@@ -112,6 +112,7 @@ def fixture(home):
     for name in ("build", "out", "dist", "coverage"):
         put(ws / "proj" / name / "kept.txt")
     put(home / ".handbook/parts/sample/build.toml", 'manifest = "Tally.toml"\noutput = "target"\n')
+    put(home / ".handbook/parts/odd/build.toml", 'manifest = ["Tally.toml"]\noutput = "target"\n')
     put(ws / "tally/Tally.toml")
     put(ws / "tally/target/debug/big.o")
     put(ws / "notally/target/kept.txt")

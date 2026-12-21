@@ -5,3 +5,5 @@ output = "target"
 output_env = "CARGO_TARGET_DIR"
 # a command that runs a tree's tests or lints, as a regular expression
 checks = ['cargo\s+(?:test|clippy)']
+# the report-only script that lists stale trees, from this part's folder: <script> <workspace> [--statuses <items.json>]
+stale = "skills/rust-builds/scripts/stale-targets.py"

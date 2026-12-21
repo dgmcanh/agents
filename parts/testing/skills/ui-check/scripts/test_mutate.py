@@ -17,6 +17,8 @@ STORE = Path(tempfile.mkdtemp())
 (STORE / ".handbook/parts/sample/build.toml").write_text(
     'manifest = "Tally.toml"\noutput = "target"\noutput_env = "TALLY_TARGET_DIR"\nchecks = []\n'
 )
+(STORE / ".handbook/parts/checks-only").mkdir()
+(STORE / ".handbook/parts/checks-only/build.toml").write_text("checks = ['x']\n")
 os.environ["HOME"] = str(STORE)
 CHECK = 'grep -q "^2$" value.txt || { echo "✗ value is two"; exit 1; }; echo "✔ value is two"'
 

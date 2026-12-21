@@ -44,8 +44,8 @@ self              self-conventions  self-contributing  self-git  cloudflare  rus
 ## Mentions and needs
 
 - **A mention points down the layers**, in the order of the diagram: a workspace's own part may name a system part or a shared part, and a system part a shared part. A shared part never names a system part or a workspace's own part.
-- **A user-scope part may name an every-workspace part**, as `claude-code` names `peers` and `contributing` names `testing`, `done-gate` and `harness`. In a workspace that turns the named part off, that pointer leads nowhere and the rest of the part still holds.
-- **A need is declared only where a part cannot work without the other part.**
+- **Every part is a tool part or a workflow**, as `parts/tools.toml` lists them. A tool part names only the library tool parts it needs, those that bring nothing the model reads. A workflow names only the workflows below it in the order `core`, `comments`, `writing`, `testing`, `done-gate`, `contributing`, `subagents`, `harness`, then `housekeeping` and `repos-sync`, then `self-git`, `self-conventions`, `self-contributing`, and calls a tool one workspace lacks by what it is.
+- **A part needs every part it names**, so a pointer never leads nowhere. `parts/harness/scripts/part-independence.py` lists each line that names a part outside the needs.
 - **A line a shared part needs about one workspace sits in that workspace's own part.**
 
 ## What fixes a part's folder

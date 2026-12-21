@@ -97,6 +97,8 @@ class Linking(unittest.TestCase):
         (store / "sample/account-shared.toml").write_text('shared = ["tally-modes", ".tally-active"]\n')
         (store / "broken").mkdir()
         (store / "broken/account-shared.toml").write_text("shared = [\n")
+        (store / "odd").mkdir()
+        (store / "odd/account-shared.toml").write_text("shared = [1]\n")
         (h / ".claude/tally-modes").mkdir()
         (h / ".claude/.tally-active").write_text("on")
         (h / ".claude/settings.json").write_text("{}")
