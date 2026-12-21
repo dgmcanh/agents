@@ -22,6 +22,8 @@ FLIP = {">=": ">", ">": ">=", "<=": "<", "<": "<=", "===": "!==", "!==": "===", 
 COMPARE = re.compile(r"(?<=\s)(>=|<=|===|!==|==|!=|>|<)(?=\s)")
 PY_COND = re.compile(r"^(\s*)(if|elif|while) (.+):(\s*(?:#.*)?)$")
 JS_COND = re.compile(r"^(\s*(?:\}\s*else\s+)?)(if|while)\s*\(")
+RS_COND = re.compile(r"^(\s*(?:\}\s*else\s+)?)(if|while)\s+(?!let\b)(.+?)(\s*\{.*)$")
+RS_TEST_MOD = re.compile(r"^\s*#\[cfg\(test\)\]\s*\n\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", re.M)
 PY_RAISE = re.compile(r"^(\s*)raise\b.*$")
 JS_THROW = re.compile(r"^(\s*)throw\b.*;\s*$")
 BOOLS = {"True": "False", "False": "True", "true": "false", "false": "true"}
@@ -47,7 +49,20 @@ def prose(text):
     return {n for n, q in quoted.items() if q == {True}}
 
 
-def mutate(line, python):
+def rust_tests(text):
+    """Line numbers of each inline `#[cfg(test)] mod` block, which holds tests, not code under test."""
+    found = set()
+    for m in RS_TEST_MOD.finditer(text):
+        depth, end = 0, m.end() - 1
+        for end in range(m.end() - 1, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            if depth == 0:
+                break
+        found.update(range(text.count("\n", 0, m.start()) + 1, text.count("\n", 0, end) + 2))
+    return found
+
+
+def mutate(line, python, rust=False):
     """(mutated line, what changed) or None."""
     if line.lstrip().startswith(("#", "//", "*", "/*")):
         return None
@@ -61,6 +76,8 @@ def mutate(line, python):
             depth += {"(": 1, ")": -1}.get(line[j], 0)
             if depth == 0:
                 return line[: i + 1] + "!(" + line[i + 1 : j] + ")" + line[j:], f"negated {m.group(2)}"
+    if rust and (m := RS_COND.match(line)):
+        return f"{m.group(1)}{m.group(2)} !({m.group(3)}){m.group(4)}", f"negated {m.group(2)}"
     if python and (m := PY_RAISE.match(line)) and balanced(line):
         return f"{m.group(1)}pass", "dropped raise"
     if not python and (m := JS_THROW.match(line)) and balanced(line):
@@ -137,10 +154,12 @@ def main(argv):
         if paths and not any(x == "." or path == x or path.startswith(x + "/") for x in paths):
             continue
         inside.append(path)
-        text, python = pathlib.Path(path).read_text(), path.endswith(".py")
-        lines, quiet = text.split("\n"), prose(text) if python else set()
+        text, python, rust = pathlib.Path(path).read_text(), path.endswith(".py"), path.endswith(".rs")
+        lines, quiet = text.split("\n"), prose(text) if python else rust_tests(text) if rust else set()
         found = [
-            (path, n, *m) for n in numbers if n <= len(lines) and n not in quiet and (m := mutate(lines[n - 1], python))
+            (path, n, *m)
+            for n in numbers
+            if n <= len(lines) and n not in quiet and (m := mutate(lines[n - 1], python, rust))
         ]
         mutants += found[: a.per_file]
     mutants = mutants[: a.max]

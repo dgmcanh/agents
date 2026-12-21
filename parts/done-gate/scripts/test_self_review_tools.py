@@ -123,6 +123,34 @@ class DiffMutants(unittest.TestCase):
         self.assertEqual((self.repo / "backoff.py").read_text(), CAPPED)
         self.assertEqual((self.repo / "tests/test_backoff.py").read_text(), WEAK)
 
+    def test_a_rust_change_mutates_its_guards_and_leaves_its_inline_tests_alone(self):
+        rust = (
+            "pub fn cap(n: u32, max: u32) -> u32 {\n"
+            "    if let Some(x) = n.checked_mul(2) {\n"
+            "        return x;\n"
+            "    }\n"
+            "    if over(n, max) {\n"
+            "        return max;\n"
+            "    }\n"
+            "    if n > max { max } else { n }\n"
+            "}\n"
+            "\n"
+            "#[cfg(test)]\n"
+            "mod tests {\n"
+            "    #[test]\n"
+            "    fn caps() {\n"
+            "        assert_eq!(super::cap(9, 5) == 5, true);\n"
+            "    }\n"
+            "}\n"
+        )
+        repo = repo_with({"src/lib.rs": "pub fn cap(n: u32) -> u32 {\n    n\n}\n"}, {"src/lib.rs": rust})
+        p = tool("diff-mutants.py", repo, "--base", "HEAD", "--test", "true", "src")
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("src/lib.rs:5 | negated if", p.stdout)
+        self.assertIn("src/lib.rs:8 | > -> >=", p.stdout)
+        self.assertNotRegex(p.stdout, r"src/lib\.rs:(2|1[0-7]) ")
+        self.assertEqual((repo / "src/lib.rs").read_text(), rust)
+
     def test_the_code_is_restored_when_a_mutant_hangs(self):
         mutated = '"raise" not in s or ">=" in s'
         hang = f"{sys.executable} -c 'import time; s = open(\"backoff.py\").read(); time.sleep(30 * ({mutated}))'"
@@ -226,6 +254,13 @@ class DiffCallers(unittest.TestCase):
         p = tool("diff-callers.py", repo, "--base", "HEAD")
         self.assertIn("use.ts:2", p.stdout, p.stderr)
         self.assertIn("use.ts:4", p.stdout, p.stderr)
+
+    def test_the_callers_of_a_changed_rust_function_are_listed(self):
+        fn = "pub fn vat(x: u32) -> u32 {\n    x\n}\n"
+        repo = repo_with({"src/vat.rs": fn, "src/main.rs": "fn main() {\n    vat(1);\n}\n"}, {})
+        (repo / "src/vat.rs").write_text("pub(crate) fn vat(x: u32) -> u32 {\n    x * 2\n}\n")
+        p = tool("diff-callers.py", repo, "--base", "HEAD")
+        self.assertIn("src/main.rs:2", p.stdout, p.stderr)
 
 
 def pull(created, added, first_commenters):

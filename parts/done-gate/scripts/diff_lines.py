@@ -3,7 +3,7 @@
 import re
 import subprocess
 
-CODE = re.compile(r"\.(py|ts|tsx|js|jsx|mjs|cjs)$")
+CODE = re.compile(r"\.(py|ts|tsx|js|jsx|mjs|cjs|rs)$")
 TEST = re.compile(r"(?:^|/)(?:tests?|__tests__)/|[.-](?:spec|test)\.[cm]?[jt]sx?$|(?:^|/)test_[\w-]+\.py$|_test\.py$")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
 

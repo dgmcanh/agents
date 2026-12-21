@@ -21,6 +21,10 @@ JS_DEFS = re.compile(
     r"|^\s+(?:(?:public|private|protected|static|async|readonly)\s+)*(\w+)\s*\([^)]*\)\s*(?::[^{]+)?\{\s*$",
     re.M,
 )
+RS_DEFS = re.compile(
+    r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|async|unsafe)\s+)*(?:fn|struct|enum|trait|type|const|static|mod)\s+(\w+)",
+    re.M,
+)
 SKIP = set(
     "if for while switch catch return function constructor main init __init__ self this super test it describe".split()
 )
@@ -37,8 +41,8 @@ JS_FUNCNAME = "\n".join(  # the first pattern that matches wins, a ! one rejects
 )
 
 
-def names(text, python):
-    found = (PY_DEFS if python else JS_DEFS).finditer(text)
+def names(text, path):
+    found = {".py": PY_DEFS, ".rs": RS_DEFS}.get(pathlib.Path(path).suffix, JS_DEFS).finditer(text)
     return {n for m in found for n in m.groups() if n and len(n) > 2 and n not in SKIP}
 
 
@@ -62,7 +66,7 @@ def main(argv):
         )
         own.update(f"{path}:{n}" for n in range(start, start + count))
         for kind, text in (("changed", header), ("changed", "\n".join(added)), ("removed", "\n".join(removed))):
-            for n in names(text, path.endswith(".py")):
+            for n in names(text, path):
                 where.setdefault(n, set()).add(f"{kind} in {path}")
     if not where:
         print("no defined or changed name in the diff")
