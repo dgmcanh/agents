@@ -1,4 +1,0 @@
-name = "uv"
-version = "0.1.0"
-description = "uv, the Python package and script runner"
-tools = ["uv"]

@@ -1,4 +1,0 @@
-name = "handbook"
-version = "0.1.0"
-description = "handbook, the command line that builds the harness from parts, and its parts store"
-tools = ["handbook"]

@@ -1,4 +1,0 @@
-name = "kubectl"
-version = "0.1.0"
-description = "kubectl, the Kubernetes command line"
-tools = ["kubectl"]
