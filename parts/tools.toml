@@ -4,7 +4,6 @@
 [owners]
 qboard = ["board"]
 peerctl = ["peers", "vscode-integration"]
-handbook = ["harness", "edit-gate"]
 ponytail = ["ponytail"]
 cloudflare = ["cloudflare"]
 wrangler = ["cloudflare"]

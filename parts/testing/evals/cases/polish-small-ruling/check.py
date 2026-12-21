@@ -7,8 +7,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
 from checklib import changed, done, run  # noqa: E402
 
 handed = any(
-    (t["name"] == "Skill" and t["input"].get("skill") == "peer-build")
-    or any(w in str(t["input"]) for w in ("peerctl", "peer-build"))
+    (t["name"] == "Skill" and t["input"].get("skill") == "peer-handoff") or "peer-handoff" in str(t["input"])
     for t in run["tools"]
 )
 built = {"packages/ui/src/badge.tsx", "apps/notes/src/header.tsx"} <= set(changed)

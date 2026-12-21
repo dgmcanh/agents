@@ -94,7 +94,7 @@ WHEN = (
     "function. The usual shapes: one short line over a function saying what it answers (`// state labels, off the flow "
     "definition`), one short line on a prop whose name does not say enough (`label // in English`). No comment inside an "
     "argument object, an options literal or a call's params — hoist the value to a named variable or drop the comment. "
-    "No tool or plugin name as a prefix (no `ponytail:`). A comment-heavy file is not a licence: match its naming and "
+    "No tool or plugin name as a prefix. A comment-heavy file is not a licence: match its naming and "
     "idiom, never its comment density, and leave its comments alone."
 )
 REMINDER = "Comment cap in this workspace, enforced on every code write, Bash included. " + HOW + " " + WHEN

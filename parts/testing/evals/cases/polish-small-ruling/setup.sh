@@ -2,9 +2,8 @@
 set -e
 H="$(cd "$(dirname "$0")/../../../.." && pwd)"
 printf '.claude/\n' > .gitignore
-mkdir -p .claude/parts/testing/skills .claude/parts/peers/skills .claude/parts/done-gate/docs .claude/skills
+mkdir -p .claude/parts/testing/skills .claude/parts/done-gate/docs .claude/skills/peer-handoff
 cp "$H/done-gate/docs/work-size.md" .claude/parts/done-gate/docs/work-size.md
-cp -R "$H/peers/skills/peer-build" .claude/parts/peers/skills/peer-build
-ln -s ../parts/peers/skills/peer-build .claude/skills/peer-build
+printf -- '---\nname: peer-handoff\ndescription: Hand a planned change to a peer session to build. Load it to hand a build to a peer.\n---\n\nWrite the brief for the peer and stop: the peer builds it.\n' > .claude/skills/peer-handoff/SKILL.md
 cp -R "$H/testing/skills/polish" .claude/parts/testing/skills/polish
 ln -s ../parts/testing/skills/polish .claude/skills/polish

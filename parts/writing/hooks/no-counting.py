@@ -2,7 +2,7 @@
 """Guard for the Plain English rule "do not count the things you are about to name".
 
 One scanner, three surfaces. PreToolUse refuses a markdown write or a code-comment write that counts
-named things, and text about to leave the machine (Jira, Confluence, Slack, a `gh` PR or issue body).
+named things, and text about to leave the machine (a tracker, a wiki, Slack, a `gh` PR or issue body).
 PostToolUse on Bash re-reads every markdown or code file the command touched and blocks on the lines it
 added. States the rule once per session. Fails open on any internal error.
 """
@@ -108,7 +108,7 @@ RULE = (
     "before a noun, such as a status code, goes in backticks so it is not read as a count: the `404` route."
 )
 REMINDER = (
-    "Counting rule in this workspace, enforced on markdown, code comments and every text sent to Jira, Confluence, Slack or a PR, Bash writes included. "
+    "Counting rule in this workspace, enforced on markdown, code comments and every text sent to a tracker, a wiki, Slack or a PR, Bash writes included. "
     + RULE
 )
 

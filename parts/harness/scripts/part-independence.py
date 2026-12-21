@@ -41,6 +41,8 @@ def hits(dirs):
     owners, parts = load(dirs)
     tool_parts = set().union(*owners.values())
     words = {w: re.compile(rf"(?<![\w-]){re.escape(w)}(?![\w-])", re.I) for w in owners}
+    brought = [s for p in parts.values() for s in skills(p)]
+    shared = {s for s in brought if brought.count(s) > 1}
     out = []
     for name, part in sorted(parts.items()):
         own_tool = name in tool_parts
@@ -52,7 +54,7 @@ def hits(dirs):
         part_res = {
             o: re.compile(
                 "|".join([rf"`{re.escape(o)}`", rf"parts/{re.escape(o)}(?![\w-])"])
-                + "".join(rf"|`{re.escape(s)}`" for s in skills(parts[o]) - own_skills - {o})
+                + "".join(rf"|`{re.escape(s)}`" for s in skills(parts[o]) - own_skills - shared - {o})
             )
             for o in others
         }

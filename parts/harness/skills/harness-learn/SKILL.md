@@ -43,7 +43,7 @@ Run `prompts`, `hits`, `setup`, `listing`, `gates` and `hook-bench.py`, and `tri
 
 - **Repeated asks** — the same job asked for in several sessions ("PR merged, cleanup local", "did the PR break CI"). A job with no skill is a new skill.
 - **Corrections** — "you are not…", "why do we keep…", "still in draft?", "it's against our rule". Each is a rule the agent missed or does not have.
-- **Decisions** — "we only reject if…", "only high-level content on Confluence". A standing decision nobody wrote down.
+- **Decisions** — "we only reject if…", "only high-level content on the wiki". A standing decision nobody wrote down.
 - **Ban hits** — `hits` and `gates`. Count **sessions**, not lines, and check the sample is a real failure, not the rule text quoted back.
 - **Setup costs** — context size, hook time, skills that lost their description, skills that loaded late. A practice that touches no measured cost or failure ranks low.
 - **Parts** — every row of `use`, and every external piece `handbook status` lists. A piece no session used, and a piece with more commits than sessions that used it, is a candidate before any session trips over it; an external piece is a candidate for a part or for deletion, but one Handbook will not adopt (a hook whose type is not `command`, a group of several hooks, a hook the `[[hook]]` edit in step 3 leaves to the person, a grant) is a `leave` row naming the person's action, and one `installed by` an app is that app's: a `leave` row, never moved or deleted.

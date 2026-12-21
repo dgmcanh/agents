@@ -167,4 +167,4 @@ Then `jq . /tmp/statusline-input-debug.json`. This is the only reliable way to c
 - **Bar resolution is coarse.** Width is 5 cells, so each cell is 20 percent; the rounding (`(p*5 + 50)/100`) means anything 90 percent or over fills all 5. Widen by changing the `5` in both `fill` and the loop bound if you want finer steps.
 - **Reset uses absolute time.** The countdown is recomputed from `resets_at` (absolute epoch) against `now` on every render, so it stays correct regardless of when the data was fetched.
 - **Colors are raw ANSI.** `\033[2m` = dim, `32/33/31` = green/yellow/red. Terminals that do not support these will show the escape codes literally.
-- **Plugin badges.** This script deliberately does not append ponytail/caveman statusline badges. If you want them, re-add the `bash .../ponytail-statusline.sh` and `.../caveman-statusline.sh` calls at the end.
+- **Plugin badges.** This script deliberately does not append a plugin's statusline badge. If you want one, re-add that plugin's statusline script call at the end.

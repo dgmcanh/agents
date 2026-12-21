@@ -28,7 +28,7 @@ def hook(data):
         return
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": (
         f"Weekly usage is {used:g}%, at or past the {opt['seven_day']:g}% this session was asked to park at. "
-        "Finish the step in hand, then park by the `park` skill and report; take no new item."
+        "Finish the step in hand, then park the topic and report; take no new item."
     )}}))
 
 

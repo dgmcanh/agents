@@ -1,6 +1,6 @@
 # Claude Code: bash-style word splitting and unmatched globs for agent commands
 [[ -n $CLAUDECODE ]] && setopt SH_WORD_SPLIT NO_NOMATCH
-# cc and every peer or rebirth peerctl starts pick the Claude account through claude-account
+# cc and every session a peer tool starts pick the Claude account through claude-account
 export CLAUDE_LAUNCHER=~/.local/bin/claude-account
 # a session that stopped at a usage limit and then exits resumes on the account the launcher picks now
 cc() {

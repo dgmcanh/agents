@@ -16,25 +16,25 @@ class EditGate(unittest.TestCase):
         t = os.path.realpath(self.tmp.name)
         self.ws, self.home, self.src = (os.path.join(t, d) for d in ("ws", "home", "src"))
         os.makedirs(os.path.join(self.ws, ".claude/handbook"))
-        os.makedirs(os.path.join(self.src, "parts/board/skills/board"))
+        os.makedirs(os.path.join(self.src, "parts/sample/skills/sample"))
         open(os.path.join(self.ws, ".claude/handbook.toml"), "w").close()
         self.lock(
             os.path.join(self.ws, ".claude/handbook"),
             [
-                {"kind": "link", "path": ".claude/parts/board", "to": "x", "parts": ["board"]},
+                {"kind": "link", "path": ".claude/parts/sample", "to": "x", "parts": ["sample"]},
                 {
                     "kind": "link",
-                    "path": ".claude/skills/board",
-                    "to": "../parts/board/skills/board",
-                    "parts": ["board"],
+                    "path": ".claude/skills/sample",
+                    "to": "../parts/sample/skills/sample",
+                    "parts": ["sample"],
                 },
-                {"kind": "copy", "path": ".claude/rules/handbook/board/rules/b.md", "sha256": "0", "parts": ["board"]},
+                {"kind": "copy", "path": ".claude/rules/handbook/sample/rules/b.md", "sha256": "0", "parts": ["sample"]},
                 {
                     "kind": "member",
                     "file": ".claude/settings.local.json",
                     "at": ["permissions", "deny"],
                     "value": "X",
-                    "parts": ["board"],
+                    "parts": ["sample"],
                 },
             ],
         )
@@ -67,44 +67,44 @@ class EditGate(unittest.TestCase):
     def test_an_edit_of_each_kind_of_applied_output_is_refused_naming_handbook(self):
         ws = self.ws
         for path in [
-            ".claude/skills/board",
-            ".claude/skills/board/SKILL.md",
-            ".claude/parts/board/part.toml",
-            ".claude/rules/handbook/board/rules/b.md",
+            ".claude/skills/sample",
+            ".claude/skills/sample/SKILL.md",
+            ".claude/parts/sample/part.toml",
+            ".claude/rules/handbook/sample/rules/b.md",
             ".claude/settings.local.json",
             ".claude/handbook/lock.json",
             ".claude/handbook/requests/r1.json",
         ]:
             self.refused("Edit", file_path=os.path.join(ws, path))
-        self.refused("Write", file_path=".claude/skills/board/SKILL.md")
+        self.refused("Write", file_path=".claude/skills/sample/SKILL.md")
         self.refused("MultiEdit", file_path=os.path.join(ws, ".claude/settings.local.json"))
-        self.refused("NotebookEdit", notebook_path=os.path.join(ws, ".claude/parts/board/n.ipynb"))
-        self.assertIn("`board`", self.refused("Edit", file_path=os.path.join(ws, ".claude/skills/board/SKILL.md")))
+        self.refused("NotebookEdit", notebook_path=os.path.join(ws, ".claude/parts/sample/n.ipynb"))
+        self.assertIn("`sample`", self.refused("Edit", file_path=os.path.join(ws, ".claude/skills/sample/SKILL.md")))
 
     def test_a_file_handbook_does_not_own_and_the_part_folder_itself_pass(self):
         for path in [
             os.path.join(self.ws, "src/main.rs"),
             os.path.join(self.ws, ".claude/settings.json"),
             os.path.join(self.ws, ".claude/skills/mine/SKILL.md"),
-            os.path.join(self.src, "parts/board/skills/board/SKILL.md"),
+            os.path.join(self.src, "parts/sample/skills/sample/SKILL.md"),
         ]:
             self.assertIsNone(self.call("Write", file_path=path), path)
         self.assertIsNone(self.call("Read", file_path=os.path.join(self.ws, ".claude/handbook/lock.json")))
 
     def test_each_shell_writer_naming_applied_output_is_refused(self):
         for command in [
-            "echo x > .claude/skills/board/SKILL.md",
+            "echo x > .claude/skills/sample/SKILL.md",
             "echo x >> .claude/settings.local.json",
             "printf x 2> .claude/handbook/lock.json",
             "cat a | tee -a .claude/settings.local.json",
-            "rm -f .claude/rules/handbook/board/rules/b.md",
-            "mv .claude/skills/board /tmp/b",
+            "rm -f .claude/rules/handbook/sample/rules/b.md",
+            "mv .claude/skills/sample /tmp/b",
             "sed -i '' 's/a/b/' .claude/settings.local.json",
-            "cp /tmp/x .claude/skills/board/SKILL.md",
-            "ln -sf /tmp/x .claude/skills/board",
+            "cp /tmp/x .claude/skills/sample/SKILL.md",
+            "ln -sf /tmp/x .claude/skills/sample",
             "cd .claude && rm handbook/lock.json",
-            "true\nrm .claude/parts/board/part.toml",
-            "rm $CLAUDE_PROJECT_DIR/.claude/skills/board/SKILL.md",
+            "true\nrm .claude/parts/sample/part.toml",
+            "rm $CLAUDE_PROJECT_DIR/.claude/skills/sample/SKILL.md",
             "rm ~/.claude/skills/su/SKILL.md",
             "handbook list > .claude/settings.local.json",
         ]:
@@ -113,11 +113,11 @@ class EditGate(unittest.TestCase):
     def test_a_read_a_copy_out_and_a_handbook_command_pass(self):
         for command in [
             "cat .claude/settings.local.json",
-            "cp .claude/skills/board/SKILL.md /tmp/x",
+            "cp .claude/skills/sample/SKILL.md /tmp/x",
             "grep -r x .claude/rules/handbook 2>&1",
-            "echo 'rm .claude/skills/board' > /tmp/note",
+            "echo 'rm .claude/skills/sample' > /tmp/note",
             "handbook apply",
-            "handbook off board && handbook apply",
+            "handbook off sample && handbook apply",
             "ls .claude/parts > /tmp/out 2>&1",
         ]:
             self.assertIsNone(self.call("Bash", command=command), command)
@@ -265,8 +265,8 @@ class EditGate(unittest.TestCase):
         for command in [
             "rm parts/g/README.md",
             "sed -i '' 's/a/b/' parts/g/hooks/g.sh",
-            "rm -rf parts/board",
-            "git rm parts/board/skills/board/SKILL.md",
+            "rm -rf parts/sample",
+            "git rm parts/sample/skills/sample/SKILL.md",
         ]:
             self.assertIsNone(self.call("Bash", command=command, cwd=self.src), command)
         self.assertIsNone(self.call("Write", file_path=os.path.join(self.src, "parts/g/hooks/g.sh")))
@@ -275,7 +275,7 @@ class EditGate(unittest.TestCase):
         os.remove(os.path.join(self.ws, ".claude/handbook/lock.json"))
         os.remove(os.path.join(self.home, ".handbook/state/lock.json"))
         self.assertIsNone(self.call("Write", file_path=os.path.join(self.ws, ".claude/settings.local.json")))
-        self.assertIsNone(self.call("Bash", command="rm -r .claude/skills/board"))
+        self.assertIsNone(self.call("Bash", command="rm -r .claude/skills/sample"))
 
 
 class VersionGate(unittest.TestCase):
@@ -285,8 +285,8 @@ class VersionGate(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.repo = os.path.realpath(self.tmp.name)
         self.git("init", "-q")
-        self.write("parts/board/part.toml", 'name = "board"\nversion = "1.2.0"\n')
-        self.write("parts/board/SKILL.md", "a\n")
+        self.write("parts/sample/part.toml", 'name = "sample"\nversion = "1.2.0"\n')
+        self.write("parts/sample/SKILL.md", "a\n")
         self.write("README.md", "r\n")
         self.git("add", ".")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init")
@@ -310,33 +310,33 @@ class VersionGate(unittest.TestCase):
         return json.loads(p.stdout)["hookSpecificOutput"]["permissionDecisionReason"] if p.stdout.strip() else None
 
     def test_an_only_commit_of_a_part_file_without_a_raised_version_is_refused(self):
-        self.write("parts/board/SKILL.md", "b\n")
-        reason = self.bash(f"git -C {self.repo} commit --only -m 'fix: x' -- parts/board/SKILL.md")
-        self.assertIn("`board`", reason)
-        self.assertIn("parts/board/part.toml", reason)
+        self.write("parts/sample/SKILL.md", "b\n")
+        reason = self.bash(f"git -C {self.repo} commit --only -m 'fix: x' -- parts/sample/SKILL.md")
+        self.assertIn("`sample`", reason)
+        self.assertIn("parts/sample/part.toml", reason)
 
     def test_a_version_raised_on_disk_but_left_out_of_the_only_paths_is_refused(self):
-        self.write("parts/board/SKILL.md", "b\n")
-        self.write("parts/board/part.toml", 'name = "board"\nversion = "1.2.1"\n')
-        self.assertIsNotNone(self.bash("git commit --only -m x -- parts/board/SKILL.md"))
+        self.write("parts/sample/SKILL.md", "b\n")
+        self.write("parts/sample/part.toml", 'name = "sample"\nversion = "1.2.1"\n')
+        self.assertIsNotNone(self.bash("git commit --only -m x -- parts/sample/SKILL.md"))
 
     def test_an_only_commit_with_the_raised_part_toml_passes(self):
-        self.write("parts/board/SKILL.md", "b\n")
-        self.write("parts/board/part.toml", 'name = "board"\nversion = "2.0.0"\n')
-        self.assertIsNone(self.bash("git commit --only -m x -- parts/board/SKILL.md parts/board/part.toml"))
+        self.write("parts/sample/SKILL.md", "b\n")
+        self.write("parts/sample/part.toml", 'name = "sample"\nversion = "2.0.0"\n')
+        self.assertIsNone(self.bash("git commit --only -m x -- parts/sample/SKILL.md parts/sample/part.toml"))
 
     def test_a_staged_commit_reads_the_staged_part_toml(self):
-        self.write("parts/board/SKILL.md", "b\n")
-        self.git("add", "parts/board/SKILL.md")
-        self.write("parts/board/part.toml", 'name = "board"\nversion = "1.3.0"\n')
+        self.write("parts/sample/SKILL.md", "b\n")
+        self.git("add", "parts/sample/SKILL.md")
+        self.write("parts/sample/part.toml", 'name = "sample"\nversion = "1.3.0"\n')
         self.assertIsNotNone(self.bash("git commit -m x"))
-        self.git("add", "parts/board/part.toml")
+        self.git("add", "parts/sample/part.toml")
         self.assertIsNone(self.bash("git commit -m x"))
 
     def test_a_commit_all_reads_the_working_tree(self):
-        self.write("parts/board/SKILL.md", "b\n")
+        self.write("parts/sample/SKILL.md", "b\n")
         self.assertIsNotNone(self.bash(f"cd {self.repo} && git commit -am x"))
-        self.write("parts/board/part.toml", 'name = "board"\nversion = "1.2.1"\n')
+        self.write("parts/sample/part.toml", 'name = "sample"\nversion = "1.2.1"\n')
         self.assertIsNone(self.bash(f"cd {self.repo} && git commit -am x"))
 
     def test_a_new_part_and_a_file_outside_parts_pass(self):
@@ -347,68 +347,68 @@ class VersionGate(unittest.TestCase):
     def test_commit_own_reads_the_files_and_the_version_from_its_patch(self):
         script = "uv run .claude/parts/self-git/scripts/commit-own.py"
         patch = os.path.join(self.repo, "p.diff")
-        skill = "--- a/parts/board/SKILL.md\n+++ b/parts/board/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n"
+        skill = "--- a/parts/sample/SKILL.md\n+++ b/parts/sample/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n"
         with open(patch, "w") as f:
-            f.write("diff --git a/parts/board/SKILL.md b/parts/board/SKILL.md\n" + skill)
+            f.write("diff --git a/parts/sample/SKILL.md b/parts/sample/SKILL.md\n" + skill)
         self.assertIsNotNone(self.bash(f"{script} {self.repo} {patch} -m 'fix: x'"))
         with open(patch, "a") as f:
             f.write(
-                "diff --git a/parts/board/part.toml b/parts/board/part.toml\n--- a/parts/board/part.toml\n"
-                '+++ b/parts/board/part.toml\n@@ -2 +2 @@\n-version = "1.2.0"\n+version = "1.2.1"\n'
+                "diff --git a/parts/sample/part.toml b/parts/sample/part.toml\n--- a/parts/sample/part.toml\n"
+                '+++ b/parts/sample/part.toml\n@@ -2 +2 @@\n-version = "1.2.0"\n+version = "1.2.1"\n'
             )
         self.assertIsNone(self.bash(f"{script} {self.repo} {patch} -m 'fix: x'"))
         self.assertIsNone(self.bash(f"{script} -m 'fix: x' {self.repo} {patch}"))
         with open(patch, "w") as f:
-            f.write("diff --git a/parts/board/SKILL.md b/parts/board/SKILL.md\n" + skill)
+            f.write("diff --git a/parts/sample/SKILL.md b/parts/sample/SKILL.md\n" + skill)
         self.assertIsNotNone(self.bash(f"{script} -m 'fix: x' {self.repo} {patch}"))
 
     def test_a_patch_quoting_a_diff_header_inside_a_file_changes_no_part(self):
         patch = os.path.join(self.repo, "p.diff")
         with open(patch, "w") as f:
             f.write(
-                'diff --git a/README.md b/README.md\n@@ -1 +1 @@\n-r\n+x("diff --git a/parts/board/SKILL.md b/x")\n'
+                'diff --git a/README.md b/README.md\n@@ -1 +1 @@\n-r\n+x("diff --git a/parts/sample/SKILL.md b/x")\n'
             )
         self.assertIsNone(self.bash(f"uv run commit-own.py {self.repo} {patch} -m x"))
 
     def test_a_command_that_only_names_commit_own_is_no_commit(self):
         patch = os.path.join(self.repo, "p.diff")
         with open(patch, "w") as f:
-            f.write("diff --git a/parts/board/SKILL.md b/parts/board/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n")
+            f.write("diff --git a/parts/sample/SKILL.md b/parts/sample/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n")
         self.assertIsNone(self.bash(f"grep -n commit-own.py {self.repo} {patch}"))
 
     def test_a_part_file_added_in_the_same_command_counts_as_staged(self):
-        self.write("parts/board/SKILL.md", "b\n")
-        self.assertIsNotNone(self.bash("git add parts/board/SKILL.md && git commit -m x"))
+        self.write("parts/sample/SKILL.md", "b\n")
+        self.assertIsNotNone(self.bash("git add parts/sample/SKILL.md && git commit -m x"))
 
     def test_a_folder_pathspec_reaches_the_part_files_under_it(self):
-        self.write("parts/board/SKILL.md", "b\n")
-        for spec in ("parts/board", "parts", "."):
+        self.write("parts/sample/SKILL.md", "b\n")
+        for spec in ("parts/sample", "parts", "."):
             self.assertIsNotNone(self.bash(f"git commit --only -m x -- {spec}"), spec)
 
     def test_commit_own_behind_runner_options_is_still_a_commit(self):
         patch = os.path.join(self.repo, "p.diff")
         with open(patch, "w") as f:
-            f.write("diff --git a/parts/board/SKILL.md b/parts/board/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n")
+            f.write("diff --git a/parts/sample/SKILL.md b/parts/sample/SKILL.md\n@@ -1 +1 @@\n-a\n+b\n")
         for runner in ("uv run --with rich", "python3.14 -I"):
             self.assertIsNotNone(self.bash(f"{runner} x/commit-own.py {self.repo} {patch} -m x"), runner)
 
     def test_a_git_rm_or_mv_in_the_same_command_counts_as_staged(self):
-        self.write("parts/board/sub/x.md", "x\n")
+        self.write("parts/sample/sub/x.md", "x\n")
         self.git("add", ".")
         self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "sub")
-        self.assertIsNotNone(self.bash("git rm parts/board/sub/x.md && git commit -m x"))
-        self.assertIsNotNone(self.bash("git mv README.md parts/board/README.md && git commit -m x"))
+        self.assertIsNotNone(self.bash("git rm parts/sample/sub/x.md && git commit -m x"))
+        self.assertIsNotNone(self.bash("git mv README.md parts/sample/README.md && git commit -m x"))
 
     def test_untracked_files_and_attached_messages_are_no_commit_all(self):
-        self.write("parts/board/SKILL.md", "b\n")
+        self.write("parts/sample/SKILL.md", "b\n")
         self.write("README.md", "s\n")
         self.git("add", "README.md")
         self.assertIsNone(self.bash("git commit -u -m x"))
         self.assertIsNone(self.bash("git commit -mfeat"))
 
     def test_a_message_that_looks_like_a_flag_is_read_as_the_message(self):
-        self.write("parts/board/SKILL.md", "b\n")
-        self.git("add", "parts/board/SKILL.md")
+        self.write("parts/sample/SKILL.md", "b\n")
+        self.git("add", "parts/sample/SKILL.md")
         self.assertIsNotNone(self.bash("git commit -m --"))
         self.assertIsNotNone(self.bash("git commit -m -a"))
 

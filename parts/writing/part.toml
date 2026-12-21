@@ -1,5 +1,5 @@
 name = "writing"
-version = "2.0.5"
+version = "2.0.6"
 model = "claude-opus-5-5"
 description = "How a text a person reads is built: the writing skill's references, the doc rules and the no-counting guard; the planning docs, with no estimates or phases; and HTML pages for a reader in the house style, kept local or published as an Artifact"
 needs = ["core"]

@@ -1,5 +1,5 @@
 name = "edit-gate"
-version = "4.0.1"
+version = "4.0.2"
 description = "The edit gate that refuses a hand edit of what Handbook applied, the move or delete of a gate part a scope still runs, and a commit that changes a part without raising its version, naming the way through"
 needs = ["core"]
 tools = ["handbook", "python3.14"]

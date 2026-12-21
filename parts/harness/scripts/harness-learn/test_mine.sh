@@ -121,9 +121,9 @@ printf '"""Answers in JSON."""\nprint("Refused once: this is a doc edit and no s
 printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"command":"python3 \\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\\""},{"command":"python3 .claude/hooks/quiet.py"},{"command":"python3 .claude/hooks/json.py"},{"command":"python3 ${CLAUDE_PROJECT_DIR}/.claude/hooks/asks.py"},{"command":"python3 .claude/hooks/keyed.py"}]}],"SessionStart":[{"hooks":[{"command":"sh .claude/skills/own/scripts/wired.sh"}]}]}}' > "$WS5/.claude/settings.json"
 printf '# Runbook\n' > "$WS5/.claude/docs/read.md"; printf '# After a cd\n' > "$WS5/.claude/docs/cded.md"; printf '# Old\n' > "$WS5/.claude/docs/unread.md"; printf '# Scoped\n' > "$WS5/.claude/rules/scoped.md"
 cat > "$P5/a.jsonl" <<'EOF'
-{"type":"attachment","attachment":{"type":"deferred_tools_delta","addedNames":["Monitor","mcp__jira__get","mcp__jira__search","mcp__timer__report"]}}
+{"type":"attachment","attachment":{"type":"deferred_tools_delta","addedNames":["Monitor","mcp__tracker__get","mcp__tracker__search","mcp__timer__report"]}}
 {"type":"user","message":{"role":"user","content":"<command-name>/slashed</command-name>"}}
-{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Skill","input":{"skill":"plug:own"}},{"type":"tool_use","id":"t2","name":"Agent","input":{"subagent_type":"tester","prompt":"p"}},{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"uv run \"${CLAUDE_PROJECT_DIR:-$HOME/gone}\"/.claude/skills/own/scripts/assign.py 4"}},{"type":"tool_use","id":"t4","name":"Read","input":{"file_path":".claude/docs/read.md"}},{"type":"tool_use","id":"t7","name":"Read","input":{"file_path":"/elsewhere/docs/unread.md"}},{"type":"tool_use","id":"t8","name":"Bash","input":{"command":"echo evidence\n.claude/skills/own/scripts/newline.sh; cd .claude && wc -l docs/cded.md"}},{"type":"tool_use","id":"t9","name":"Bash","input":{"command":"cd /elsewhere && cat docs/unread.md .claude/skills/own/scripts/dusty.sh; P=\"$CLAUDE_PROJECT_DIR\"/.claude/skills/own/scripts; sh $P/viavar.sh; sh \"$(dirname \"$P/viavar.sh\")\"/bydir.sh"}},{"type":"tool_use","id":"t5","name":"mcp__jira__get","input":{}}]}}
+{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"t1","name":"Skill","input":{"skill":"plug:own"}},{"type":"tool_use","id":"t2","name":"Agent","input":{"subagent_type":"tester","prompt":"p"}},{"type":"tool_use","id":"t3","name":"Bash","input":{"command":"uv run \"${CLAUDE_PROJECT_DIR:-$HOME/gone}\"/.claude/skills/own/scripts/assign.py 4"}},{"type":"tool_use","id":"t4","name":"Read","input":{"file_path":".claude/docs/read.md"}},{"type":"tool_use","id":"t7","name":"Read","input":{"file_path":"/elsewhere/docs/unread.md"}},{"type":"tool_use","id":"t8","name":"Bash","input":{"command":"echo evidence\n.claude/skills/own/scripts/newline.sh; cd .claude && wc -l docs/cded.md"}},{"type":"tool_use","id":"t9","name":"Bash","input":{"command":"cd /elsewhere && cat docs/unread.md .claude/skills/own/scripts/dusty.sh; P=\"$CLAUDE_PROJECT_DIR\"/.claude/skills/own/scripts; sh $P/viavar.sh; sh \"$(dirname \"$P/viavar.sh\")\"/bydir.sh"}},{"type":"tool_use","id":"t5","name":"mcp__tracker__get","input":{}}]}}
 {"type":"attachment","attachment":{"type":"hook_blocking_error","hookEvent":"PreToolUse","blockingError":{"blockingError":"notes.py: refused","command":"python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\""}}}
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t4","is_error":true,"content":"PreToolUse:Write hook error: Refused once: this is a doc edit and no skill"}]}}
 {"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","stdout":"{\"permissionDecision\": \"ask\"}","command":"[ ! -f x ] || python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/asks.py\""}}
@@ -175,7 +175,7 @@ has '^doc +w/docs/read\.md .*used +1/2 ' "use counts a doc a tool call read"
 has '^doc +w/docs/cded\.md .*used +1/2 ' "use reads a doc named after a cd in the same command"
 has '^doc +w/docs/unread\.md .*used +0/2 ' "use leaves a doc at no use when a call names the same tail in another tree or from another folder"
 has '^doc +w/rules/scoped\.md .*used +1/2 ' "use counts a path rule by its load"
-has '^mcp +jira +2 tools +used +1/2 ' "use counts an MCP server by the sessions that called it"
+has '^mcp +tracker +2 tools +used +1/2 ' "use counts an MCP server by the sessions that called it"
 has '^mcp +timer +1 tools +used +0/2 ' "use lists a loaded MCP server no session called"
 N=$(printf '%s\n' "$OUT" | grep -Ev '^(mcp|#)' | grep -Ec 'used +0/2')
 has "^[0-9]+ parts of our own, .* $N with no use in 2 sessions; 2 MCP servers, 1 with no call\$" "use totals its own parts apart from the MCP servers"
@@ -325,7 +325,7 @@ for c, want in {"python3 r.py --out log.shtml": "r.py", "node g.mjs rules.json":
     print(("ok   " if got == want else "FAIL ") + f"hook_name reads {c!r} as {want}" + ("" if got == want else f", got {got}"))
 hit = m.TOOL_HOOK.search('PreToolUse:Bash hook error: [[ -n "$X" ] && python3 h/x.py]: no')
 print(("ok   " if hit and m.hook_name(hit.group(2)) == "x.py" else "FAIL ") + "a refusal names its hook past a [ ] test in the command")
-for t, want in {"mcp__caf___y": "caf_", "mcp__a__b__t": "a__b", "mcp__jira__get": "jira"}.items():
+for t, want in {"mcp__caf___y": "caf_", "mcp__a__b__t": "a__b", "mcp__tracker__get": "tracker"}.items():
     got = m.mcp_server(t)
     print(("ok   " if got == want else "FAIL ") + f"mcp_server reads {t!r} as {want}, got {got}")
 for c, want in files.items():

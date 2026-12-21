@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Harness change
 
-The argument is the request, in the user's words. Register it on the board first (the `qboard` skill). The harness is Handbook's parts: every read and write below goes through `handbook`, and this skill keeps the judgment.
+The argument is the request, in the user's words. Register it on the work board first. The harness is Handbook's parts: every read and write below goes through `handbook`, and this skill keeps the judgment.
 
 ## 1. Find every part that already touches it
 

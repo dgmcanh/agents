@@ -9,7 +9,7 @@ description: >-
 
 # Bug hunt
 
-A hunt takes one target and ends with an issue list where every row was run or traced, refuted by someone other than its finder, and graded. This skill owns the order of the work, the ledger and the gate. `test-design` owns the cases, `manual-test` the run, `claim-verify` the proof of one claim, `qboard` the state and the evidence, `.claude/parts/done-gate/docs/confidence.md` the score.
+A hunt takes one target and ends with an issue list where every row was run or traced, refuted by someone other than its finder, and graded. This skill owns the order of the work, the ledger and the gate. `test-design` owns the cases, `manual-test` the run, `claim-verify` the proof of one claim, the work board the state and the evidence, `.claude/parts/done-gate/docs/confidence.md` the score.
 
 ## The call
 
@@ -134,8 +134,8 @@ Ask in order. The first "no" sets the verdict.
 
 ## Between areas
 
-- **The session that maps the hunt runs every area to its close, one peer per area at the same time**, by the `peers` skill, except under `quick`, which starts none: each takes its area with `/bug-hunt <target> <area>`, writes only inside its own area folder, uses its own test-data prefix, restarts no shared service without asking the mapping session, and reports back to it; the mapping session rules the questions the peers send, passes on their handoff rows and then runs the record phase. The areas are independent investigations, the case the [subagents doc](https://code.claude.com/docs/en/sub-agents) gives for running in parallel. The hunt folder's files change only in the map and record phases.
+- **The session that maps the hunt runs every area to its close, one peer session per area at the same time**, except under `quick`, which starts none: each takes its area with `/bug-hunt <target> <area>`, writes only inside its own area folder, uses its own test-data prefix, restarts no shared service without asking the mapping session, and reports back to it; the mapping session rules the questions the peers send, passes on their handoff rows and then runs the record phase. The areas are independent investigations, the case the [subagents doc](https://code.claude.com/docs/en/sub-agents) gives for running in parallel. The hunt folder's files change only in the map and record phases.
 - **The board and the ledger hold the state**, so a new session resumes with `/bug-hunt <target> <area>`.
-- **A session that ends with areas open parks under the hunt id**, as the `park` skill says but with the card `<hunt id>.prompt.md` and the handover in the hunt folder, so a park never overwrites another park on the topic. The handover names the services the open cases need.
+- **A session that ends with areas open parks under the hunt id**, as the park rules say but with the card `<hunt id>.prompt.md` and the handover in the hunt folder, so a park never overwrites another park on the topic. The handover names the services the open cases need.
 - **At resume, check those services are up before a tester gets a case.** When bringing one up would restart another session's swap, ask the user first.
 - **A lead whose cases all pass is `no-bug`.** Close it and move on; more reading on a lead the run cleared is how a hunt stalls.

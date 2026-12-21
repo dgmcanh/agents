@@ -24,7 +24,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 | `testing/` | — | Test plans and run records — case table (# / Action / Expected / Source / Result / Evidence) plus pass/fail. | Its whole purpose is proving one change works. |
 | `artifacts/` | — | Non-md assets a doc needs to make its point (SQL, XML, a diagram source, a prompt, a script) — per-kind subfolder when many. Never run evidence: that lives in the board item's `evidence/`. | Not a markdown file. |
 
-- **Testing results record an outcome**, the one exception to one-question-per-kind. The evidence a record cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `evidence/` folder (the run-files rule in `.claude/parts/board/rules/board.md`), and the record links it there. They belong to whoever proved the run.
+- **Testing results record an outcome**, the one exception to one-question-per-kind. The evidence a record cites (logs, screenshots, payloads, saved inputs and outputs) goes in the board item's `evidence/` folder (the board's run-files rule), and the record links it there. They belong to whoever proved the run.
 - **Every kind carries only what is settled.** Anything undecided is a row in the topic's `open-questions.md` and appears in no doc of any kind — never hedged prose ("probably", "seems to", "TBD"), never a link to the register. Rule in "Open questions" below.
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
@@ -33,7 +33,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 
 ## Frontmatter — Open Knowledge Format
 
-Every `.md` file under `docs/` opens with a YAML frontmatter block. The format is the Open Knowledge Format (OKF) version 0.2, specified at <https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md>.
+Every `.md` file under `docs/` opens with a YAML frontmatter block. The format is the Open Knowledge Format version 0.2, specified at <https://github.com/GoogleCloudPlatform/open-knowledge-format/blob/main/SPEC.md>.
 
 One key:
 
@@ -43,7 +43,7 @@ type: Finding
 ---
 ```
 
-- **`type` is required and comes from the table below.** It names the doc's kind. A doc with no `type`, or an empty one, is not a valid OKF document, and `type` is the whole of what OKF requires.
+- **`type` is required and comes from the table below.** It names the doc's kind. A doc with no `type`, or an empty one, is not a valid Open Knowledge Format document, and `type` is the whole of what the format requires.
 - **No other keys.** Not a title, not a description, not a date, not a ticket key, not a status, not a tag list: the `# ` heading is the title and the opening `This page is a ...` line is the description, and a copy in the frontmatter is a second place to edit. Name the body section or the register that owns any other value, and stop.
 - **A value with a space in it needs no quotes**, and a `type` value never contains a colon or a `#`, so none of them are quoted.
 
@@ -68,7 +68,7 @@ type: Finding
 | any other page written for agents | `Agent Guide` |
 
 - **A workspace adds a `type` for a kind of doc this table does not name**, in its own `.claude/parts/writing/docs/doc-rules.md`, and picks a value that reads as the kind: `Flow Spec`, `Tech Debt Audit`. Reuse an existing value before inventing one, and never rename a value in use.
-- **`docs/README.md` is the bundle index** and is the one file that also carries `okf_version: "0.2"`, as its first key. OKF reserves the file names `index.md` and `log.md` for a directory listing and an update log; `docs/` uses neither, so no file under it may take those two names.
+- **`docs/README.md` is the bundle index** and is the one file that also carries `okf_version: "0.2"`, as its first key. The format reserves the file names `index.md` and `log.md` for a directory listing and an update log; `docs/` uses neither, so no file under it may take those two names.
 - **The check, before you finish**: `find docs -name '*.md' -exec sh -c 'head -1 "$1" | grep -q "^---$" || echo "no frontmatter: $1"' _ {} \;` then `grep -RL '^type: ' --include='*.md' docs`. Both print nothing when every doc conforms. Use `grep -R`, not `-r`: `-r` skips a symlinked file, so a `docs/` folder that symlinks a doc in from elsewhere passes the check while the real file behind the link carries no frontmatter.
 
 ## Who reads a doc

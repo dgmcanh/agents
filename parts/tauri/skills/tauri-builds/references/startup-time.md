@@ -3,7 +3,7 @@ type: How-To
 ---
 # Tauri app startup time
 
-This page is the runbook for making a Tauri 2 desktop app on macOS show its window sooner: how to measure launch-to-window, where the time goes, the changes that move it, and the changes that were measured and moved nothing. Numbers are from magit on an Apple Silicon Mac, macOS 26, Tauri 2.11, on 2026-09-26; the shape holds for prok too.
+This page is the runbook for making a Tauri 2 desktop app on macOS show its window sooner: how to measure launch-to-window, where the time goes, the changes that move it, and the changes that were measured and moved nothing. Numbers are from a git client app on an Apple Silicon Mac, macOS 26, Tauri 2.11, on 2026-09-26; the shape holds for a second Tauri app too.
 
 ## 1. Measure before you change anything
 
@@ -63,7 +63,7 @@ About 400 ms of a 450 ms launch is platform. The 65 ms first-render stall happen
 
 ## 4. The changes that move it
 
-**Show on the first paint without waiting for a frame.** With `visible: false` in `tauri.conf.json`, the frontend calls a show command once its first real render has committed, and a thread in `setup` shows the window after 3 s as a backstop. Never wrap that call in `requestAnimationFrame`: a hidden WKWebView never produces a frame, so the callback waits for the backstop. Call it straight from the promise that resolves when the data is in. prok calls it in `onMount`; magit calls it after `boot()`.
+**Show on the first paint without waiting for a frame.** With `visible: false` in `tauri.conf.json`, the frontend calls a show command once its first real render has committed, and a thread in `setup` shows the window after 3 s as a backstop. Never wrap that call in `requestAnimationFrame`: a hidden WKWebView never produces a frame, so the callback waits for the backstop. Call it straight from the promise that resolves when the data is in: in `onMount`, or after the app's boot call.
 
 **Move the app's own load off the path.** Work in `setup` runs on the main thread after the window exists and before the event loop starts, so every millisecond there delays the page start one for one. Spawn it on a thread before `tauri::Builder` and join in `setup`:
 
@@ -79,7 +79,7 @@ tauri::Builder::default()
     .run(context)
 ```
 
-In magit the load spawns a login shell to find `git` (~35 ms); `setup` went from 44 ms to 2 ms.
+In the git client the load spawns a login shell to find `git` (~35 ms); `setup` went from 44 ms to 2 ms.
 
 **Never wait for an interactive login shell before the builder.** `$SHELL -ilc` reads the person's `.zshrc`, which took 1.46 s of Handbook's 1.9 s start on 2026-12-21. Start the read on a thread in a `LazyLock`, and pass its `PATH` to each tool with `Command::env("PATH", …)`, which Rust also searches for the program. A tool run then waits for the read only when it needs it. Never call `std::env::set_var` once Tauri has started threads. Handbook went from 1.9 s to about 380 ms.
 

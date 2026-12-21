@@ -1,13 +1,13 @@
 ---
 type: Finding
 ---
-# Opus 5.5 effort: `medium` against `high` on prok defect fixes — 2026-10-24
+# Opus 5.5 effort: `medium` against `high` on desktop app defect fixes — 2026-10-24
 
-On real prok defect fixes, Opus 5.5 at `high` made better fixes than at `medium` and cost 26% more. The hidden tests passed at both levels; a blind review of the diffs ranked the `high` run better in 14 of 16 pairs. The run record is `~/workspace/alteos/.workspace/board/artifacts/agents/investigation/effort-sweep/evidence/results.md`.
+On real defect fixes in one of the user's desktop apps, Opus 5.5 at `high` made better fixes than at `medium` and cost 26% more. The hidden tests passed at both levels; a blind review of the diffs ranked the `high` run better in 14 of 16 pairs. The run record is `~/workspace/alteos/.workspace/board/artifacts/agents/investigation/effort-sweep/evidence/results.md`.
 
 ## What was measured
 
-- **Tasks**: prok defect fixes replayed from the parent of each real fix commit: D-171, D-193 to D-202, D-203, D-204 to D-210.
+- **Tasks**: the app's defect fixes replayed from the parent of each real fix commit: D-171, D-193 to D-202, D-203, D-204 to D-210.
 - **Runs**: 2 per task per level, each a headless `claude -p --effort <level>` session alone in its own worktree, with the same prompt and no subagents.
 - **Checks**:
   - The real fix's tests, kept only where a correct fix of the defect titles must pass them.
@@ -33,4 +33,4 @@ On real prok defect fixes, Opus 5.5 at `high` made better fixes than at `medium`
 ## Limits
 
 - 2 runs per level and one reviewer per task. The reviewers read the diffs and ran nothing; a hidden-test run confirms only the T2 regression.
-- Solo prok defect fixes of 6 to 22 minutes. Not tested: Alteos services work, long sessions, subagents, `xhigh`, `max`.
+- Solo defect fixes in that app, of 6 to 22 minutes. Not tested: Alteos services work, long sessions, subagents, `xhigh`, `max`.

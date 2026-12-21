@@ -1,8 +1,8 @@
 name = "testing"
-version = "2.4.5"
+version = "2.5.0"
 model = "claude-opus-5-5"
 description = "Proving a change works: test design, the manual test run every change passes before hand-back, the usability and look pass of a rendered UI with the UI rules stated on a session's first UI-file edit, the live polish session, a handed claim proved or refuted, and the bug hunt with its coverage ledger"
-needs = ["core", "board"]
+needs = ["core"]
 tools = ["agent-browser"]
 test = "sh hooks/tests/test_ui_rules.sh"
 docs = ["docs/test-case-reference.md", "docs/ui-check-reference.md"]

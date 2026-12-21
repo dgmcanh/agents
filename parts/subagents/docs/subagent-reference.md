@@ -30,7 +30,7 @@ This page is a reference on when a subagent helps a coding agent: what the vendo
 
 ## Our runs
 
-- **The replay of 2026-10-04, on the prok codebase.** On the same features, a leader session that gave design, build and test to subagents used 4.0x the output tokens, 6.4x the cache reads and 2.5x the wall-clock time of one session working alone. Its tester and reviewer subagents found a data loss, a secret leak and a parser defect that the single session shipped.
+- **The replay of 2026-10-04, on one of the user's desktop app codebases.** On the same features, a leader session that gave design, build and test to subagents used 4.0x the output tokens, 6.4x the cache reads and 2.5x the wall-clock time of one session working alone. Its tester and reviewer subagents found a data loss, a secret leak and a parser defect that the single session shipped.
 - **Usage over the 30 days to 2026-10-24**, every `~/workspace` project on one machine. Subagents took 49% of the cost index. Of the subagent share:
 
 | Kind of job | Share |

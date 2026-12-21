@@ -9,6 +9,8 @@ spec = importlib.util.spec_from_file_location("pi", Path(__file__).with_name("pa
 pi = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pi)
 
+OWNERS = '[owners]\ntally = "ledger"\nglint = ["glint-glue"]\n'
+
 
 def tree(root, files):
     for path, text in files.items():
@@ -17,19 +19,19 @@ def tree(root, files):
 
 
 class Independence(unittest.TestCase):
-    def run_on(self, files):
+    def run_on(self, files, owners=OWNERS):
         with tempfile.TemporaryDirectory() as d:
-            tree(Path(d), {"tools.toml": '[owners]\nqboard = "board"\nprok = ["prok-glue"]\n', **files})
+            tree(Path(d), {"tools.toml": owners, **files})
             return [h.split("\t")[:3] for h in pi.hits([d])]
 
     def test_a_tool_named_by_its_owner_or_glue_part_passes(self):
         self.assertEqual(
             self.run_on(
                 {
-                    "board/part.toml": 'name = "board"\nneeds = ["core"]\n',
-                    "board/rules/board.md": "Use qboard add.\n",
-                    "prok-glue/part.toml": 'name = "prok-glue"\n',
-                    "prok-glue/rules/r.md": "Run Prok first.\n",
+                    "ledger/part.toml": 'name = "ledger"\nneeds = ["core"]\n',
+                    "ledger/rules/r.md": "Use tally add.\n",
+                    "glint-glue/part.toml": 'name = "glint-glue"\n',
+                    "glint-glue/rules/r.md": "Run Glint first.\n",
                     "core/part.toml": 'name = "core"\n',
                 }
             ),
@@ -39,59 +41,58 @@ class Independence(unittest.TestCase):
     def test_a_tool_named_elsewhere_is_flagged_in_any_case_but_not_inside_a_longer_word(self):
         got = self.run_on(
             {
-                "board/part.toml": 'name = "board"\n',
-                "writing/part.toml": 'name = "writing"\n',
-                "writing/rules/w.md": "File it with QBoard.\nSee prok-integration and qboards.\n",
-                "writing/evals/cases/x/fixture/a.md": "qboard in a fixture\n",
+                "ledger/part.toml": 'name = "ledger"\n',
+                "prose/part.toml": 'name = "prose"\n',
+                "prose/rules/w.md": "File it with TALLY.\nSee glint-glue and tallys.\n",
+                "prose/evals/cases/x/fixture/a.md": "tally in a fixture\n",
             }
         )
-        self.assertEqual(got, [["writing", "rules/w.md:1", "qboard"]])
+        self.assertEqual(got, [["prose", "rules/w.md:1", "tally"]])
 
     def test_a_generic_part_needing_or_naming_a_tool_part_is_flagged(self):
         got = self.run_on(
             {
-                "board/part.toml": 'name = "board"\n',
-                "done-gate/part.toml": 'name = "done-gate"\nneeds = ["board", "writing"]\n',
-                "done-gate/rules/d.md": "See .claude/parts/board/rules/board.md and `writing`.\n",
-                "writing/part.toml": 'name = "writing"\n',
+                "ledger/part.toml": 'name = "ledger"\n',
+                "gate/part.toml": 'name = "gate"\nneeds = ["ledger", "prose"]\n',
+                "gate/rules/d.md": "See .claude/parts/ledger/rules/r.md and `prose`.\n",
+                "prose/part.toml": 'name = "prose"\n',
             }
         )
-        self.assertEqual(got, [["done-gate", "part.toml", "needs board"], ["done-gate", "rules/d.md:1", "board"]])
+        self.assertEqual(got, [["gate", "part.toml", "needs ledger"], ["gate", "rules/d.md:1", "ledger"]])
 
-    def test_a_generic_part_naming_a_tool_parts_skill_is_flagged(self):
+    def test_a_generic_part_naming_a_tool_parts_own_skill_is_flagged_but_not_a_shared_one(self):
         got = self.run_on(
             {
-                "board/part.toml": 'name = "board"\n[[skill]]\npath = "skills/park"\n',
-                "writing/part.toml": 'name = "writing"\n',
-                "writing/rules/w.md": "Park it with the `park` skill.\nA park card.\n",
+                "ledger/part.toml": 'name = "ledger"\n[[skill]]\npath = "skills/stow"\n[[skill]]\npath = "skills/notes"\n',
+                "prose/part.toml": 'name = "prose"\n[[skill]]\npath = "skills/notes"\n',
+                "gate/part.toml": 'name = "gate"\n',
+                "gate/rules/w.md": "Stow it with the `stow` skill.\nA stow card, kept by the `notes` skill.\n",
             }
         )
-        self.assertEqual(got, [["writing", "rules/w.md:1", "board"]])
+        self.assertEqual(got, [["gate", "rules/w.md:1", "ledger"]])
 
     def test_a_tool_part_naming_a_generic_part_is_flagged_but_not_a_base_part(self):
         got = self.run_on(
             {
-                "board/part.toml": 'name = "board"\nneeds = ["python-uv", "writing"]\n',
-                "board/rules/b.md": "Load `writing`; scripts run on `python-uv`.\n",
-                "writing/part.toml": 'name = "writing"\n',
+                "ledger/part.toml": 'name = "ledger"\nneeds = ["python-uv", "prose"]\n',
+                "ledger/rules/b.md": "Load `prose`; scripts run on `python-uv`.\n",
+                "prose/part.toml": 'name = "prose"\n',
                 "python-uv/part.toml": 'name = "python-uv"\n',
             }
         )
-        self.assertEqual(got, [["board", "part.toml", "needs writing"], ["board", "rules/b.md:1", "writing"]])
+        self.assertEqual(got, [["ledger", "part.toml", "needs prose"], ["ledger", "rules/b.md:1", "prose"]])
 
     def test_a_glue_part_may_name_the_parts_it_shares_a_tool_with(self):
-        with tempfile.TemporaryDirectory() as d:
-            tree(
-                Path(d),
-                {
-                    "tools.toml": '[owners]\nqboard = ["board", "glue"]\npeerctl = ["peers", "glue"]\n',
-                    "board/part.toml": 'name = "board"\n',
-                    "peers/part.toml": 'name = "peers"\n',
-                    "glue/part.toml": 'name = "glue"\nneeds = ["board", "peers"]\n',
-                    "glue/rules/g.md": "Park with qboard, then stop the peer with peerctl (`board`, `peers`).\n",
-                },
-            )
-            self.assertEqual(pi.hits([d]), [])
+        got = self.run_on(
+            {
+                "ledger/part.toml": 'name = "ledger"\n',
+                "crew/part.toml": 'name = "crew"\n',
+                "glue/part.toml": 'name = "glue"\nneeds = ["ledger", "crew"]\n',
+                "glue/rules/g.md": "Park with tally, then stop the peer with glint (`ledger`, `crew`).\n",
+            },
+            owners='[owners]\ntally = ["ledger", "glue"]\nglint = ["crew", "glue"]\n',
+        )
+        self.assertEqual(got, [])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 ---
 name: researcher
-description: A research subagent — answers a question from sources outside this machine (the web, vendor docs and changelogs, issue trackers, papers, and the team's Jira, Confluence, Slack and GitHub), every claim cited, dated and marked as a measurement or an opinion. Use it for "how do comparable tools do it", "what do the vendor docs say", "gather what Jira and Slack say about X", or the evidence behind a design ruling. Never for local code or local docs, which the main session reads itself.
+description: A research subagent — answers a question from sources outside this machine (the web, vendor docs and changelogs, issue trackers, papers, and the team's tracker, wiki, Slack and GitHub), every claim cited, dated and marked as a measurement or an opinion. Use it for "how do comparable tools do it", "what do the vendor docs say", "gather what the tracker and Slack say about X", or the evidence behind a design ruling. Never for local code or local docs, which the main session reads itself.
 model: opus
 effort: high
 ---
