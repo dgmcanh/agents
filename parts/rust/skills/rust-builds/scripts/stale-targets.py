@@ -4,13 +4,14 @@
 # ///
 """List each cargo target/ under source/, .workspace/.wt and .workspace/board: size, path, and the board item above it.
 
-Read-only: it never deletes. usage: stale-targets.py [workspace-root]
+Read-only: it never deletes. usage: stale-targets.py [workspace-root] [--statuses FILE]
+FILE, or - for stdin, is the board's item list as JSON ({"items": [{"id": …, "status": …}]}); without it a target
+in the board shows no status.
 """
 
 import json
 import os
 import pathlib
-import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -34,14 +35,11 @@ def human(kb):
     return f"{kb}K"
 
 
-def statuses():
-    try:
-        r = subprocess.run(
-            ["qboard", "--root", ".workspace/board", "ls", "--all", "--json"], capture_output=True, text=True
-        )
-    except FileNotFoundError:
-        return {}
-    return {i["id"]: i["status"] for i in json.loads(r.stdout)["items"]} if r.returncode == 0 else {}
+def statuses(src):
+    if src is None:
+        return None
+    text = sys.stdin.read() if src == "-" else pathlib.Path(src).read_text()
+    return {i["id"]: i["status"] for i in json.loads(text)["items"]}
 
 
 def owner(t, status):
@@ -50,6 +48,8 @@ def owner(t, status):
         return "(checkout)"
     if parts[:3] != (".workspace", "board", "artifacts"):
         return "-"
+    if status is None:
+        return "(status not given)"
     # an item folder is artifacts/<topic>/<block>/<id>, or artifacts/<topic>/<id> for a ticket
     for n in (6, 5):
         if len(parts) >= n and parts[n - 1] in status:
@@ -61,13 +61,17 @@ def main(argv):
     if argv[:1] in (["-h"], ["--help"]):
         print(__doc__)
         return 0
+    src = None
+    if "--statuses" in argv:
+        i = argv.index("--statuses")
+        src, argv = argv[i + 1], argv[:i] + argv[i + 2 :]
+    status = statuses(src)
     os.chdir(root_of(argv))
     folders = [f for f in ("source", ".workspace/.wt", ".workspace/board") if pathlib.Path(f).is_dir()]
     if not folders:
         print(f"no source, .workspace/.wt or .workspace/board under {pathlib.Path.cwd()}", file=sys.stderr)
         return 0
     found = [t for t in cap.targets(pathlib.Path(), folders) if cap.cargo_made(t)]
-    status = statuses() if any(t.parts[:2] == (".workspace", "board") for t in found) else {}
     rows = sorted((cap.size_kb(t), t) for t in found)
     for kb, t in rows:
         print(f"{human(kb)}\t{t.as_posix()}\t{owner(t, status)}")

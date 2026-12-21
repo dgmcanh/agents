@@ -11,7 +11,7 @@ description: >-
 
 # Mac uninstall
 
-A one-off uninstall is still work the board rule in `.claude/parts/board/rules/board.md` covers.
+A one-off uninstall is still work the board's register rule covers.
 
 ## Find what it installed
 

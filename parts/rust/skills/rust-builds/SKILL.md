@@ -16,7 +16,7 @@ A cargo `target/` is the biggest thing a Rust tree makes, and it grows without l
 The `rust` part links `<workspace>/.cargo/config.toml` to [assets/cargo-config.toml](assets/cargo-config.toml). Cargo reads it from every tree below the workspace root, worktrees and scratch trees included, and no repo file changes. It builds the dev profile with no debug info: with debug info on, macOS keeps every object file in `target/`, and each incremental rebuild adds a new set. A panic still prints its file and line; a backtrace names functions only.
 
 - **Never override it** in a repo's `Cargo.toml` or with `CARGO_PROFILE_DEV_DEBUG`. When you need full debug info for a debugger session, set it for that one build and `cargo clean` afterwards.
-- **A workspace with its own `.cargo/config.toml`** keeps it, because Handbook notes a real file at that place and does not replace it. Copy the profile lines into it.
+- **A workspace with its own `.cargo/config.toml`** keeps it, because the harness never replaces a real file at that place. Copy the profile lines into it.
 
 ## Where a build runs
 
@@ -40,7 +40,7 @@ Copy the binaries a run needs into the item's `bin/` with `cp -c` (an APFS clone
 - **To find what is left**, run the read-only audit from the workspace root:
 
   ```bash
-  uv run .claude/parts/rust/skills/rust-builds/scripts/stale-targets.py
+  uv run .claude/parts/rust/skills/rust-builds/scripts/stale-targets.py --statuses <file>
   ```
 
-  It lists each `target/` under `source/`, `.workspace/.wt/` and `.workspace/board/artifacts/` with its size and the board item above it, with that item's status; a checkout's shows `(checkout)`. Cargo writes `CACHEDIR.TAG` into every `target/` it makes, and `.rustc_info.json` into every one it builds in; a `target/` made before cargo got there holds only the second. The audit and the cap find a `target/` by either file, and `cargo clean` refuses `--target-dir` on one with no tag, so the cap cleans a tree's own `target/` as its default. Delete only a folder that holds one of them, and only when its tree's item is saved or done. The source tree, its patches and `node_modules` stay unless the item is finished.
+  `<file>`, or `-` for stdin, is the work board's whole item list as JSON, done items included. It lists each `target/` under `source/`, `.workspace/.wt/` and `.workspace/board/artifacts/` with its size and the board item above it, with that item's status; a checkout's shows `(checkout)`. Cargo writes `CACHEDIR.TAG` into every `target/` it makes, and `.rustc_info.json` into every one it builds in; a `target/` made before cargo got there holds only the second. The audit and the cap find a `target/` by either file, and `cargo clean` refuses `--target-dir` on one with no tag, so the cap cleans a tree's own `target/` as its default. Delete only a folder that holds one of them, and only when its tree's item is saved or done. The source tree, its patches and `node_modules` stay unless the item is finished.

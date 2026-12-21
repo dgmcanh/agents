@@ -1,5 +1,6 @@
 """Critical paths of cap-targets and stale-targets on a temp workspace. Run: uv run test_targets.py"""
 
+import json
 import os
 import pathlib
 import subprocess
@@ -114,20 +115,22 @@ class Stale(unittest.TestCase):
 
     def test_names_the_board_item_that_owns_a_target(self):
         r = pathlib.Path(tempfile.mkdtemp())
-        q = ["qboard", "--root", str(r / ".workspace/board")]
-        subprocess.run(["qboard", "init", str(r)], check=True, capture_output=True)
-        subprocess.run(
-            [*q, "add", "t", "blk", "t.1", "--title", "x", "--status", "in-progress"], check=True, capture_output=True
-        )
         for rel in ("artifacts/t/blk/t.1/build/target", "artifacts/gone/blk/g.1/target"):
             (r / ".workspace/board" / rel).mkdir(parents=True)
             (r / ".workspace/board" / rel / "CACHEDIR.TAG").write_text("")
-        rows = {tuple(line.split("\t")[1:]) for line in run("stale-targets", str(r)).stdout.splitlines()}
+        items = r / "items.json"
+        items.write_text(json.dumps({"items": [{"id": "t.1", "status": "in progress"}]}))
+        rows = {
+            tuple(line.split("\t")[1:])
+            for line in run("stale-targets", str(r), "--statuses", str(items)).stdout.splitlines()
+        }
         expected = {
             (".workspace/board/artifacts/t/blk/t.1/build/target", ".workspace/board/artifacts/t/blk/t.1 (in progress)"),
             (".workspace/board/artifacts/gone/blk/g.1/target", "(no item)"),
         }
         self.assertEqual(rows, expected)
+        bare = {tuple(line.split("\t")[1:]) for line in run("stale-targets", str(r)).stdout.splitlines()}
+        self.assertEqual({o for _, o in bare}, {"(status not given)"})
 
 
 if __name__ == "__main__":

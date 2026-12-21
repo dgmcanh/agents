@@ -4,7 +4,7 @@
 # ///
 """Sync every source/ checkout, update the open pull requests, remove what merged PRs left behind. Run from the workspace root.
 
-usage: repos_sync.py [run] [<pr-url>...]          sync, update every open PR you opened (or those given), prune --yes, land board items
+usage: repos_sync.py [run] [<pr-url>...]          sync, update every open PR you opened (or those given), prune --yes
        repos_sync.py sync                         phase 1: fetch every source/ repo and fast-forward its local branches
        repos_sync.py update [<pr-url>...]         phase 2: merge each open PR's own base into its head and push it back
        repos_sync.py prune [--branches | --yes]   phase 3: no flag only reports; --branches deletes branches; --yes both
@@ -14,7 +14,6 @@ import json
 import os
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -421,18 +420,6 @@ def main(argv):
     update(args)
     print("== cleanup ==", flush=True)
     prune("--yes")
-    return board()
-
-
-def board():
-    if not pathlib.Path(".workspace/board").is_dir():
-        return 0
-    print("== board ==", flush=True)
-    if not shutil.which("qboard"):
-        print("qboard is not on the PATH, so no board item was landed or compacted", flush=True)
-        return 1
-    subprocess.run(["qboard", "prs"])
-    subprocess.run(["qboard", "compact"])
     return 0
 
 

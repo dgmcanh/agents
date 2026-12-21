@@ -40,7 +40,7 @@ The only time you skip the wait is when the user named the exact path and nothin
 - **Move folders to `~/.Trash/<project>-<YYYY-MM-DD>/`**, never `rm -rf`, so a mistake can be undone.
 - **Unload a launchd job before you delete its plist** (`launchctl bootout`), and quit the app before you move it.
 - **Edit shared files down to the project's lines only**: its table row, its note, its `MEMORY.md` line.
-- **A board topic goes with `qboard rm <topic>`**, then its folder; run `qboard check` after (the `qboard` skill).
+- **A board topic is removed from the work board**, then its folder, and the board's own check runs after.
 - **Leave the remote repo alone** (GitHub and the like) unless the user asks.
 
 ## 4. Report
