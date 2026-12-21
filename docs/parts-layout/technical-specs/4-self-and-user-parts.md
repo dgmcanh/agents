@@ -35,7 +35,7 @@ The Cloudflare plugin and its marketplace, for bulletin and the Workers, and the
 
 ### `contributing`
 
-Contributing a change: what happens before a pull request opens, its description, after it opens, and that a person merges.
+Contributing a change: the gate before it is handed in, and for a pull request its description, what follows it, and that a person merges.
 
 - **Topic**: contributing a change
 - **On in**: `user`
