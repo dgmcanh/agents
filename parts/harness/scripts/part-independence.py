@@ -70,6 +70,10 @@ def cycle(start, needs):
     return None
 
 
+# a dict key alone at the start of its line, as in a multi-line dict, is data
+LEAD_KEY = re.compile(r"""^\s*(["'])[\w-]+\1\s*:""")
+
+
 def quoted(o):
     """A part's name as a whole quoted string, except where it is data: a subscript key or a dict key."""
     q = lambda n: rf"([\"']){re.escape(o)}\{n}"  # noqa: E731
@@ -112,7 +116,8 @@ def hits(dirs):
             for i, line in enumerate(text.splitlines(), 1):
                 if rel == "part.toml" and DECLARES.match(line):
                     continue
-                named = {o for o, r in mention.items() if r.search(line)}
+                keyless = LEAD_KEY.sub("", line)
+                named = {o for o, r in mention.items() if r.search(keyless)}
                 named |= {t for a, t in words.items() if names(a, line)}
                 found += [(name, f"{rel}:{i}", i, o, line.strip()[:140]) for o in sorted(named - allowed - {name})]
     for h in sorted(found, key=lambda h: (h[0], h[1].split(":")[0], h[2], h[3])):
