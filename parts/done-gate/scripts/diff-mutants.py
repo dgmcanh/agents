@@ -10,11 +10,11 @@ PATH limits the mutants to files under it, for one run per package with that pac
        diff-mutants.py --restore      put back the files a killed run left mutated
 
 One mutant per line, never on a comment or docstring line, the first that applies: flip a spaced comparison, negate an if or while condition, drop a
-one-line raise or throw, flip a boolean literal. Exit 1 when a mutant survives; a survivor that changes nothing a
+one-line raise or throw, flip a boolean literal, drop a lone call statement.Exit 1 when a mutant survives; a survivor that changes nothing a
 caller can see (an equivalent mutant) is fine to leave, named in the walk.
 """
 
-import argparse, io, json, os, pathlib, re, signal, subprocess, sys, time, tokenize
+import argparse, ast, io, json, os, pathlib, re, signal, subprocess, sys, time, tokenize
 
 from diff_lines import base, changed_lines, git
 
@@ -26,6 +26,7 @@ RS_COND = re.compile(r"^(\s*(?:\}\s*else\s+)?)(if|while)\s+(?!let\b)(.+?)(\s*\{.
 RS_TEST_MOD = re.compile(r"^\s*#\[cfg\(test\)\]\s*\n\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", re.M)
 PY_RAISE = re.compile(r"^(\s*)raise\b.*$")
 JS_THROW = re.compile(r"^(\s*)throw\b.*;\s*$")
+CALL = re.compile(r"^(\s*)(?:await\s+)?[\w$][\w$.?]*\(.*\)(?:\.await|\?)*;\s*$")
 BOOLS = {"True": "False", "False": "True", "true": "false", "false": "true"}
 
 
@@ -49,6 +50,21 @@ def prose(text):
     return {n for n, q in quoted.items() if q == {True}}
 
 
+def lone_calls(text):
+    """Line numbers of Python statements that are a single call on one line, such as `await notify(x)`."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return set()
+    return {
+        s.lineno
+        for s in ast.walk(tree)
+        if isinstance(s, ast.Expr)
+        and s.lineno == s.end_lineno
+        and isinstance(s.value.value if isinstance(s.value, ast.Await) else s.value, ast.Call)
+    }
+
+
 def rust_tests(text):
     """Line numbers of each inline `#[cfg(test)] mod` block, which holds tests, not code under test."""
     found = set()
@@ -62,7 +78,7 @@ def rust_tests(text):
     return found
 
 
-def mutate(line, python, rust=False):
+def mutate(line, python, rust=False, call=False):
     """(mutated line, what changed) or None."""
     if line.lstrip().startswith(("#", "//", "*", "/*")):
         return None
@@ -84,6 +100,10 @@ def mutate(line, python, rust=False):
         return f"{m.group(1)}void 0;", "dropped throw"
     if m := re.search(r"\b(True|False)\b" if python else r"\b(true|false)\b", line):
         return line[: m.start()] + BOOLS[m.group(1)] + line[m.end() :], f"{m.group(1)} -> {BOOLS[m.group(1)]}"
+    if python and call:
+        return line[: len(line) - len(line.lstrip())] + "pass", "dropped call"
+    if not python and (m := CALL.match(line)) and balanced(line):
+        return m.group(1), "dropped call"
     return None
 
 
@@ -156,10 +176,11 @@ def main(argv):
         inside.append(path)
         text, python, rust = pathlib.Path(path).read_text(), path.endswith(".py"), path.endswith(".rs")
         lines, quiet = text.split("\n"), prose(text) if python else rust_tests(text) if rust else set()
+        calls = lone_calls(text) if python else set()
         found = [
             (path, n, *m)
             for n in numbers
-            if n <= len(lines) and n not in quiet and (m := mutate(lines[n - 1], python, rust))
+            if n <= len(lines) and n not in quiet and (m := mutate(lines[n - 1], python, rust, n in calls))
         ]
         mutants += found[: a.per_file]
     mutants = mutants[: a.max]

@@ -151,6 +151,21 @@ class DiffMutants(unittest.TestCase):
         self.assertNotRegex(p.stdout, r"src/lib\.rs:(2|1[0-7]) ")
         self.assertEqual((repo / "src/lib.rs").read_text(), rust)
 
+    def test_a_lone_call_statement_is_dropped_and_a_call_inside_an_expression_is_not(self):
+        after = {
+            "app.py": "def save(store, x):\n    store.append(x)\n    if x:\n        notify(x)\n    log(\n        store.pop()\n    )\n",
+            "app.ts": "export async function pay(req) {\n  await propagatePaymentDetails(req);\n  this.audit?.record(req);\n"
+            "  const x = f(req);\n  return f(\n    g(req)\n  );\n}\n",
+            "lib.rs": "pub fn run(n: u32) -> u32 {\n    notify(n);\n    double(n)\n}\n",
+        }
+        repo = repo_with({path: "" for path in after}, after)
+        p = tool("diff-mutants.py", repo, "--base", "HEAD", "--test", f"{sys.executable} -m py_compile app.py")
+        for line in ("app.py:2", "app.py:4", "app.ts:2", "app.ts:3", "lib.rs:2"):
+            self.assertIn(f"{line} | dropped call | survived", p.stdout, p.stderr)
+        self.assertNotRegex(p.stdout, r"app\.py:[5-7] |app\.ts:[4-7] |lib\.rs:3 ")
+        self.assertIn("6 mutants, 6 survived", p.stdout)
+        self.assertEqual({path: (repo / path).read_text() for path in after}, after)
+
     def test_the_code_is_restored_when_a_mutant_hangs(self):
         mutated = '"raise" not in s or ">=" in s'
         hang = f"{sys.executable} -c 'import time; s = open(\"backoff.py\").read(); time.sleep(30 * ({mutated}))'"
