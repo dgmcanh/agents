@@ -18,7 +18,7 @@ every workspace   core  auto-mode  board  done-gate  testing  writing  comments 
 alteos, systems   jira  confluence  aws  kronos  secrets  remote-env  prok-integration  prod-config
                   local-stack  okf  pull-requests  ci-triage  firefighting  dave-ai  digests
 alteos, its own   alteos-conventions  alteos-git  alteos-writing
-self              self-conventions  self-git  cloudflare  passman  rust-tauri
+self              self-conventions  self-git  cloudflare  rust-tauri
 ```
 
 ## What a part is cut by

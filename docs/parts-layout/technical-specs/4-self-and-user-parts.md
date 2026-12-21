@@ -33,14 +33,6 @@ The Cloudflare plugin and its marketplace, for bulletin and the Workers, and the
 - **Enforcement**: allow `Bash(wrangler *)`
 - **In no group**: marketplace `cloudflare`; plugin `cloudflare@cloudflare`
 
-### `passman`
-
-The passman architecture invariants: the server never sees plaintext, soft deletes, revision-checked writes.
-
-- **Topic**: passman
-- **On in**: `self`
-- **Instructions**: `rules/passman.md`
-
 ### `ponytail`
 
 The ponytail plugin, its marketplace, its mode state, and the user rules on how it shares the reply.
