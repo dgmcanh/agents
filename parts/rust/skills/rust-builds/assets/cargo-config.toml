@@ -1,4 +1,4 @@
-# The rust-tauri part links <workspace>/.cargo/config.toml to this file (tauri-builds/assets/), for every Rust tree there.
+# The rust part links <workspace>/.cargo/config.toml to this file (rust-builds/assets/), for every Rust tree there.
 # With debug info on, macOS keeps every object file in target/, and each incremental rebuild adds a new set.
 [profile.dev]
 debug = false # a panic keeps its file:line; a backtrace names functions only

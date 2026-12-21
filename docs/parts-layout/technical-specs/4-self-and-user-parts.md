@@ -53,17 +53,17 @@ Python through uv on the pinned CPython: the python shim first on the PATH, the 
 - **Tools**: `bin/`, on the session's `PATH`
 - **In no group**: file link `.config/uv/.python-version`; file link `.config/ruff/ruff.toml`
 
-### `rust-tauri`
+### `rust`
 
-Rust and Tauri builds that do not fill the disk: the cargo profile, the target cap and the build guards, and the Rust and Swift language servers from the official plugin marketplace.
+Rust builds that do not fill the disk: the cargo profile, the target cap and the build guards, and the Rust language server from the official plugin marketplace.
 
-- **Topic**: Rust and Tauri
+- **Topic**: Rust
 - **On in**: `self`
 - **Needs**: `core`, `python-uv`
-- **Knowledge**: skill `tauri-builds`
-- **Enforcement**: hook on `PreToolUse`: `Bash hooks/cargo-target.py`, a gate; hook on `PreToolUse`: `Bash hooks/rustfmt-guard.py`, a gate; hook on `SessionStart`: `skills/tauri-builds/scripts/cap-targets.py`
+- **Knowledge**: skill `rust-builds`
+- **Enforcement**: hook on `PreToolUse`: `Bash hooks/cargo-target.py`, a gate; hook on `PreToolUse`: `Bash hooks/rustfmt-guard.py`, a gate; hook on `SessionStart`: `skills/rust-builds/scripts/cap-targets.py`
 - **State**: `.workspace/cap-targets.log`
-- **In no group**: marketplace `claude-plugins-official`; plugin `rust-analyzer-lsp@claude-plugins-official`; plugin `swift-lsp@claude-plugins-official`; file link `.cargo/config.toml`
+- **In no group**: marketplace `claude-plugins-official`; plugin `rust-analyzer-lsp@claude-plugins-official`; file link `.cargo/config.toml`
 
 ### `self-conventions`
 
@@ -85,6 +85,16 @@ The self workspace's git rules: append-only pushed branches, merges for sync, co
 - **On in**: `self`
 - **Needs**: `python-uv`
 - **Instructions**: `rules/git.md`
+
+### `tauri`
+
+Tauri desktop apps: the bundle-free build, startup time on macOS, and the Swift language server for their native side.
+
+- **Topic**: Tauri
+- **On in**: `self`
+- **Needs**: `rust`
+- **Knowledge**: skill `tauri-builds`
+- **In no group**: plugin `swift-lsp@claude-plugins-official`
 
 ### `vscode-integration`
 

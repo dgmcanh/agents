@@ -18,7 +18,7 @@ every workspace   core  board  done-gate  testing  writing  comments  peers  sub
 alteos, systems   jira  confluence  aws  kronos  secrets  remote-env  prok-integration  prod-config
                   local-stack  okf  pull-requests  ci-triage  firefighting  dave-ai  digests
 alteos, its own   alteos-conventions  alteos-git  alteos-writing
-self              self-conventions  self-git  cloudflare  rust-tauri
+self              self-conventions  self-git  cloudflare  rust  tauri
 ```
 
 ## What a part is cut by
@@ -26,7 +26,7 @@ self              self-conventions  self-git  cloudflare  rust-tauri
 - **A part is one job or one outside system**: the thing a person switches on or off as one.
 - **Parts that every scope switches together and that name each other are one part.** `testing` holds test design, the manual test, the UI check, the polish session, the claim check and the bug hunt. `writing` holds the writing rules, the planning docs and the HTML pages for a reader.
 - **An outside system has one part**: Jira, Confluence, AWS, Kronos, prok, the local stack, okf.
-- **An MCP server or a plugin sits in the part of the job that uses it**, when one job uses it: the Datadog servers in `firefighting`, the TMetric server in `digests`, the language servers in `rust-tauri`.
+- **An MCP server or a plugin sits in the part of the job that uses it**, when one job uses it: the Datadog servers in `firefighting`, the TMetric server in `digests`, the Rust language server in `rust`, the Swift one in `tauri`.
 
 ## Where a piece goes
 

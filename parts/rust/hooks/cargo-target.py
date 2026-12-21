@@ -1,5 +1,5 @@
 #!/usr/bin/env -S uv run --script
-"""PreToolUse guard on Bash: refuses a CARGO_TARGET_DIR that names the target/ of another checkout (tauri-builds).
+"""PreToolUse guard on Bash: refuses a CARGO_TARGET_DIR that names the target/ of another checkout (rust-builds).
 
 Cargo names a workspace member's build by its path inside the workspace, so checkouts that share a target/ swap test
 binaries and build-script runs. The command's folder follows each `cd`, `pushd` and `popd` from the session's folder,
@@ -103,7 +103,7 @@ def main():
             print(
                 f"Refused: CARGO_TARGET_DIR names the target/ of {owner}, another checkout than {mine}. Cargo names a "
                 "workspace member's build by its path inside the workspace, so the checkouts swap binaries and "
-                f"build-script runs (tauri-builds skill). Seed this checkout's own: cp -c -R {owner}/target "
+                f"build-script runs (rust-builds skill). Seed this checkout's own: cp -c -R {owner}/target "
                 f"{mine}/target, then build with no CARGO_TARGET_DIR. Nothing in this call ran, the steps chained "
                 "before it included.",
                 file=sys.stderr,

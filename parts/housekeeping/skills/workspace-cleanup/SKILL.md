@@ -26,7 +26,7 @@ It saves every measure and output in the item's `evidence/`, prints one summary 
 | Board prune | `qboard prune` lists, as `prune.txt`, what work done 7 days ago or more would lose, then deletes each entry for good, with no ask and no copy in the Trash; the `qboard` skill's command table says what it takes and keeps |
 | Board compact | `qboard compact` links big files to `blobs/` and compresses the large files of work done 60 days ago or more |
 | Merged worktrees | `repos-sync` phase 3, `repos_sync.py prune --yes`, which removes only what its own safety rules allow |
-| Rust build trees | `stale-targets.py`, report only; the `tauri-builds` "Cleanup" section owns a delete |
+| Rust build trees | `stale-targets.py`, report only; the `rust-builds` "Cleanup" section owns a delete |
 | uv cache | `uv cache prune`, shared by every workspace; the next `uv run` rebuilds what it needs |
 | Docker | names whether it runs and the size of `Docker.raw`; the workspace's own Docker skill owns the delete |
 | Measure after | the same measures as `after.txt`; a `check` that fails, or a failed worktree remove, exits 1 and leaves the item in progress |
