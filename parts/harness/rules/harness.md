@@ -9,6 +9,7 @@ Before you write a rule, a skill or a reference doc, test it once: does it name 
 - **No** — it goes in a part of the `agents` source, which every workspace with that part on loads once `handbook apply` writes it: a standing rule in the part's `rules/`, a doc runbook in its `docs/`, a shared skill in its `skills/`, a reference file under that skill's own `references/`.
 - **Yes** — it goes in a part of that workspace's own source, or in its own `CLAUDE.md` or `docs/`.
 - **A part never names a project.** A rule about one project goes in that project's own agent file, or in the workspace `CLAUDE.md` where the project has none, and the part states the rule with no project in it.
+- **Only a tool's own parts name an external tool.** Each source's `parts/tools.toml` lists every tool we install or connect and the parts that own it or glue it to another tool. Every other part names it by what it is ("the work board", "a peer session"), and a tool's part names no other part but `core` and `python-uv`. `uv run .claude/parts/harness/scripts/part-independence.py <each source's parts dir>` lists each line that breaks it.
 
 **One owner, one wording: never copy a rule into more than one file.** A workspace file that bends a shared rule states only the bend and names the rule it bends.
 
