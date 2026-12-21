@@ -13,7 +13,7 @@ Each line is one layer: the scope that turns its parts on, then the parts.
 
 ```
 user scope        claude-code  ponytail  python-uv  vscode-integration
-every workspace   core  auto-mode  board  done-gate  testing  writing  comments  peers  subagents
+every workspace   core  board  done-gate  testing  writing  comments  peers  subagents
                   harness  housekeeping  pr-workflow  repos-sync  react-tailwind
 alteos, systems   jira  confluence  aws  kronos  secrets  remote-env  prok-integration  prod-config
                   local-stack  okf  pull-requests  ci-triage  firefighting  dave-ai  digests
@@ -32,7 +32,7 @@ self              self-conventions  self-git  cloudflare  rust-tauri
 
 - **A part holds every piece about its topic, in every group**: Instructions, Knowledge, Tools, Delegation, Enforcement and State.
 - **A piece sits in the part of the topic it is about, never in a part named for its surface.** An auto mode rule about Jira is in `jira`, an allow rule for `wrangler` in `cloudflare`, a skill override in the part that brings the skill.
-- **`auto-mode` holds only what has no topic**: the auto mode defaults and the rules on stopping processes.
+- **`claude-code` holds the auto mode rules that have no topic**: the auto mode defaults and the rules on stopping processes.
 - **A doc sits in the part whose job reads it.**
 
 ## A workspace's own parts

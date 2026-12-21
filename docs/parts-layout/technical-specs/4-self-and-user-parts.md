@@ -13,14 +13,14 @@ One block per part, in name order. A group a part brings nothing in is left out.
 
 ### `claude-code`
 
-The user's own Claude Code: preferences, the account launcher and its second config folder, the status line, and the weekly usage alert.
+The user's own Claude Code: preferences, the auto mode defaults and the rules on stopping processes, the account launcher and its second config folder, the status line, and the weekly usage alert.
 
 - **Topic**: Claude Code itself
 - **On in**: `user`
 - **Instructions**: `rules/usage-alert.md`
 - **Knowledge**: `docs/claude-code/multi-account.md`; `docs/claude-code/statusline-usage.md`
 - **Tools**: program `claude-account`
-- **Enforcement**: hook on `SessionStart`: `caffeinate -s -w $PPID >/dev/null 2>&1 &`; hook on `PostToolUse`: `scripts/usage-alert/usage-alert.py`; defaultMode `auto`
+- **Enforcement**: hook on `SessionStart`: `caffeinate -s -w $PPID >/dev/null 2>&1 &`; hook on `PostToolUse`: `scripts/usage-alert/usage-alert.py`; defaultMode `auto`; auto mode allow: `$defaults`; auto mode allow: `kill` of exact PIDs verified as the agent's own; auto mode soft deny: `$defaults`; auto mode soft deny: `kill` by name or pattern
 - **State**: `state/rate-limits.json` and `state/usage-alert/` in the Claude Code config folder
 - **In no group**: setting `autoCompactWindow`; setting `awaySummaryEnabled`; setting `effortLevel`; setting `enableWorkflows`; setting `idleCompaction`; setting `model`; setting `modelSettings`; setting `pluginConfigs`; setting `remoteControlAtStartup`; setting `skillOverrides` for `claude-api`, `dataviz`, the `anthropic-skills` plugin's skills; setting `statusLine`; setting `syncClaudeAiSkills`; setting `theme`; setting `tui`; setting `verbose`; setting `voice`; setting `voiceEnabled`; setting `workflowKeywordTriggerEnabled`; shell lines `shell/claude-code.zsh`
 

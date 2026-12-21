@@ -1,7 +1,7 @@
 name = "claude-code"
-version = "1.2.2"
+version = "1.3.0"
 model = "claude-opus-5-5"
-description = "The user's own Claude Code: preferences, the account launcher and its second config folder, the status line, and the weekly usage alert"
+description = "The user's own Claude Code: preferences, the auto mode defaults and the rules on stopping processes, the account launcher and its second config folder, the status line, and the weekly usage alert"
 test = "uv run scripts/claude-account/test_claude_account.py && uv run scripts/limit-handoff/test_limit_handoff.py &&uv run scripts/statusline/test_statusline.py && sh scripts/usage-alert/test_usage_alert.sh"
 docs = ["docs/claude-code/multi-account.md", "docs/claude-code/statusline-usage.md"]
 
@@ -48,6 +48,16 @@ remoteControlAtStartup = false
 
 [permissions]
 defaultMode = "auto"
+
+[auto_mode]
+allow = [
+  "$defaults",
+  "kill/pkill/taskkill targeting exact numeric PIDs that were verified immediately beforehand (e.g. via `ps -ef`/`pgrep -fl`/full process-tree inspection) to belong to the agent's own process, directory, or worktree — common in multi-agent workspaces where several Claude Code sessions share one repo through separate git worktrees and each must tear down only its own dev servers",
+]
+soft_deny = [
+  "$defaults",
+  "kill/pkill/killall targeting processes by name or pattern rather than exact, individually pre-verified PIDs (e.g. `pkill <name>`, `ps aux | grep <name> | kill`, `killall <name>`) — broad enough to catch another agent's or another worktree's process by accident; this already happened once in a multi-session workspace",
+]
 
 [shell]
 zsh = "shell/claude-code.zsh"

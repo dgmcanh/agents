@@ -11,14 +11,6 @@ The rules that place a piece in a part, and the groups, are in [1-layout.md](1-l
 
 One block per part, in name order. A group a part brings nothing in is left out.
 
-### `auto-mode`
-
-The auto mode defaults, and the allow and soft-deny rules on stopping processes.
-
-- **Topic**: auto mode
-- **On in**: `self`, `alteos`
-- **Enforcement**: auto mode allow: `$defaults`; auto mode allow: `kill` of exact PIDs verified as the agent's own; auto mode soft deny: `$defaults`; auto mode soft deny: `kill` by name or pattern
-
 ### `board`
 
 The work board on qboard: its rule, the gate on edits in a ticket's tree and on shell writes under a source tree, and the intake of reported issues.

@@ -16,5 +16,5 @@ pieces = ["user ~/.claude-versicorp"]
 [statusline]
 pieces = ["user ~/.claude/statusline-command.sh"]
 
-[auto-mode]
+[claude-code]
 pieces = ["setting user:autoMode/environment/### Org-wide"]
