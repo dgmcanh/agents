@@ -51,14 +51,6 @@ The ponytail plugin, its marketplace, its mode state, and the user rules on how 
 - **State**: `~/.claude/ponytail-modes`, the plugin's own folder
 - **In no group**: setting `skillOverrides` for the `ponytail` plugin's skills; marketplace `ponytail`; plugin `ponytail@ponytail`
 
-### `prismantis`
-
-The prismantis plugin marketplace, with no plugin installed from it.
-
-- **Topic**: prismantis
-- **On in**: no scope
-- **In no group**: marketplace `prismantis`
-
 ### `python-uv`
 
 Python through uv on the pinned CPython: the python shim first on the PATH, the pin and the ruff config.

@@ -13,7 +13,6 @@ This page is the dated log of decisions about the parts layout.
 - **2026-12-14**, by the agent: `prok-integration`, `vscode-integration`, `self-git` and `alteos-git` keep their names and stay their own parts, as the user named and split them on 2026-12-13.
 - **2026-12-14**, by the agent: `pr-workflow` and `pull-requests` are neither merged nor renamed. `pull-requests` holds a gate hook and needs `jira` and `alteos-git`, which the `self` workspace does not turn on.
 - **2026-12-14**, by the agent: `alteos-writing` stays its own part, since it holds a gate hook, while `self-writing`, which holds none, merges into `self-conventions`.
-- **2026-12-14**, by the agent: `prismantis`, which no scope turns on, stays as it is.
 - **2026-12-14**, by the agent: a part that gives away an auto mode `allow` rule, or a skill, raises MAJOR; one that gives away a `soft_deny` rule raises MINOR; one that takes an `allow` rule or another entry raises MINOR; one that takes a `soft_deny` rule or a need raises MAJOR, as `handbook add` does.
 - **2026-12-14**, measured: an auto mode rule moved between parts that one scope turns on, its text unchanged, files no request. `handbook apply --dry-run` in `alteos` printed no change for the `kronos.py creds` rule moved from `prok-integration` to `kronos`; only the lock's owner changes.
 - **2026-12-14**, by the agent: the Atlassian MCP server stays outside Handbook. Bringing it under a part is a new MCP server in a new scope, which is the person's change.

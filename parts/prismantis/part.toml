@@ -1,8 +1,0 @@
-name = "prismantis"
-version = "1.0.1"
-model = "claude-opus-5-5"
-description = "The prismantis plugin marketplace, with no plugin installed from it"
-
-[[marketplace]]
-name = "prismantis"
-source = "NahumLitvin/prismantis"

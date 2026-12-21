@@ -19,7 +19,6 @@ alteos, systems   jira  confluence  aws  kronos  secrets  remote-env  prok-integ
                   local-stack  okf  pull-requests  ci-triage  firefighting  dave-ai  digests
 alteos, its own   alteos-conventions  alteos-git  alteos-writing
 self              self-conventions  self-git  cloudflare  passman  rust-tauri
-no scope          prismantis
 ```
 
 ## What a part is cut by
