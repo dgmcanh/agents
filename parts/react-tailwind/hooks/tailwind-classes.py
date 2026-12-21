@@ -12,7 +12,7 @@ import json, os, re, subprocess, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
 from _common import added_lines, command_started, generated, in_scope, touched  # noqa: E402
 
 FILES = re.compile(r"\.(tsx|jsx|ts|mts|cts|js|mjs|cjs|css|scss|html)$")

@@ -7,6 +7,8 @@ newest one, lands on another session's folder. Words, quotes and `sh -c` bodies 
 
 import itertools, json, os, re, sys
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
+
 # the wildcard's folder is a shared temp folder, and its name part is empty or only mktemp's default `tmp.`
 SHARED = re.compile(
     r"(\$\{?TMPDIR(:-/tmp/?)?\}?/?|(/private)?/tmp/|(/private)?/var/folders/[^/]+/[^/]+/T/)(?P<name>(tmp\.?)?)"

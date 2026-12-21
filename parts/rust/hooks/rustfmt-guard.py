@@ -51,7 +51,7 @@ def in_place(command):
 
 def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
+    sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
     data = json.load(sys.stdin)
     words = in_place((data.get("tool_input") or {}).get("command") or "")
     if words is None:

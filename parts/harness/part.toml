@@ -1,8 +1,8 @@
 name = "harness"
-version = "1.2.5"
+version = "2.0.0"
 model = "claude-opus-5-5"
 description = "Changing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass"
-needs = ["python-uv", "writing"]
+needs = ["python-uv", "writing", "hook-kit"]
 tools = ["uv", "claude", "handbook"]
 test = "sh hooks/tests/test_skill_lint.sh && sh hooks/tests/test_lookup_gate.sh && sh scripts/harness-learn/test_mine.sh && sh scripts/harness-learn/test_hook_bench.sh && uv run evals/test_run.py && uv run scripts/test_memcap.py && uv run scripts/test_part_independence.py"
 docs = [

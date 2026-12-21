@@ -1,8 +1,8 @@
 name = "comments"
-version = "1.0.2"
+version = "2.0.0"
 model = "claude-opus-5-5"
 description = "Code comments capped at two lines of prose, refused before the write"
-needs = ["core"]
+needs = ["core", "hook-kit"]
 test = "sh hooks/tests/test_comment_length.sh"
 
 [[rule]]

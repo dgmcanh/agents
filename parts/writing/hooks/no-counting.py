@@ -11,7 +11,7 @@ import json, os, re, shlex, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
 from _common import CODE, added_lines, command_started, generated, comment_text, git_lines, in_scope, touched  # noqa: E402
 from _common import heredocs, unheredoc  # noqa: E402
 

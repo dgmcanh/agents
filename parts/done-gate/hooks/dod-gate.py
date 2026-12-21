@@ -7,7 +7,7 @@ a closing ask a rule already settles is sent back once."""
 import ast, hashlib, json, os, re, shlex, sys, tempfile, time, warnings
 from datetime import datetime
 
-sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks"))
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
 from _common import heredocs, unheredoc  # noqa: E402
 
 DOC_PATH = ".claude/parts/done-gate/docs/definition-of-done.md"

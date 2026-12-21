@@ -14,7 +14,7 @@ mine.py use [N]                every piece the parts on bring, read from Handboo
 
 import collections, glob, itertools, json, os, re, subprocess, sys, time
 
-sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "core", "hooks"))
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "hook-kit", "hooks"))
 from _common import unheredoc  # noqa: E402
 
 HITS = {

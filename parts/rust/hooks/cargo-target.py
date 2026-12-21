@@ -13,7 +13,7 @@ NAME = "CARGO_TARGET_DIR="
 
 
 def parser():
-    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "core", "hooks", "_common.py")
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks", "_common.py")
     spec = importlib.util.spec_from_file_location("_common", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

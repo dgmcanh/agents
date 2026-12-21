@@ -1,8 +1,8 @@
 name = "writing"
-version = "3.0.0"
+version = "4.0.0"
 model = "claude-opus-5-5"
 description = "How a text a person reads is built: the writing skill's references, the doc rules and the no-counting guard; the planning docs, with no estimates or phases; and HTML pages for a reader in the house style, kept local or published as an Artifact"
-needs = ["core"]
+needs = ["core", "hook-kit"]
 test = "sh hooks/tests/test_no_counting.sh && sh skills/planning-work/scripts/lint-plan.sh --self-test && uv run skills/planning-work/scripts/lint-tasks.py --self-test"
 docs = ["docs/doc-rules.md", "docs/plain-english-example.md"]
 

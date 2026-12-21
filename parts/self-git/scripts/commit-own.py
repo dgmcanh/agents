@@ -16,8 +16,8 @@ import subprocess
 import sys
 import tempfile
 
-# the Conventional Commits check the git guards share, in core
-GUARD = pathlib.Path(__file__).resolve().parents[2] / "core" / "hooks" / "_common.py"
+# the Conventional Commits check the git guards share, in hook-kit
+GUARD = pathlib.Path(__file__).resolve().parents[2] / "hook-kit" / "hooks" / "_common.py"
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@(.*)$")
 
 
