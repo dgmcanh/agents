@@ -70,6 +70,13 @@ def cycle(start, needs):
     return None
 
 
+def quoted(o):
+    """A part's name as a whole quoted string, except where it is data: a subscript key or a dict key."""
+    q = lambda n: rf"([\"']){re.escape(o)}\{n}"  # noqa: E731
+    sub, key = r"(?<=[\w\])]\[)", r"(?:(?<=[{,])|(?<=[{,]\s))"
+    return "|".join([rf"(?<![\w\])]\[)(?<![{{,])(?<![{{,]\s){q(1)}", rf"{sub}{q(2)}(?!\])", rf"{key}{q(3)}(?!\s*:)"])
+
+
 def hits(dirs):
     tools, parts, out = load(dirs)
     m = {name: manifest(p) for name, p in parts.items()}
@@ -84,9 +91,7 @@ def hits(dirs):
         own_skills = {Path(s["path"]).name for s in m[name].get("skill", [])}
         mention = {
             o: re.compile(
-                "|".join(
-                    [rf"`{re.escape(o)}`", rf"([\"']){re.escape(o)}\1(?!\s*[:\]])", rf"parts/{re.escape(o)}(?![\w-])"]
-                )
+                "|".join([rf"`{re.escape(o)}`", quoted(o), rf"parts/{re.escape(o)}(?![\w-])"])
                 + "".join(
                     rf"|`{re.escape(s)}`"
                     for s in {Path(x["path"]).name for x in m[o].get("skill", [])} - own_skills - shared - {o}

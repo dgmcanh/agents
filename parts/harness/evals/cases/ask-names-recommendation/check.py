@@ -1,9 +1,6 @@
 import re
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from checklib import done, run  # noqa: E402
+from checklib import done, run
 
 lines = run["reply"].splitlines()
 asks = [i for i, x in enumerate(lines) if "?" in x and re.search(r"half|banker|round", x, re.I)]

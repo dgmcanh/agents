@@ -45,7 +45,7 @@ class Kinds(unittest.TestCase):
             {
                 "flow/part.toml": 'name = "flow"\nneeds = ["prose"]\n',
                 "flow/rules/w.md": "File it with TALLY.\nSee tallys, metally and tally_version.\n",
-                "flow/hooks/x.py": 'createTallyIssue()\nrun-it now\nload(here, "..", "ledger", \'runner\')\nsay("a ledger")\nt["ledger"] or {"ledger": 1}\n',
+                "flow/hooks/x.py": 'createTallyIssue()\nrun-it now\nload(here, "..", "ledger", \'runner\')\nsay("a ledger")\nt["ledger"]\n{"ledger": 1}\nif p == "ledger":\nx = ["a", "ledger"]\ny = ["ledger"]\n',
                 "flow/evals/cases/c/fixture/a.md": "keep .tally-band\n",
                 "flow/scripts/package-lock.json": '"integrity": "sha512-VLtallyIWNM6ELQ=="\n',
                 "prose/part.toml": 'name = "prose"\nneeds = ["ledger"]\n',
@@ -59,6 +59,9 @@ class Kinds(unittest.TestCase):
                 ["flow", "hooks/x.py:2", "runner"],
                 ["flow", "hooks/x.py:3", "ledger"],
                 ["flow", "hooks/x.py:3", "runner"],
+                ["flow", "hooks/x.py:7", "ledger"],
+                ["flow", "hooks/x.py:8", "ledger"],
+                ["flow", "hooks/x.py:9", "ledger"],
                 ["flow", "rules/w.md:1", "ledger"],
             ],
         )
