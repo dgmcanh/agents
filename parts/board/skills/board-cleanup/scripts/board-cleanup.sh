@@ -30,6 +30,7 @@ else s+=("board prune: nothing to delete"); fi
 b compact > "$ev/compact.txt"; s+=("board compact: $(tail -1 "$ev/compact.txt")")
 
 measure "$ev/board-after.txt"; after=$?
+b ls --all --json > "$ev/items.json"
 s+=("board artifacts: $(val 'board artifacts' "$ev/board-before.txt") -> $(val 'board artifacts' "$ev/board-after.txt")")
 idle=$(sed -n 's/^idle topic //p' "$ev/prune.txt" | paste -sd, - | sed 's/,/, /g')
 [ -n "$idle" ] && s+=("idle topics, each on the user's word: $idle")

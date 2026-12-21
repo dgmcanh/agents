@@ -12,10 +12,10 @@ description: >-
 Run from the workspace root. The run is a `chore` item on the work board: add it and move it to in progress, then:
 
 1. **The board's own cleanup**, when the workspace has a work board: run its cleanup pass on the item, which prunes and compresses the board's artifacts and lists the stale items; work its stale list as that pass says.
-2. **This pass, as code, never step by step**, with the item's `evidence/` folder:
+2. **This pass, as code, never step by step**, with the item's `evidence/` folder and the board's item list the board pass left there, so each build tree shows its item's status:
 
    ```bash
-   bash .claude/parts/housekeeping/skills/workspace-cleanup/scripts/cleanup.sh <evidence-dir>
+   bash .claude/parts/housekeeping/skills/workspace-cleanup/scripts/cleanup.sh <evidence-dir> <evidence-dir>/items.json
    ```
 
    It saves every output in that folder and prints one summary line per pass. `sh .claude/parts/housekeeping/skills/workspace-cleanup/scripts/test_cleanup.sh` is its self-check.

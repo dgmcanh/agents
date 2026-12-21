@@ -40,6 +40,7 @@ ok "$(st run.1)" "in progress" "the cleanup item stays with its caller"
 for f in board-before board-after prune prune-yes prs stale compact board-summary; do
   ok "$(test -f "$E/$f.txt" && echo y)" y "evidence $f.txt written"
 done
+ok "$(grep -c '"old.2"' "$E/items.json")" 1 "the item list for later passes holds every item"
 
 ok "$(c run.1; grep -c 'nothing to delete' "$T/out")" "0
 1" "a re-run with nothing to prune still passes"

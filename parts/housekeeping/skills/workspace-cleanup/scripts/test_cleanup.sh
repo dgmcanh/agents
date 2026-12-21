@@ -17,6 +17,11 @@ ok "$(grep -c '^disk free: ' "$T/out")" 1 "the disk free line is in the summary"
 for f in worktrees-prune stale-targets uv-cache-prune summary; do
   ok "$(test -f "$E/$f.txt" && echo y)" y "evidence $f.txt written"
 done
+
+mkdir -p "$W/.workspace/board/artifacts/t/blk/t.1/target"; touch "$W/.workspace/board/artifacts/t/blk/t.1/target/CACHEDIR.TAG"
+printf '{"items":[{"id":"t.1","status":"done"}]}' > "$T/items.json"
+c "$E" "$T/items.json" > /dev/null
+ok "$(grep -c 't.1 (done)' "$E/stale-targets.txt")" 1 "a build tree in a board item shows that item's status from the item list"
 rm -rf "$T"
 [ "$fail" = 0 ] && echo PASS
 exit "$fail"

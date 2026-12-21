@@ -22,10 +22,11 @@ It saves every measure and output in the item's `evidence/` and prints one summa
 | Board statuses | `qboard prs` lands each `in review` item whose pull requests all merged, and closes it on its proof; `qboard ls --stale 7` lists, as `stale.txt`, each item on hold, in progress or in review for 7 days or more. It moves no stale item itself |
 | Board prune | `qboard prune` lists, as `prune.txt`, what work done 7 days ago or more would lose, then deletes each entry for good, with no ask and no copy in the Trash; the `qboard` skill's command table says what it takes and keeps |
 | Board compact | `qboard compact` links big files to `blobs/` and compresses the large files of work done 60 days ago or more |
-| Measure after | the same measures as `board-after.txt`; a `check` that fails exits 1 |
+| Measure after | the same measures as `board-after.txt`, and the board's whole item list as `items.json` for later passes; a `check` that fails exits 1 |
 
 ## What stays yours
 
+- **Run alone**, on "clean up the board", close the item at `done` with `board-summary.txt` as its note once the stale list below is worked; an exit 1 leaves it in progress.
 - **Exit 1 after the run**: a done item lost its only proof, and the prune deleted it for good. File a defect against `qboard prune`, which should have kept that file, and `log` the loss on the item.
 - **The stale list**: work every item of `stale.txt` with no ask; the user's ask to clean up is the yes. `show` it, then read what decides where it stands: each PR's state (`gh pr view <url> --json state,mergedAt,mergeCommit`), its tracker ticket's status, the item its hold names, and whether its owner session still runs. Take the first row that fits:
 

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# One workspace-cleanup pass, from the workspace root: cleanup.sh <evidence-dir>. Prints the summary.
+# One workspace-cleanup pass, from the workspace root: cleanup.sh <evidence-dir> [items.json]. Prints the summary.
 # Bash, not Python under uv run: uv run holds uv's cache lock, so a uv cache prune inside it waits forever.
 set -uo pipefail
 A=$(cd -P "$(dirname "$0")/../../../.." && pwd)
-ev=${1:?usage: cleanup.sh <evidence-dir>}
+ev=${1:?usage: cleanup.sh <evidence-dir> [items.json]}
+items=${2:+--statuses $2}
 mkdir -p "$ev"
 
 free() { df -g . | awk 'NR==2{print $4}'; }
@@ -15,7 +16,7 @@ c() { grep -c "^$1" "$ev/worktrees-prune.txt"; }
 wfail=$(c FAIL)
 s+=("merged worktrees: $(c removed) removed, $(c keep) kept, $wfail failed")
 
-uv run "$A/rust/skills/rust-builds/scripts/stale-targets.py" . > "$ev/stale-targets.txt" 2>&1
+uv run "$A/rust/skills/rust-builds/scripts/stale-targets.py" . $items > "$ev/stale-targets.txt" 2>&1
 s+=("rust targets: $(grep -c "$(printf '\t')" "$ev/stale-targets.txt") found, see the rust-builds Cleanup section")
 
 timeout 600 uv cache prune > "$ev/uv-cache-prune.txt" 2>&1

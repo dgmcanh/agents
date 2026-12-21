@@ -64,6 +64,9 @@ def main(argv):
     src = None
     if "--statuses" in argv:
         i = argv.index("--statuses")
+        if i + 1 == len(argv):
+            print("--statuses needs a file, or - for stdin", file=sys.stderr)
+            return 2
         src, argv = argv[i + 1], argv[:i] + argv[i + 2 :]
     status = statuses(src)
     os.chdir(root_of(argv))

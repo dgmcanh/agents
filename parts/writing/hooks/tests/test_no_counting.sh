@@ -116,10 +116,11 @@ ok "$(gh "gh pr comment 1 -F $WS/clean.md")" 0 "a clean body file given by -F pa
 ok "$(gh "gh pr create -t x -b 'Restart both services.'")" 2 "a count in the short -b body flag is refused"
 mcp() { python3.14 -c 'import json,sys; print(json.dumps({"session_id":"nc-test","hook_event_name":"PreToolUse","tool_name":sys.argv[1],"tool_input":json.loads(sys.argv[2])}))' "$1" "$2" \
   | python3.14 "$G" >/dev/null 2>&1; echo $?; }
-ok "$(mcp mcp__atlassian__createJiraIssue '{"summary":"x","description":"<p>Twelve test files still carry it.</p>"}')" 2 "a count in a tracker create body is refused"
-ok "$(mcp mcp__atlassian__editJiraIssue '{"fields":[{"key":"description","value":"<p>Restart both services.</p>"}]}')" 2 "a count in a tracker edit body inside fields is refused"
-ok "$(mcp mcp__atlassian__addOrEditJiraIssueComment '{"commentBody":"Restart the services."}')" 0 "a tracker comment with no count passes"
-ok "$(mcp mcp__atlassian__searchJiraIssuesUsingJql '{"jql":"text ~ \"two steps\""}')" 0 "a tracker read is not gated"
+ok "$(mcp mcp__tracker__createTrackerIssue '{"summary":"x","description":"<p>Twelve test files still carry it.</p>"}')" 2 "a count in a tracker create body is refused"
+ok "$(mcp mcp__tracker__editTrackerIssue '{"fields":[{"key":"description","value":"<p>Restart both services.</p>"}]}')" 2 "a count in a tracker edit body inside fields is refused"
+ok "$(mcp mcp__tracker__addOrEditTrackerIssueComment '{"commentBody":"Restart the services."}')" 0 "a tracker comment with no count passes"
+ok "$(mcp mcp__claude_ai_Slack__slack_send_message '{"message":"Restart both services."}')" 2 "a count in a chat message is refused"
+ok "$(mcp mcp__tracker__searchTrackerIssuesUsingJql '{"jql":"text ~ \"two steps\""}')" 0 "a tracker read is not gated"
 ok "$(echo 'not json' | python3.14 "$G" 2>/dev/null; echo $?)" 0 "bad input fails open"
 rm -f "${TMPDIR:-/tmp}/claude-no-counting-nctest"
 rm -rf "$T"; exit $fail

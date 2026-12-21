@@ -159,7 +159,7 @@ class RunTest(unittest.TestCase):
         tsv = self.tmp / "t.tsv"
         rows = ["t1\tpark\tskill:park", "t2\t-park\tskill:board", "t3\t-park\tskill:park"]
         rows += [
-            "t4\tjira-pick\tskill:jira-read,jira-pick",
+            "t4\tticket-pick\tskill:ticket-read,ticket-pick",
             "t5\tpark\tskill:read,park",
             "t6\tpark\tskill:read,park\tBash",
             "t7\t-park\tskill:read,park",

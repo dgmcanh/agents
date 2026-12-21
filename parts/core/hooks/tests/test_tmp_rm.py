@@ -110,7 +110,7 @@ class Passed(unittest.TestCase):
         self.assertPassed('d=$(mktemp -d) && touch "$d/x" && rm -rf "$d"')
 
     def test_a_literal_named_temp_path(self):
-        self.assertPassed("rm -rf /tmp/test-peerctl-abc123")
+        self.assertPassed("rm -rf /tmp/test-sample-abc123")
 
     def test_a_wildcard_outside_the_temp_folders(self):
         self.assertPassed("rm -rf ./build/*")

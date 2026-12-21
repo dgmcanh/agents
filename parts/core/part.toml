@@ -1,5 +1,5 @@
 name = "core"
-version = "1.3.7"
+version = "1.3.8"
 model = "claude-opus-5-5"
 description = "The rules that name no other part, the hooks' shared helper and the temp-folder pick guard"
 tools = ["uv"]

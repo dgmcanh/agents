@@ -43,11 +43,20 @@ class Independence(unittest.TestCase):
             {
                 "ledger/part.toml": 'name = "ledger"\n',
                 "prose/part.toml": 'name = "prose"\n',
-                "prose/rules/w.md": "File it with TALLY.\nSee glint-glue and tallys.\n",
+                "prose/rules/w.md": "File it with TALLY.\nSee tallys, metally and tally_version.\n",
+                "prose/rules/x.md": "Run glint-glue.\nCall createTallyIssue.\nKeep .tally-band.\n",
                 "prose/evals/cases/x/fixture/a.md": "tally in a fixture\n",
             }
         )
-        self.assertEqual(got, [["prose", "rules/w.md:1", "tally"]])
+        self.assertEqual(
+            got,
+            [
+                ["prose", "rules/w.md:1", "tally"],
+                ["prose", "rules/x.md:1", "glint"],
+                ["prose", "rules/x.md:2", "tally"],
+                ["prose", "rules/x.md:3", "tally"],
+            ],
+        )
 
     def test_a_generic_part_needing_or_naming_a_tool_part_is_flagged(self):
         got = self.run_on(

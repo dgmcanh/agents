@@ -20,12 +20,24 @@ def skills(part):
 def load(dirs):
     owners, parts = {}, {}
     for d in map(Path, dirs):
-        for word, who in tomllib.loads((d / "tools.toml").read_text()).get("owners", {}).items():
+        toml = d / "tools.toml"
+        for word, who in tomllib.loads(toml.read_text() if toml.is_file() else "").get("owners", {}).items():
             owners.setdefault(word.lower(), set()).update([who] if isinstance(who, str) else who)
         for p in d.iterdir():
             if (p / "part.toml").is_file():
                 parts[p.name] = p
     return owners, parts
+
+
+def names(word, line):
+    """True when the line holds the word as a token: a hyphen, a dot or a CamelCase step ends it, `_` and a letter do not."""
+    for m in re.finditer(re.escape(word), line, re.I):
+        a, b = line[m.start() - 1 : m.start()], line[m.end() : m.end() + 1]
+        glued_before = a == "_" or (a.isalnum() and (a.isdigit() or a.isupper() == m.group()[0].isupper()))
+        glued_after = b == "_" or (b.isalnum() and (b.isdigit() or b.isupper() == m.group()[-1].isupper()))
+        if not glued_before and not glued_after:
+            return True
+    return False
 
 
 def files(part):
@@ -40,7 +52,6 @@ def files(part):
 def hits(dirs):
     owners, parts = load(dirs)
     tool_parts = set().union(*owners.values())
-    words = {w: re.compile(rf"(?<![\w-]){re.escape(w)}(?![\w-])", re.I) for w in owners}
     brought = [s for p in parts.values() for s in skills(p)]
     shared = {s for s in brought if brought.count(s) > 1}
     out = []
@@ -64,7 +75,7 @@ def hits(dirs):
         for f, text in files(part):
             rel = f.relative_to(part)
             for i, line in enumerate(text.splitlines(), 1):
-                found = [w for w, r in words.items() if name not in owners[w] and r.search(line)]
+                found = [w for w in owners if name not in owners[w] and names(w, line)]
                 found += [o for o, r in part_res.items() if r.search(line)]
                 out += [f"{name}\t{rel}:{i}\t{w}\t{line.strip()[:140]}" for w in found]
     return out
