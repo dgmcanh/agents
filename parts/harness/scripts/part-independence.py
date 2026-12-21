@@ -13,6 +13,10 @@ BASE = {"core", "python-uv"}
 SKIP_DIRS = {"fixture", "node_modules", "engines", "__pycache__", ".git"}
 
 
+def skills(part):
+    return {Path(s["path"]).name for s in tomllib.loads((part / "part.toml").read_text()).get("skill", [])}
+
+
 def load(dirs):
     owners, parts = {}, {}
     for d in map(Path, dirs):
@@ -44,7 +48,14 @@ def hits(dirs):
         others = {o for o in parts if o != name and (own_tool or o in tool_parts)} - (
             BASE | co_owners if own_tool else set()
         )
-        part_res = {o: re.compile(rf"`{re.escape(o)}`|parts/{re.escape(o)}(?![\w-])") for o in others}
+        own_skills = skills(part)
+        part_res = {
+            o: re.compile(
+                "|".join([rf"`{re.escape(o)}`", rf"parts/{re.escape(o)}(?![\w-])"])
+                + "".join(rf"|`{re.escape(s)}`" for s in skills(parts[o]) - own_skills - {o})
+            )
+            for o in others
+        }
         for n in tomllib.loads((part / "part.toml").read_text()).get("needs", []):
             if n in others:
                 out.append(f"{name}\tpart.toml\tneeds {n}")

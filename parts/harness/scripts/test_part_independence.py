@@ -58,6 +58,16 @@ class Independence(unittest.TestCase):
         )
         self.assertEqual(got, [["done-gate", "part.toml", "needs board"], ["done-gate", "rules/d.md:1", "board"]])
 
+    def test_a_generic_part_naming_a_tool_parts_skill_is_flagged(self):
+        got = self.run_on(
+            {
+                "board/part.toml": 'name = "board"\n[[skill]]\npath = "skills/park"\n',
+                "writing/part.toml": 'name = "writing"\n',
+                "writing/rules/w.md": "Park it with the `park` skill.\nA park card.\n",
+            }
+        )
+        self.assertEqual(got, [["writing", "rules/w.md:1", "board"]])
+
     def test_a_tool_part_naming_a_generic_part_is_flagged_but_not_a_base_part(self):
         got = self.run_on(
             {
