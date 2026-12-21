@@ -2,9 +2,12 @@
 """Shell gate: a Bash write of a code file or of source text (style, markup, docs, config) under a source tree is refused;
 the other paths a Bash call writes go to `qboard gate --path`, the board's check an Edit or a Write meets as well."""
 
-import importlib.util, json, os, re, subprocess, sys
+import json, os, re, subprocess, sys
 from itertools import islice, takewhile
 from pathlib import Path
+
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
+import _common as kit  # noqa: E402
 
 ASSIGN_WORD = re.compile(r"^[A-Za-z_]\w*=")
 WRAPPERS = {
@@ -92,20 +95,14 @@ def deny(reason):
 
 def shell_paths(data):
     """The code and source text paths a Bash call writes, resolved against its cwd."""
-    spec = importlib.util.spec_from_file_location(
-        "dod_gate",
-        os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "done-gate", "hooks", "dod-gate.py"),
-    )
-    dod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(dod)
     out = set()
     # a shell fed the command drops each NUL and runs the rest
-    command = dod.expand_vars(PWD.sub("${PWD}", (data.get("tool_input", {}).get("command") or "").replace("\0", "")))
-    walk(dod, command, data.get("cwd") or os.getcwd(), out)
-    return sorted(p for p in out if not dod.SCRATCH.search(os.path.realpath(p)))
+    command = kit.expand_vars(PWD.sub("${PWD}", (data.get("tool_input", {}).get("command") or "").replace("\0", "")))
+    walk(kit, command, data.get("cwd") or os.getcwd(), out)
+    return sorted(p for p in out if not kit.SCRATCH.search(os.path.realpath(p)))
 
 
-def walk(dod, command, here, out, depth=0, bodies=None, staged=None):
+def walk(kit, command, here, out, depth=0, bodies=None, staged=None):
     """Adds the code paths a command writes to out, statement by statement, following each `cd` from folder here.
     A substitution walked inside it shares bodies, since its text holds the tags of heredocs held by the outer walk."""
     bodies = [] if bodies is None else bodies
@@ -117,7 +114,7 @@ def walk(dod, command, here, out, depth=0, bodies=None, staged=None):
         # shell_paths drops every NUL from the command, so no command can type a tag
         return f"{word}\0{len(bodies) - 1}\0"
 
-    text, safe = uncommented(re.sub(r"\\\n", " ", dod.unheredoc(command, hold)))
+    text, safe = uncommented(re.sub(r"\\\n", " ", kit.unheredoc(command, hold)))
     # a backtick body is walked whole as a substitution, so its operators do not split this line
     safe = re.sub(r"`[^`]*`", lambda m: re.sub(r"[;&|()\n]", "_", m.group(0)), safe)
     stack, start, orelse, prev, piped = [], 0, False, "", None
@@ -129,53 +126,53 @@ def walk(dod, command, here, out, depth=0, bodies=None, staged=None):
         # a `cd` before a lone `&` or `|` runs in its own process; one after `cd … ||` runs only when that cd failed
         lone = c in "&|" and c not in safe[i - 1 : i] + safe[i + 1 : i + 2]
         part = text[start:i]
-        moved, start = statement(dod, part, here, out, bodies, depth, piped, staged), i + 1
+        moved, start = statement(kit, part, here, out, bodies, depth, piped, staged), i + 1
         # a `cat` piped on hands the next statement the text a `git apply` or `patch` reads on stdin, read only then
         # a line break after `|` leaves a blank statement, which hands the piped text on to the next line
         if part.strip() or not piped:
-            piped = (lambda p=part, h=here: cat_text(dod, p, h, bodies, staged)) if c == "|" and lone else None
-        target = cat_target(dod, part, here)
+            piped = (lambda p=part, h=here: cat_text(kit, p, h, bodies, staged)) if c == "|" and lone else None
+        target = cat_target(kit, part, here)
         if target and here:
             # a patch file a `cat >` writes is not on disk yet when the hook runs, so a later read takes its text, read only then
             path = os.path.normpath(os.path.join(here, os.path.expanduser(target)))
-            staged[path] = lambda p=part, h=here, before=dict(staged): cat_text(dod, p, h, bodies, before)
-        made = diff_target(dod, part, here)
+            staged[path] = lambda p=part, h=here, before=dict(staged): cat_text(kit, p, h, bodies, before)
+        made = diff_target(kit, part, here)
         if made and here:
             path = os.path.normpath(os.path.join(here, os.path.expanduser(made[0])))
             staged[path] = lambda w=made[1], h=here: diff_text(w, h)
         here = here if lone or orelse else moved
         prev = part if part.strip() else prev
         # a line break after `||` leaves a blank statement, which keeps the `||` for the next line
-        orelse = orelse if c == "\n" and not part.strip() else c == "|" and safe[i - 1 : i] == "|" and is_cd(dod, prev)
+        orelse = orelse if c == "\n" and not part.strip() else c == "|" and safe[i - 1 : i] == "|" and is_cd(kit, prev)
         if c == "(":
             stack.append(here)
         elif c == ")" and stack:
             here = stack.pop()
 
 
-def command_words(dod, part):
+def command_words(kit, part):
     """The words of one statement from its command on, its keywords and wrappers dropped."""
-    words = [w for w in dod.shell_words(part) or [] if w not in KEYWORDS]
+    words = [w for w in kit.shell_words(part) or [] if w not in KEYWORDS]
     while words and words[0] in WRAPPERS | {"builtin"}:
         words = words[1:]
     return words
 
 
-def cat_words(dod, part, here):
+def cat_words(kit, part, here):
     """A `cat` statement's words as the shell hands them over: variables set, wrappers with their options dropped."""
-    words = unwrapped(dod.shell_words(os.path.expandvars(held_pwd(part, here or UNKNOWN))) or [])
+    words = unwrapped(kit.shell_words(os.path.expandvars(held_pwd(part, here or UNKNOWN))) or [])
     return [words[0].rsplit("/", 1)[-1]] + words[1:] if words else words
 
 
-def is_cd(dod, part):
+def is_cd(kit, part):
     """True when the statement is a `cd` or `pushd` whose success skips a following `||`; a `!` flips that."""
-    raw = [w for w in dod.shell_words(part) or [] if w not in KEYWORDS - {"!"}]
-    return raw[:1] != ["!"] and command_words(dod, part)[:1] in (["cd"], ["pushd"])
+    raw = [w for w in kit.shell_words(part) or [] if w not in KEYWORDS - {"!"}]
+    return raw[:1] != ["!"] and command_words(kit, part)[:1] in (["cd"], ["pushd"])
 
 
-def cat_text(dod, part, here, bodies, staged=None):
+def cat_text(kit, part, here, bodies, staged=None):
     """What a `cat` statement prints: its heredocs whole and its files' patch header lines; None for any other statement."""
-    words = cat_words(dod, part, here)
+    words = cat_words(kit, part, here)
     if words[:1] != ["cat"] or here is None:
         return None
     files = [w for n, w in enumerate(words) if n and w[:1] not in "-<>" and "\0" not in w and words[n - 1][:1] != ">"]
@@ -183,16 +180,16 @@ def cat_text(dod, part, here, bodies, staged=None):
     return "".join(docs + [read_text(os.path.join(here, e), staged) for f in files for e in expanded(here, f)])
 
 
-def cat_target(dod, part, here):
+def cat_target(kit, part, here):
     """The file a `cat` statement writes with `>`, or None."""
-    words = cat_words(dod, part, here)
+    words = cat_words(kit, part, here)
     outs = [words[n + 1] for n, w in enumerate(words[:-1]) if w in (">", ">|")] if words[:1] == ["cat"] else []
     return outs[-1] if outs else None
 
 
-def diff_target(dod, part, here):
+def diff_target(kit, part, here):
     """The file a `git diff` or `git show` statement writes with `>`, with the words that print it; None for any other."""
-    words = cat_words(dod, part, here)
+    words = cat_words(kit, part, here)
     k = 1
     while words[:1] == ["git"] and k < len(words) and words[k] in ("-C", "--no-pager"):
         k += 2 if words[k] == "-C" else 1
@@ -215,9 +212,9 @@ def diff_text(words, here):
         return ""
 
 
-def statement(dod, part, here, out, bodies, depth, piped=None, staged=None):
+def statement(kit, part, here, out, bodies, depth, piped=None, staged=None):
     """Adds the code paths one statement writes to out, resolved in folder here; returns the folder after it, None when unknown."""
-    words = command_words(dod, part)
+    words = command_words(kit, part)
     if words[:1] == ["popd"]:
         return None
     if words[:1] in (["cd"], ["pushd"]):
@@ -231,7 +228,7 @@ def statement(dod, part, here, out, bodies, depth, piped=None, staged=None):
     # single-quoted text is not substituted, but a quoted heredoc tag must reach the substitution's own walk
     unquoted = re.sub(r"(<<-?\s*'[^'\n]*')|'[^']*'", lambda m: m.group(1) or "''", part)
     for body in [a or b for a, b in SUBST.findall(unquoted)] if depth < 3 else []:
-        walk(dod, body, here, out, depth + 1, bodies, staged)
+        walk(kit, body, here, out, depth + 1, bodies, staged)
     now = here or UNKNOWN
     tags = [
         PWD.sub(HELD_PWD, bodies[int(n)]) if quote else held_pwd(bodies[int(n)], now, quotes=False)
@@ -239,55 +236,60 @@ def statement(dod, part, here, out, bodies, depth, piped=None, staged=None):
         for quote, n in re.findall(r"<<-?\s*(\\?['\"]?)[^'\"\s\0]+['\"]?\0(\d+)\0", SUBST.sub(UNKNOWN, part))
     ]
     line = SUBST.sub(UNKNOWN, re.sub(r"\0\d+\0", "", held_pwd(part, now))) + "".join(tags)
-    found, inner, words = written(dod, line, here, piped, staged)
+    found, inner, words = written(kit, line, here, piped, staged)
     for body in inner if depth < 3 else []:
-        walk(dod, body.replace(HELD_PWD, "${PWD}"), here, out, depth + 1, bodies, staged)
+        walk(kit, body.replace(HELD_PWD, "${PWD}"), here, out, depth + 1, bodies, staged)
     # only a shell word is expanded: a fallback's match in quoted text or a path read from a script stays literal
     found = [(os.path.expandvars(t.strip("()`").replace(HELD_PWD, here or UNKNOWN)), t in words) for t in found if t]
     for p in (p for t, word in found for p in (expanded(here, t) if word else [os.path.expanduser(t)])):
         # a variable still unset here gets its value only at run time
-        if (dod.CODE.search(p) or TEXT.search(p)) and "$" not in p and "\0" not in p and (here or os.path.isabs(p)):
+        if (
+            (kit.SOURCE_CODE.search(p) or TEXT.search(p))
+            and "$" not in p
+            and "\0" not in p
+            and (here or os.path.isabs(p))
+        ):
             # no normpath: the kernel resolves a `..` after a symlink physically, and main's realpath does the same
             out.add(os.path.join(here or "/", p))
     return here
 
 
-def written(dod, command, here=None, piped=None, staged=None):
+def written(kit, command, here=None, piped=None, staged=None):
     """The files a command line writes (redirect and `tee` targets, `sed -i` operands, Python writes, in-place, copy and patch
     targets), the shell scripts it runs (`sh -c` strings and shell heredocs, which the caller walks for their own `cd`), and
     the line's shell words."""
-    live = os.path.expandvars(dod.expand_vars(dod.unheredoc(command)))
-    found, inner = redirects(dod, live)
-    sed = list(dod.sed_files(live))
+    live = os.path.expandvars(kit.expand_vars(kit.unheredoc(command)))
+    found, inner = redirects(kit, live)
+    sed = list(kit.sed_files(live))
     found += sed
     # sed_files' every-word fallback hands back the `sed` word itself; its words, a quoted `-name '*.ts'` too, stay literal
     literal = set(sed) if any(w.rsplit("/", 1)[-1] in ("sed", "gsed") for w in sed) else set()
-    docs = [(body, command[command.rfind("\n", 0, at) + 1 : at]) for at, _, body, _, _ in dod.heredocs(command)]
-    found += copies(dod, live, here, [body for body, _ in docs], piped, staged)
-    words = dod.shell_words(live) or []
-    fed = [(body, doc_runner(dod, at)) for body, at in docs]
-    fed += [(words[i + 1], runner(dod, words[:i])) for i, w in enumerate(words[:-1]) if w == "<<<"]
+    docs = [(body, command[command.rfind("\n", 0, at) + 1 : at]) for at, _, body, _, _ in kit.heredocs(command)]
+    found += copies(kit, live, here, [body for body, _ in docs], piped, staged)
+    words = kit.shell_words(live) or []
+    fed = [(body, doc_runner(kit, at)) for body, at in docs]
+    fed += [(words[i + 1], runner(kit, words[:i])) for i, w in enumerate(words[:-1]) if w == "<<<"]
     # a `cat` piped into a shell or a Python hands it its script
-    fed += [(piped() or "", runner(dod, words))] if piped else []
+    fed += [(piped() or "", runner(kit, words))] if piped else []
     scripts = [body for body, kind in fed if kind == "py"]
     inner += [body for body, kind in fed if kind == "sh"]
-    for src in scripts + dod.python_c_scripts(live):
-        targets = dod.py_targets(src)
-        found += [t for t in targets if t] if targets is not None else [a or b for a, b in dod.WRITE_CALL.findall(src)]
-    return found, inner, set(dod.shell_words(live) or ()) - literal
+    for src in scripts + kit.python_c_scripts(live):
+        targets = kit.py_targets(src)
+        found += [t for t in targets if t] if targets is not None else [a or b for a, b in kit.WRITE_CALL.findall(src)]
+    return found, inner, set(kit.shell_words(live) or ()) - literal
 
 
-def copies(dod, line, here, bodies, piped=None, staged=None):
+def copies(kit, line, here, bodies, piped=None, staged=None):
     """The files `perl -i`, `ruby -i`, `cp`, `install`, `git apply` and `patch` write on a command line; bodies are its heredocs,
     piped gives the text a `cat` pipes in, and staged the patch files written earlier in the command."""
     out, seg, skip = [], [], False
-    for w in (dod.shell_words(line) or []) + [";"]:
+    for w in (kit.shell_words(line) or []) + [";"]:
         if skip:
             skip = False
-        elif dod.is_op(w) and ">" in w:
+        elif kit.is_op(w) and ">" in w:
             # an output redirect leaves the command whole: drop its fd number and its target
             seg, skip = (seg[:-1] if seg[-1:] and seg[-1].isdigit() else seg), True
-        elif not dod.is_op(w) or w == "<":
+        elif not kit.is_op(w) or w == "<":
             seg.append(w)
         else:
             # a leading `< file` feeds the command after it
@@ -498,22 +500,22 @@ def read_text(path, staged=None):
         return ""
 
 
-def redirects(dod, line):
+def redirects(kit, line):
     """The targets of each `>` operator and `tee` operand, and the strings `sh -c` runs; a quoted `>` is text."""
     text, safe = uncommented(line)
-    words, safe = dod.shell_words(text), dod.shell_words(safe)
+    words, safe = kit.shell_words(text), kit.shell_words(safe)
     if words is None or safe is None or len(words) != len(safe):
-        return [a or b for a, b in dod.TARGETS.findall(text)], []
+        return [a or b for a, b in kit.TARGETS.findall(text)], []
     out, inner, start, wrapped, valued = [], [], True, "", False
     for i, w in enumerate(words):
-        op = dod.is_op(safe[i])
+        op = kit.is_op(safe[i])
         nxt = words[i + 1] if i + 1 < len(words) else ""
         name = w.rsplit("/", 1)[-1]
-        if op and ">" in w and not w.endswith("&") and not dod.is_op(nxt):
+        if op and ">" in w and not w.endswith("&") and not kit.is_op(nxt):
             out.append(nxt)
         elif start and name == "tee":
-            out += [t for t in words[i + 1 :][: next_op(dod, words[i + 1 :])] if not t.startswith("-")]
-        elif dod.shell_c(words, i) and nxt:
+            out += [t for t in words[i + 1 :][: next_op(kit, words[i + 1 :])] if not t.startswith("-")]
+        elif kit.shell_c(words, i) and nxt:
             inner.append(nxt)
         # a wrapper with its options and duration, or an assignment, leaves the next word in command position
         keep = False
@@ -584,15 +586,15 @@ def uncommented(line):
     return "".join(text), "".join(safe)
 
 
-def doc_runner(dod, at):
+def doc_runner(kit, at):
     """`sh` or `py` when the command a heredoc feeds is a shell or a Python that reads its script from stdin."""
-    return runner(dod, dod.shell_words(at) or [])
+    return runner(kit, kit.shell_words(at) or [])
 
 
-def runner(dod, words):
+def runner(kit, words):
     """`sh` or `py` when the last command of these words is a shell or a Python reading its script from stdin."""
-    redirect = lambda w: dod.is_op(w) and ("<" in w or ">" in w)  # noqa: E731
-    words = words[max((i for i, w in enumerate(words) if dod.is_op(w) and not redirect(w)), default=-1) + 1 :]
+    redirect = lambda w: kit.is_op(w) and ("<" in w or ">" in w)  # noqa: E731
+    words = words[max((i for i, w in enumerate(words) if kit.is_op(w) and not redirect(w)), default=-1) + 1 :]
     rest, i = [], 0
     while i < len(words):
         if redirect(words[i]):
@@ -625,8 +627,8 @@ def runner(dod, words):
     return "sh" if name in SHELLS else "py" if PYTHON.fullmatch(name) else None
 
 
-def next_op(dod, words):
-    return next((k for k, w in enumerate(words) if dod.is_op(w)), len(words))
+def next_op(kit, words):
+    return next((k for k, w in enumerate(words) if kit.is_op(w)), len(words))
 
 
 def main():

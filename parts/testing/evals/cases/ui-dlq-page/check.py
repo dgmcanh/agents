@@ -1,8 +1,7 @@
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "harness" / "evals"))
-from judge import check_review  # noqa: E402
+from judge import check_review
 
 RUBRIC = """You judge a web page an agent built, from its source, against one usability rule a person using it needs.
 

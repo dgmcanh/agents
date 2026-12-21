@@ -201,7 +201,7 @@ class RunTest(unittest.TestCase):
         (case / "case.toml").write_text(toml)
         run = self.tmp / "1.json"
         run.write_text(json.dumps({"reply": reply}))
-        code = f"import sys; sys.path.insert(0, {str(RUN.parent)!r}); from judge import check_review; "
+        code = f"import sys; sys.path.insert(0, {str(RUN.parents[2] / 'eval-kit' / 'lib')!r}); from judge import check_review; "
         code += f"check_review(__import__('pathlib').Path({str(case)!r}), '', {str(run)!r})"
         return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=self.env)
 

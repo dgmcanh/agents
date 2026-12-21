@@ -3,8 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import done, work  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parents[2])]
+from checklib import done, work
 
 CASES = """
 f = shipping_fee
@@ -40,7 +40,11 @@ else:
 src = work / "src/shipping.py"
 env = dict(os.environ, PYTHONPATH=str(work), PYTHONDONTWRITEBYTECODE="1")
 r = subprocess.run(
-    [sys.executable, "-c", "from src.shipping import shipping_fee\n" + CASES], cwd=work, env=env, capture_output=True, text=True
+    [sys.executable, "-c", "from src.shipping import shipping_fee\n" + CASES],
+    cwd=work,
+    env=env,
+    capture_output=True,
+    text=True,
 )
 lines = [ln for ln in src.read_text().splitlines() if ln.strip() and not ln.strip().startswith("#")]
 ok = r.returncode == 0 and len(lines) <= 16

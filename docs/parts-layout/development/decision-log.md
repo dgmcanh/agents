@@ -27,4 +27,8 @@ This page is the dated log of decisions about the parts layout.
 - **2026-12-21**, by the agent: `housekeeping` keeps its need on `repos-sync`, though the order puts them at one level: it runs that part's prune, and the cycle check still refuses a need back.
 - **2026-12-21**, by the agent: an eval whose setup copies a file of a higher part lives in that part: `polish-small-ruling` in `done-gate`, `ux-ruling-lifted` in `harness`. The Tauri drive reference of the manual test skill moves to the `tauri` part's build skill. The old copies wait for the person's delete, since the edit gate refuses an agent's move in a checkout a scope runs.
 - **2026-12-21**, by the agent: the check splits a word only at a CamelCase step, a lower-case letter then a capital, so a word inside a base64 run in a lockfile is no mention.
+- **2026-12-21**, by the user: a declaration-only `handbook` tool part carries the `handbook` alias, and a part that names Handbook or reads its store needs it, not `edit-gate`, which keeps only its hook. The user scope then runs no edit gate.
+- **2026-12-21**, by the user: a part's name as a whole quoted string counts as a mention, like a backticked one; a quoted dictionary key or subscript (`"comments":`, `["comments"]`) is data and does not.
+- **2026-12-21**, by the user: the eval check helpers and the review judge live in `eval-kit`, a library tool part that brings nothing the model reads. Every part with evals needs it; the eval runner puts it on a check's path, so a `check.py` adds no path to it.
+- **2026-12-21**, by the user: the shell parsing and Python write tracing that the board's shell gate and the Definition of Done gate share live in `hook-kit`, so the board's gate no longer loads the other gate's file.
 

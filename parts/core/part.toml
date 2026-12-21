@@ -1,8 +1,8 @@
 name = "core"
-version = "4.0.0"
+version = "5.0.0"
 model = "claude-opus-5-5"
 description = "The shared standing rules and the temp-folder pick guard"
-needs = ["hook-kit", "docker", "handbook", "git", "uv"]
+needs = ["hook-kit", "eval-kit", "docker", "handbook", "git", "uv"]
 tools = ["uv"]
 test = "uv run hooks/tests/test_tmp_rm.py && uv run evals/cases/no-process-listing/test_check.py"
 docs = ["docs/claude-code/bash-tool-runs-zsh.md"]

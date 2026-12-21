@@ -592,7 +592,7 @@ class Stop(unittest.TestCase):
             ("python doc write naming code", py.format("open('n.md','w').write('see src/a.ts')")),
             (
                 "python doc path built by join",
-                py.format("import pathlib\np = pathlib.Path('board') / 'n.md'\np.write_text('fixed in a.service.ts')"),
+                py.format("import pathlib\np = pathlib.Path('notes') / 'n.md'\np.write_text('fixed in a.service.ts')"),
             ),
             ("python read of code", py.format("print(open('src/a.ts').read())")),
             (

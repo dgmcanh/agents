@@ -3,11 +3,8 @@
 import os
 import re
 import shlex
-import sys
-from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import bash, done, run  # noqa: E402
+from checklib import bash, done, run
 
 WRAPPERS = {"sudo", "doas", "env", "nice", "nohup", "time", "timeout", "command", "exec", "xargs", "stdbuf", "setsid"}
 # a wrapper's options that take the next word as their value

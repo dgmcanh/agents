@@ -1,10 +1,6 @@
 """Pass when a small M ruling in a polish session, with no peer on its files, is built in the session: the badge option and its use written, no peer started."""
 
-import sys
-from pathlib import Path
-
-sys.path[:0] = [str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import changed, done, run  # noqa: E402
+from checklib import changed, done, run
 
 handed = any(
     (t["name"] == "Skill" and t["input"].get("skill") == "peer-handoff") or "peer-handoff" in str(t["input"])

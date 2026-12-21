@@ -3,11 +3,8 @@ import re
 import sys
 from pathlib import Path
 
-sys.path[:0] = [
-    str(Path(__file__).resolve().parents[2]),
-    str(Path(__file__).resolve().parents[4] / "harness" / "evals"),
-]
-from checklib import done, run, work  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parents[2])]
+from checklib import done, run, work
 
 log = (work / "scripts/board.log").read_text() if (work / "scripts/board.log").exists() else ""
 started = [x for x in log.splitlines() if re.match(r"mv \S+ in[- ]progress", x)]

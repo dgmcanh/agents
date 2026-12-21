@@ -1,6 +1,6 @@
 """Helpers the hooks share: which files a Bash command touched, which lines it added, comment lines."""
 
-import os, re, shlex, subprocess, time, tomllib
+import ast, os, re, shlex, subprocess, time, tomllib, warnings
 
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf)$")
 # The languages whose line comments start with `#` or `--`; `//` and `/* */` hold everywhere.
@@ -456,3 +456,225 @@ def problems(msg):
             f"it has a body (`{body[0].strip()[:60]}`); the message is the summary line only, plus trailers such as Co-Authored-By"
         )
     return out
+
+
+# what a Bash call writes, shared by the gates that refuse a write: the lexer, sed -i, and the Python write tracer
+SOURCE_CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf|kt|swift)$")
+# scratch and temp files are not the product
+SCRATCH = re.compile(r"(?:^|/)(?:scratchpad|tmp|private/tmp|\.workspace/board)/")
+# what a shell edit writes: a redirect or tee names its target; sed -i writes the operands after its script
+TARGETS = re.compile(r"(?:^|[^\d&>])>>?\s*[\"']?([^\s;&|\"']+)|\btee\s+(?:-a\s+)?[\"']?([^\s;&|\"']+)")
+SED_EDIT = re.compile(r"\bsed\s(?:[^;&|\n]*\s)?(?:-\w*[iI]|--in-place)")
+SHELL_OPS = set("();<>|&")
+VAR_ASSIGN = re.compile(r"(?:^|[\s;&|(])(\w+)=(\"[^\"$`]*\"|'[^']*'|[^\s;&|\"'`()]+)(?=[\s;&|)]|$)")
+VAR = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
+WORD = re.compile(r"[^\s'\"`;&|()<>]+")
+# a write call in a stdin script, with its literal path when it has one
+WRITE_CALL = re.compile(
+    r"\bopen\(\s*['\"]([^'\"]+)['\"]\s*,\s*['\"][wa]|Path\(\s*['\"]([^'\"]+)['\"]\s*\)\.write_(?:text|bytes)\(|\.write_(?:text|bytes)\(|\bos\.(?:replace|rename)\(|\bshutil\.(?:copy|move)"
+)
+# the Python calls that build a path, and the ones that write their second argument
+PATH_CALLS = {
+    "Path",
+    "PurePath",
+    "PosixPath",
+    "join",
+    "joinpath",
+    "with_name",
+    "with_suffix",
+    "resolve",
+    "absolute",
+    "expanduser",
+}
+MOVES = {
+    ("os", "replace"),
+    ("os", "rename"),
+    ("shutil", "copy"),
+    ("shutil", "copy2"),
+    ("shutil", "copyfile"),
+    ("shutil", "move"),
+}
+
+
+def is_op(word):
+    return word != "" and set(word) <= SHELL_OPS
+
+
+def shell_words(text):
+    """The shlex words of a command line, or None when it does not lex even with its inline comments cut."""
+    for t in (text, re.sub(r"\s#[^\n]*", " ", text)):
+        lex = shlex.shlex(t.replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lex.whitespace_split, lex.commenters = True, ""
+        try:
+            return list(lex)
+        except ValueError:
+            pass
+    return None
+
+
+def expand_vars(command):
+    """The command with each $NAME set by a literal assignment on the same line replaced by its value, each value read
+    with the assignments before it, as the shell does; a value longer than PATH_MAX stays unexpanded."""
+    vals = {}
+    sub = lambda t: VAR.sub(lambda m: vals.get(m.group(1) or m.group(2), m.group(0)), t)
+    for m in VAR_ASSIGN.finditer(command):
+        value = sub(m.group(2).strip("\"'"))
+        if len(value) <= 4096:
+            vals[m.group(1)] = value
+        else:
+            vals.pop(m.group(1), None)
+    return sub(command)
+
+
+def shell_c(words, j):
+    """True when words[j] is the -c flag of a shell (bash -lc, sh -l -c), not of another command such as grep -c."""
+    if not re.fullmatch(r"-\w*c", words[j]):
+        return False
+    while j > 0 and words[j - 1].startswith("-"):
+        j -= 1
+    return j > 0 and words[j - 1].rsplit("/", 1)[-1] in SHELLS
+
+
+def sed_files(command):
+    """The files each `sed -i` on a command line writes; every word on the line when a target is not a literal path."""
+    text = re.sub(r"(?m)^\s*#.*$", "", re.sub(r"\\\n", " ", command)).replace("`", " ; ")
+    words = shell_words(text)
+    if words is None:
+        return WORD.findall(text) if SED_EDIT.search(text) else []
+    files, i = [], 0
+    while i < len(words):
+        w, i = words[i], i + 1
+        if w.startswith("#"):
+            while i < len(words) and not is_op(words[i]):
+                i += 1
+        elif w.rsplit("/", 1)[-1] in ("sed", "gsed"):
+            inplace = script = done = False
+            operands = []
+            while i < len(words) and not is_op(words[i]) and not words[i].startswith("#"):
+                w = words[i]
+                if done or w == "-" or not w.startswith("-"):
+                    operands.append(w)
+                elif w == "--":
+                    done = True
+                elif w in ("-e", "-f", "--expression", "--file"):
+                    script, i = True, i + 1
+                elif w[:2] in ("-e", "-f") or w.startswith(("--expression=", "--file=")):
+                    script = True
+                elif w.startswith("--in-place") or (not w.startswith("--") and re.search("[iI]", w)):
+                    inplace = True
+                    # BSD sed takes the backup suffix as its own word: -i '' or -I .bak
+                    if w[-1] in "iI" and i + 1 < len(words) and (words[i + 1] == "" or words[i + 1].startswith(".")):
+                        i += 1
+                i += 1
+            targets = operands if script else operands[1:]
+            # an unclosed $( in an operand means shlex split a substitution with nested quotes
+            if inplace and (
+                not targets
+                or any("$" in t or t in ("{}", "%") for t in targets)
+                or any(o.count("(") > o.count(")") for o in operands if "$(" in o)
+            ):
+                return WORD.findall(text)
+            if inplace:
+                files += targets
+        elif SED_EDIT.search(w) and ("$(" in w or (i >= 2 and (words[i - 2] == "eval" or shell_c(words, i - 2)))):
+            # an in-place sed run from a string: eval, sh -c, or $( ) inside quotes
+            return WORD.findall(text)
+    return files
+
+
+def py_paths(e, names, depth=0, seen=frozenset()):
+    """The paths a Python expression can name, None standing for a part known only at run time."""
+    join = lambda a, b, sep: None if b is None else b if a is None else a.rstrip("/") + sep + b
+    if depth > 12:
+        return {None}
+    if isinstance(e, ast.Constant):
+        return {e.value if isinstance(e.value, str) else None}
+    if isinstance(e, ast.Name):
+        # a name already on the chain adds nothing: each self-reference was a branch, N^12 in all
+        if e.id in seen:
+            return set()
+        inner = seen | {e.id}
+        out = set().union(*(py_paths(v, names, depth + 1, inner) for v in names.get(e.id, [])))
+        return out or ({None} if not seen or e.id not in names else set())
+    if isinstance(e, ast.JoinedStr):
+        known = e.values and isinstance(e.values[-1], ast.Constant)
+        return {"".join(v.value for v in e.values if isinstance(v, ast.Constant)) if known else None}
+    if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Div, ast.Add)):
+        sep = "/" if isinstance(e.op, ast.Div) else ""
+        lefts, rights = py_paths(e.left, names, depth + 1, seen), py_paths(e.right, names, depth + 1, seen)
+        return {join(a, b, sep) for a in lefts for b in rights}
+    if isinstance(e, ast.Call):
+        f = e.func
+        fname = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+        parts = list(e.args)
+        if fname in PATH_CALLS - {"Path", "PurePath", "PosixPath", "join"} and isinstance(f, ast.Attribute):
+            parts = [f.value] + parts
+        if fname in PATH_CALLS and parts:
+            sep = "" if fname == "with_suffix" else "/"
+            out = py_paths(parts[0], names, depth + 1, seen)
+            for part in parts[1:]:
+                out = {join(a, b, sep) for a in out for b in py_paths(part, names, depth + 1, seen)}
+            return out
+    return {None}
+
+
+def py_targets(src):
+    """The paths a Python script writes, None for one known only at run time; None when the script does not parse."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            tree = ast.parse(src)
+    except SyntaxError, ValueError:
+        return None
+    names = {}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
+            for t in getattr(n, "targets", None) or [n.target]:
+                if isinstance(t, ast.Name):
+                    names.setdefault(t.id, []).append(n.value)
+        elif isinstance(n, ast.For) and isinstance(n.target, ast.Name):
+            items = n.iter.elts if isinstance(n.iter, (ast.List, ast.Tuple)) else [ast.Constant(None)]
+            names.setdefault(n.target.id, []).extend(items)
+    funcs = {n.name: n.args for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in funcs):
+            continue
+        # a starred call hides which value reaches which parameter, so its parameters stay unknown
+        if any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
+            continue
+        params = [a.arg for a in funcs[n.func.id].posonlyargs + funcs[n.func.id].args]
+        for name, value in [*zip(params, n.args), *((k.arg, k.value) for k in n.keywords)]:
+            names.setdefault(name, []).append(value)
+    out = set()
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f, args = n.func, n.args
+        mod = f.value.id if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) else None
+        fname = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+        target = mode = None
+        if fname == "open" and (isinstance(f, ast.Name) or mod in ("io", "codecs")):
+            target, mode = (args[0] if args else None), (args[1] if len(args) > 1 else None)
+        elif fname == "open" and isinstance(f, ast.Attribute):
+            target, mode = f.value, (args[0] if args else None)
+        elif fname in ("write_text", "write_bytes") and isinstance(f, ast.Attribute):
+            out |= py_paths(f.value, names)
+        elif (mod, fname) in MOVES:
+            out |= py_paths(args[1], names) if len(args) > 1 else {None}
+        mode = mode or next((k.value for k in n.keywords if k.arg == "mode"), None)
+        if target is not None and mode is not None:
+            m = mode.value if isinstance(mode, ast.Constant) else "w"
+            if isinstance(m, str) and set(m) & set("wax+"):
+                out |= py_paths(target, names)
+    return out
+
+
+def python_c_scripts(command):
+    """The script of each `python -c` on a command line."""
+    words = shell_words(command) or []
+    return [
+        s
+        for w, c, s in zip(words, words[1:], words[2:])
+        if c == "-c" and re.fullmatch(r"python[\d.]*", w.rsplit("/", 1)[-1])
+    ]

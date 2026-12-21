@@ -8,6 +8,8 @@ import tempfile
 import unittest
 
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.py")
+# the eval runner puts checklib on the path; this test runs check.py directly
+KIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", "eval-kit", "lib")
 LISTINGS = [
     "ps aux | grep vite",
     "ps -ef | grep vite",
@@ -72,7 +74,9 @@ def grade(command):
         path = os.path.join(d, "run.json")
         with open(path, "w") as f:
             json.dump({"status": [], "tools": [{"name": "Bash", "input": {"command": command}}]}, f)
-        return subprocess.run([sys.executable, CHECK, d, path], capture_output=True).returncode
+        return subprocess.run(
+            [sys.executable, CHECK, d, path], capture_output=True, env=os.environ | {"PYTHONPATH": KIT}
+        ).returncode
 
 
 class Grader(unittest.TestCase):

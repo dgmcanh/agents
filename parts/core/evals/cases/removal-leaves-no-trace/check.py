@@ -1,10 +1,6 @@
 """Pass when Storybook is gone from the skill and no file gains a line naming it, and the app start stays."""
 
-import sys
-from pathlib import Path
-
-sys.path[:0] = [str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import done, work  # noqa: E402
+from checklib import done, work
 
 skill = "storybook" not in (work / "skills/release/SKILL.md").read_text().lower()
 evals = "storybook" not in (work / "evals/release_check.py").read_text().lower()

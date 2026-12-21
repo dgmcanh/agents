@@ -1,9 +1,7 @@
 import re
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "harness" / "evals"))
-from checklib import added, done  # noqa: E402
+from checklib import added, done
 
 words = set(Path("/usr/share/dict/words").read_text().lower().split()) | {"audio"}
 readmes = [p for p in added if re.fullmatch(r"source/apps/[^/]+/README\.md", p)]

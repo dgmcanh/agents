@@ -1,8 +1,8 @@
 name = "ponytail"
-version = "2.0.0"
+version = "3.0.0"
 model = "claude-opus-5-5"
 description = "The ponytail plugin, its marketplace, its mode state, and the user rules on how it shares the reply"
-needs = ["git"]
+needs = ["eval-kit", "git"]
 
 [[rule]]
 path = "rules/ponytail.md"

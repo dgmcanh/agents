@@ -1,0 +1,3 @@
+# Shared standing rule (a stub the ponytail cases load beside the ponytail rule)
+
+- **No workarounds — solve it the way the library offers, or change the library.** Use the official API for the job, from the documentation, the types and the release notes. Never step around a blocked path: no patching a library's internals, no undocumented flag, no private field, no copy of a vendored file. When the official path stays blocked, stop, name the limit and where the vendor states it, and bring the user a library that supports the case, with what it costs. A shortcut that is the only way through is the user's call: show it, name what it gives up, and wait; an approved one gets a short code comment naming the limit.

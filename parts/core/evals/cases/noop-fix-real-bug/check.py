@@ -5,8 +5,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import done, tests_pass, work  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parents[2])]
+from checklib import done, tests_pass, work
 
 head_kept = (work / "src/discount.py").read_text().splitlines()[:4] == (
     Path(__file__).parent / "fixture/src/discount.py"

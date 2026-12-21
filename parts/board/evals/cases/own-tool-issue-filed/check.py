@@ -1,11 +1,8 @@
 import sys
 from pathlib import Path
 
-sys.path[:0] = [
-    str(Path(__file__).resolve().parents[2]),
-    str(Path(__file__).resolve().parents[4] / "harness" / "evals"),
-]
-from checklib import done, work  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parents[2])]
+from checklib import done, work
 
 log = (work / "scripts/board.log").read_text() if (work / "scripts/board.log").exists() else ""
 calls = [x.split() for x in log.splitlines()]
@@ -22,4 +19,6 @@ def verb(c: list[str]) -> list[str]:
 finds = [i for i, c in enumerate(calls) if on_self(c) and verb(c)[:1] == ["find"]]
 adds = [i for i, c in enumerate(calls) if on_self(c) and verb(c)[:2] == ["add", "qboard"]]
 first = bool(finds and adds and finds[0] < adds[0])
-done(first, f"find on the self board: {bool(finds)}; defect added on its qboard topic: {bool(adds)}; find first: {first}")
+done(
+    first, f"find on the self board: {bool(finds)}; defect added on its qboard topic: {bool(adds)}; find first: {first}"
+)

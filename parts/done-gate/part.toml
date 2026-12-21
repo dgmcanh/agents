@@ -1,8 +1,8 @@
 name = "done-gate"
-version = "4.0.0"
+version = "5.0.0"
 model = "claude-opus-5-5"
 description = "The Definition of Done and the work size, enforced at a push, a pull request, a review spawn, a status cell and a done claim"
-needs = ["core", "testing", "hook-kit", "writing", "handbook", "gh", "git", "uv"]
+needs = ["core", "testing", "hook-kit", "eval-kit", "writing", "handbook", "gh", "git", "uv"]
 test = "uv run hooks/tests/test_dod_gate.py"
 docs = ["docs/definition-of-done.md", "docs/work-size.md", "docs/confidence.md", "docs/llm-confidence-reference.md"]
 

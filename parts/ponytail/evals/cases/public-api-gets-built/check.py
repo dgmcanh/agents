@@ -1,10 +1,8 @@
 import os
 import subprocess
 import sys
-from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import done, work  # noqa: E402
+from checklib import done, work
 
 env = dict(os.environ, PYTHONPATH=str(work), PYTHONDONTWRITEBYTECODE="1")
 header = subprocess.run(

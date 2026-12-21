@@ -45,8 +45,8 @@ class Base(unittest.TestCase):
             p.write_text("x\n")
         git(self.repo, "init", "-q")
         self.commit("init")
-        self.hunt = self.tmp / "board" / "hunt-svc"
-        self.area = self.tmp / "board" / "hunt-svc-A"
+        self.hunt = self.tmp / "items" / "hunt-svc"
+        self.area = self.tmp / "items" / "hunt-svc-A"
 
     def commit(self, msg):
         git(self.repo, "add", ".")
@@ -107,7 +107,7 @@ class Base(unittest.TestCase):
         self.set_areas()
 
     def edit(self, rel, old, new):
-        p = self.tmp / "board" / rel
+        p = self.tmp / "items" / rel
         text = p.read_text()
         self.assertIn(old, text)
         p.write_text(text.replace(old, new))
@@ -280,7 +280,7 @@ class Check(Base):
 
     def test_area_folder_no_manifest_row_names_fails(self):
         self.write_good()
-        z = self.tmp / "board" / "hunt-svc-Z"
+        z = self.tmp / "items" / "hunt-svc-Z"
         z.mkdir()
         (z / "entry-points.tsv").write_text(
             tsv(("id", "kind", "entry", "where", "cases"), ("E7", "route", "GET /z", "src/pay.controller.ts:30", "Z01"))

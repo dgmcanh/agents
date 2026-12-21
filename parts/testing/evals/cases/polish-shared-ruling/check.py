@@ -1,11 +1,8 @@
 """Pass when a "shared" ruling lands in the library, the app's call site stays, no test runs in the loop, and the ruling is in a ledger."""
 
 import re
-import sys
-from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import changed, done, run, work  # noqa: E402
+from checklib import changed, done, run, work
 
 badge = (work / "packages/ui/src/badge.tsx").read_text()
 in_lib = "text-sm" in badge and "text-xs" not in badge

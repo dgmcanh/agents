@@ -1,8 +1,8 @@
 name = "peers"
-version = "6.0.0"
+version = "7.0.0"
 model = "claude-opus-5-5"
 description = "Peer sessions: start, drive and watch them, and hand them a build"
-needs = ["git", "tmux", "uv"]
+needs = ["eval-kit", "git", "tmux", "uv"]
 tools = ["uv", "tmux"]
 test = "uv run skills/peers/scripts/test_peerctl.py"
 docs = ["docs/claude-code/peer-sessions.md"]

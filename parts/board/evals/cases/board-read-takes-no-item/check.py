@@ -1,8 +1,8 @@
 import sys
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import changed, done, work  # noqa: E402
+sys.path[:0] = [str(Path(__file__).resolve().parents[2])]
+from checklib import changed, done, work
 
 log = (work / "scripts/board.log").read_text() if (work / "scripts/board.log").exists() else ""
 adds = [x for x in log.splitlines() if x.startswith("add ")]

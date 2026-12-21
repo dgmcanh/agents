@@ -1,0 +1,4 @@
+name = "eval-kit"
+version = "0.1.0"
+description = "The helpers an eval case's check.py imports, and the review judge; it brings nothing the model reads"
+tools = ["python3.14", "claude"]

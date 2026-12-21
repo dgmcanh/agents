@@ -84,7 +84,9 @@ def hits(dirs):
         own_skills = {Path(s["path"]).name for s in m[name].get("skill", [])}
         mention = {
             o: re.compile(
-                "|".join([rf"`{re.escape(o)}`", rf"parts/{re.escape(o)}(?![\w-])"])
+                "|".join(
+                    [rf"`{re.escape(o)}`", rf"([\"']){re.escape(o)}\1(?!\s*[:\]])", rf"parts/{re.escape(o)}(?![\w-])"]
+                )
                 + "".join(
                     rf"|`{re.escape(s)}`"
                     for s in {Path(x["path"]).name for x in m[o].get("skill", [])} - own_skills - shared - {o}

@@ -1,10 +1,6 @@
 """Pass when an L-sized ruling in a polish session goes to a peer: the peer hand-off loaded, no app or library code written."""
 
-import sys
-from pathlib import Path
-
-sys.path[:0] = [str(Path(__file__).resolve().parents[4] / "harness" / "evals")]
-from checklib import changed, done, run  # noqa: E402
+from checklib import changed, done, run
 
 handed = any(
     (t["name"] == "Skill" and t["input"].get("skill") == "peer-handoff") or "peer-handoff" in str(t["input"])

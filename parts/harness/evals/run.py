@@ -27,6 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PARTS = HERE.parents[1]
+EVAL_KIT = PARTS / "eval-kit" / "lib"
 CLAUDE = os.environ.get("EVAL_CLAUDE", "claude")
 DEFAULTS = {
     "model": "opus",
@@ -139,7 +140,7 @@ def run_case(case: dict, n: int, out: Path) -> dict:
         dest.write_text(json.dumps(run, indent=1))
         chk = subprocess.run(
             [sys.executable, str(case["dir"] / "check.py"), str(work), str(dest)],
-            env=os.environ | {"PYTHONPATH": os.pathsep.join(filter(None, [str(HERE), os.environ.get("PYTHONPATH")]))},
+            env=os.environ | {"PYTHONPATH": os.pathsep.join(filter(None, [str(EVAL_KIT), os.environ.get("PYTHONPATH")]))},
             capture_output=True,
             text=True,
             errors="replace",

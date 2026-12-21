@@ -46,7 +46,7 @@ def owner(t, status):
     parts = t.parts
     if parts[0] == "source":
         return "(checkout)"
-    if parts[:3] != (".workspace", "board", "artifacts"):
+    if parts[:3] != pathlib.Path(".workspace/board/artifacts").parts:
         return "-"
     if status is None:
         return "(status not given)"

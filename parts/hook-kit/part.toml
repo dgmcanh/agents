@@ -1,5 +1,5 @@
 name = "hook-kit"
-version = "2.0.0"
+version = "2.1.0"
 description = "The shell parser and file helpers that hooks import; it brings nothing the model reads"
 needs = ["git", "uv"]
 tools = ["python3.14", "git", "uv"]
