@@ -81,6 +81,10 @@ tauri::Builder::default()
 
 In magit the load spawns a login shell to find `git` (~35 ms); `setup` went from 44 ms to 2 ms.
 
+**Never wait for an interactive login shell before the builder.** `$SHELL -ilc` reads the person's `.zshrc`, which took 1.46 s of Handbook's 1.9 s start on 2026-12-21. Start the read on a thread in a `LazyLock`, and pass its `PATH` to each tool with `Command::env("PATH", …)`, which Rust also searches for the program. A tool run then waits for the read only when it needs it. Never call `std::env::set_var` once Tauri has started threads. Handbook went from 1.9 s to about 380 ms.
+
+**Count the processes the boot commands spawn.** Put a logging `git` first on the `PATH` the app gets. Handbook's boot ran its version check's `git status` once for every scope view it built, 121 to 272 runs back to back at about 20 ms each. That check is now computed only for a view that reads it, and the boot runs 31.
+
 ## 5. Measured and moved nothing
 
 Each of these was built and timed over warm launches. Total launch-to-window stayed within noise of 450 ms. Do not repeat them.
