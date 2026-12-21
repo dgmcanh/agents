@@ -76,7 +76,7 @@ Rust builds that do not fill the disk: the cargo profile, the target cap and the
 
 ### `self-contributing`
 
-Contributing in the self workspace: one pull request per change, opened at once, no ticket key, and the proof kept locally.
+Contributing in the self workspace: a change is a commit on main, and a pull request only when one is asked for.
 
 - **Topic**: contributing in the self workspace
 - **On in**: `self`

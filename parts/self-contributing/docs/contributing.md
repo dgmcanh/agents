@@ -1,6 +1,10 @@
 # Contributing — self
 
-**Read `~/.claude/parts/contributing/docs/contributing.md` first — it is the runbook.** What happens before a PR opens, the description rules and what follows once it is open all live there. This page holds only what is this workspace's own, and it wins where the two differ.
+**A change in this workspace lands as a commit on `main`, with no pull request.** Build it, pass its gate and commit it; the commit rule in `.claude/parts/self-conventions/rules/self-conventions.md` owns how, and when it is pushed. This page holds only the rare pull request.
+
+## When a PR opens
+
+Only when the user asks for one, or a work item's register fixes its branch, as passman's protocol in the workspace `CLAUDE.md` does. Then read `~/.claude/parts/contributing/docs/contributing.md` first — it is the runbook — and this page adds what is this workspace's own, winning where the two differ.
 
 ## How many PRs
 
