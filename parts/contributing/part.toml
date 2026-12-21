@@ -1,5 +1,5 @@
 name = "contributing"
-version = "2.0.0"
+version = "2.0.1"
 model = "claude-opus-5-5"
 description = "Contributing a change: what must be true before it is handed in"
 

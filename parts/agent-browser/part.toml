@@ -1,0 +1,4 @@
+name = "agent-browser"
+version = "0.1.0"
+description = "agent-browser, the headless browser command line"
+tools = ["agent-browser"]

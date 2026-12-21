@@ -1,5 +1,5 @@
 name = "core"
-version = "2.0.0"
+version = "2.0.1"
 model = "claude-opus-5-5"
 description = "The shared standing rules and the temp-folder pick guard"
 needs = ["hook-kit"]

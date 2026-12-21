@@ -1,0 +1,4 @@
+name = "git"
+version = "0.1.0"
+description = "git, the version control command line"
+tools = ["git"]

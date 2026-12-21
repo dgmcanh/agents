@@ -1,7 +1,7 @@
 name = "edit-gate"
-version = "6.0.0"
+version = "6.1.0"
 description = "The edit gate that refuses a hand edit of what Handbook applied, the move or delete of a file of a part a scope still runs, and a commit that changes a part without raising its version, naming the way through"
-needs = ["core", "hook-kit"]
+needs = ["hook-kit"]
 tools = ["handbook", "python3.14"]
 test = "python3.14 hooks/tests/test_edit_gate.py"
 

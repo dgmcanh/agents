@@ -1,8 +1,8 @@
 name = "react-tailwind"
-version = "2.0.0"
+version = "2.1.0"
 model = "claude-opus-5-5"
 description = "React, Tailwind and TypeScript rules: no class constants, no added !important, date-fns for date math"
-needs = ["core", "hook-kit"]
+needs = ["hook-kit"]
 test = "uv run hooks/tests/test_tailwind_classes.py"
 
 [[rule]]

@@ -1,0 +1,4 @@
+name = "gh"
+version = "0.1.0"
+description = "gh, the command line for pull requests, issues and workflow runs"
+tools = ["gh"]

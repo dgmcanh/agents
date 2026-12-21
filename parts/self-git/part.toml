@@ -1,5 +1,5 @@
 name = "self-git"
-version = "2.0.0"
+version = "2.0.1"
 model = "claude-opus-5-5"
 description = "The self workspace's git rules: append-only pushed branches, merges for sync, commits of your own work only"
 needs = ["python-uv", "hook-kit"]

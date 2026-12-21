@@ -1,5 +1,5 @@
 name = "self-contributing"
-version = "2.0.1"
+version = "2.0.2"
 model = "claude-opus-5-5"
 description = "Contributing in the self workspace: a change is a commit on main"
 needs = ["contributing"]

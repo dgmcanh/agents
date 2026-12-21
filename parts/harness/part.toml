@@ -1,5 +1,5 @@
 name = "harness"
-version = "2.0.0"
+version = "2.0.1"
 model = "claude-opus-5-5"
 description = "Changing and learning the harness itself: its skills, the skill lint, the evals and the lesson pass"
 needs = ["python-uv", "writing", "hook-kit"]

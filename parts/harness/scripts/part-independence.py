@@ -1,7 +1,8 @@
-"""List every line where a part names an external tool it does not own, or where a tool part and another part name each other.
+"""List every line where a part names a part or a tool its kind does not let it name.
 
-Usage: part-independence.py <parts dir>...  Each dir's tools.toml maps a tool word to the parts that may name it.
-Exit 1 with one line per hit, 0 when every part is independent.
+Usage: part-independence.py <parts dir>...  Each dir's tools.toml lists its tool parts with their aliases; every
+other part is a workflow. A workflow names only the parts it needs; a tool part names only the library tool parts
+it needs, a library bringing nothing the model reads. Exit 1 with one line per hit, 0 when every part keeps its kind.
 """
 
 import re
@@ -9,24 +10,29 @@ import sys
 import tomllib
 from pathlib import Path
 
-BASE = {"core", "python-uv"}
-SKIP_DIRS = {"fixture", "node_modules", "engines", "__pycache__", ".git"}
+SKIP_DIRS = {"node_modules", "__pycache__", ".git"}
+MODEL_READ = {"rule", "skill", "slash_command", "agent", "docs"}
+DECLARES = re.compile(r"^\s*(name|needs|tools)\s*=")
 
 
-def skills(part):
-    return {Path(s["path"]).name for s in tomllib.loads((part / "part.toml").read_text()).get("skill", [])}
+def manifest(part):
+    return tomllib.loads((part / "part.toml").read_text())
 
 
 def load(dirs):
-    owners, parts = {}, {}
+    tools, parts, problems = {}, {}, []
     for d in map(Path, dirs):
         toml = d / "tools.toml"
-        for word, who in tomllib.loads(toml.read_text() if toml.is_file() else "").get("owners", {}).items():
-            owners.setdefault(word.lower(), set()).update([who] if isinstance(who, str) else who)
+        for part, aliases in tomllib.loads(toml.read_text() if toml.is_file() else "").get("tools", {}).items():
+            for a in aliases:
+                for other, theirs in tools.items():
+                    if a.lower() in map(str.lower, theirs):
+                        problems.append(f"{part}\ttools.toml\talias {a} also names {other}")
+            tools[part] = aliases
         for p in d.iterdir():
             if (p / "part.toml").is_file():
                 parts[p.name] = p
-    return owners, parts
+    return tools, parts, problems
 
 
 def names(word, line):
@@ -49,35 +55,60 @@ def files(part):
                 continue
 
 
+def cycle(start, needs):
+    """The first needs path from `start` back to itself, or None."""
+    stack, seen = [(start, [start])], set()
+    while stack:
+        at, path = stack.pop()
+        for n in needs.get(at, []):
+            if n == start:
+                return path + [n]
+            if n not in seen:
+                seen.add(n)
+                stack.append((n, path + [n]))
+    return None
+
+
 def hits(dirs):
-    owners, parts = load(dirs)
-    tool_parts = set().union(*owners.values())
-    brought = [s for p in parts.values() for s in skills(p)]
+    tools, parts, out = load(dirs)
+    m = {name: manifest(p) for name, p in parts.items()}
+    needs = {name: mf.get("needs", []) for name, mf in m.items()}
+    library = {
+        t for t in tools if t in m and not MODEL_READ & set(m[t]) and "outputStyle" not in m[t].get("settings", {})
+    }
+    brought = [Path(s["path"]).name for mf in m.values() for s in mf.get("skill", [])]
     shared = {s for s in brought if brought.count(s) > 1}
-    out = []
-    for name, part in sorted(parts.items()):
-        own_tool = name in tool_parts
-        co_owners = set().union(*(who for who in owners.values() if name in who))
-        others = {o for o in parts if o != name and (own_tool or o in tool_parts)} - (
-            BASE | co_owners if own_tool else set()
-        )
-        own_skills = skills(part)
-        part_res = {
+    found = []
+    for name, part in parts.items():
+        own_skills = {Path(s["path"]).name for s in m[name].get("skill", [])}
+        mention = {
             o: re.compile(
                 "|".join([rf"`{re.escape(o)}`", rf"parts/{re.escape(o)}(?![\w-])"])
-                + "".join(rf"|`{re.escape(s)}`" for s in skills(parts[o]) - own_skills - shared - {o})
+                + "".join(
+                    rf"|`{re.escape(s)}`"
+                    for s in {Path(x["path"]).name for x in m[o].get("skill", [])} - own_skills - shared - {o}
+                )
             )
-            for o in others
+            for o in parts
+            if o != name
         }
-        for n in tomllib.loads((part / "part.toml").read_text()).get("needs", []):
-            if n in others:
-                out.append(f"{name}\tpart.toml\tneeds {n}")
+        words = {a: t for t, aliases in tools.items() if t != name for a in aliases}
+        allowed = {n for n in needs[name] if n in library} if name in tools else set(needs[name])
+        if name in tools:
+            found += [(name, "part.toml", 0, f"needs {n}") for n in needs[name] if n not in library]
+        path = cycle(name, needs)
+        if path and name == min(path[:-1]):
+            found.append((name, "part.toml", 0, "needs cycle " + " -> ".join(path)))
         for f, text in files(part):
-            rel = f.relative_to(part)
+            rel = str(f.relative_to(part))
             for i, line in enumerate(text.splitlines(), 1):
-                found = [w for w in owners if name not in owners[w] and names(w, line)]
-                found += [o for o, r in part_res.items() if r.search(line)]
-                out += [f"{name}\t{rel}:{i}\t{w}\t{line.strip()[:140]}" for w in found]
+                if rel == "part.toml" and DECLARES.match(line):
+                    continue
+                named = {o for o, r in mention.items() if r.search(line)}
+                named |= {t for a, t in words.items() if names(a, line)}
+                found += [(name, f"{rel}:{i}", i, o, line.strip()[:140]) for o in sorted(named - allowed - {name})]
+    for h in sorted(found, key=lambda h: (h[0], h[1].split(":")[0], h[2], h[3])):
+        out.append("\t".join([h[0], h[1], h[3], *h[4:]]))
     return out
 
 
@@ -85,5 +116,5 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     lines = hits(sys.argv[1:])
-    print("\n".join(lines) or "every part is independent")
+    print("\n".join(lines) or "every part keeps its kind")
     sys.exit(1 if lines else 0)
