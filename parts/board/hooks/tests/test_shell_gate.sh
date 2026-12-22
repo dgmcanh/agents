@@ -58,6 +58,12 @@ mkdir -p "$R/artifacts/t/13"; printf 'note\n' > "$R/artifacts/t/13/design-13.md"
 ok "$(gate "$WS/source/repo/a.ts" | grep -c deny)" "0" "a design note in the item's block folder opens the tree"
 # strict mode makes a crash exit non-zero, so a case that expects no refusal cannot pass on a broken hook
 bgate() { python3.14 -c 'import json,sys; print(json.dumps({"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":sys.argv[2],"tool_input":{"command":sys.argv[1]}}))' "$1" "${2:-$WS}" | CLAUDE_PROJECT_DIR=$WS SHELL_GATE_STRICT=1 python3.14 "$H/hooks/shell-gate.py" 2>/dev/null || touch "$T/crashed"; }
+# CPU time of the gate's runs between the two: a busy machine stretches the clock's. Neither runs in a `$(…)`, which counts from zero
+start() { times > "$T/t0"; }
+spent_under() {
+  times > "$T/t1"
+  ok "$(LC_ALL=C awk -v most="$1" '{ gsub(/[ms]/, " "); t[NR] = $1 * 60 + $2 + $3 * 60 + $4 } END { print (t[4] - t[2] < most) }' "$T/t0" "$T/t1")" "1" "$2"
+}
 git -C "$WS/source/repo" checkout -q -b fix/DPT-79-bash
 NL='
 '
@@ -312,8 +318,11 @@ printf 'y\351\n' > "$D/d.ts"
 ok "$(bgate "git diff > $T/l.patch && git apply -R $T/l.patch" "$D" | grep -c deny)" "1" "a git diff that is not UTF-8 is read"
 rm "$WS/source/plain/only.patch"; mkdir -p "$T/lib/three.js"
 bgate "git -C" "$WS/source/repo" > /dev/null; bgate "patch -p1 -i $T/code.patch -o" "$WS/source/repo" > /dev/null
-mkfifo "$T/fifo"; s=$(date +%s); bgate "cat $T/fifo | grep x" "$WS/source/repo" > /dev/null; rm "$T/fifo"
-ok "$(( $(date +%s) - s < 3 ))" "1" "a cat of a FIFO piped on does not block the gate"
+# the writer gets past its open only once the gate opens the FIFO to read
+mkfifo "$T/fifo"; { : > "$T/opened"; } > "$T/fifo" & writer=$!
+bgate "cat $T/fifo | grep x" "$WS/source/repo" > /dev/null
+ok "$([ -e "$T/opened" ] && echo opened || echo left)" "left" "a cat of a FIFO piped on does not block the gate"
+kill "$writer" 2> /dev/null; wait "$writer" 2> /dev/null; rm "$T/fifo"
 R=$WS/source/repo; mkdir -p "$R/app/[id]" "$R/lib2"; printf x > "$R/app/[id]/page.tsx"; printf x > "$R/lib2/u.ts"
 ok "$(bgate "perl -pi -e 's/x/y/' *" "$R/app/[id]" | grep -c deny)" "1" "a glob run inside a folder whose name holds brackets is refused"
 for c in "perl -pi -e 's/x/y/' 'app/[id]'/*" "sed -i '' s/x/y/ lib2/**/*"; do
@@ -322,8 +331,8 @@ done
 { printf -- '--- a/pnpm-lock.yaml\n+++ b/pnpm-lock.yaml\n@@ -1 +1 @@\n-'; head -c 1100000 /dev/zero | tr '\0' x; printf '\n+y\n%s' "$P"; } > "$T/big.patch"
 ok "$(bgate "git apply $T/big.patch" "$R" | grep -c deny)" "1" "a patch over 1 MB whose code file comes late is refused"
 G=$T/gen-tree; git init -q "$G"; git -C "$G" checkout -q -b chore-many; for n in $(seq 800); do : > "$G/f$n.ts"; done
-s=$(date +%s); ok "$(bgate "sed -i '' s/x/y/ *.ts" "$G" | grep -c deny)" "0" "a glob over a tree outside the sources on a branch with no ticket passes"
-ok "$(( $(date +%s) - s < 3 ))" "1" "a glob over many files of one tree is checked within the hook's time"
+start; ok "$(bgate "sed -i '' s/x/y/ *.ts" "$G" | grep -c deny)" "0" "a glob over a tree outside the sources on a branch with no ticket passes"
+spent_under 3 "a glob over many files of one tree is checked within the hook's time"
 git -C "$G" checkout -q -b fix/DPT-90-many
 ok "$(bgate "sed -i '' s/x/y/ f1*.ts" "$G" | grep -c deny)" "1" "a glob over a ticket tree with no item is refused"
 L=$T/long-tree; git init -q "$L"; git -C "$L" checkout -q -b fix/DPT-91-long; long=$(printf '%0240d' 0)
@@ -336,11 +345,13 @@ for c in "git apply $T/cod*.patch" "cat $T/cod*.patch | git apply" "patch -p1 < 
 done
 M=$WS/source/mono; for p in a b c; do mkdir -p "$M/$p/node_modules"; printf x > "$M/$p/i.ts"; done
 for p in a b c; do for q in a b c; do [ $p = $q ] || ln -s "../../$q" "$M/$p/node_modules/$q"; done; done
-s=$(date +%s); ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$M" | grep -c deny)" "1" "a ** glob over linked workspace packages is refused"
-ok "$(( $(date +%s) - s < 3 ))" "1" "a ** glob does not follow linked folders, so it ends within the hook's time"
-python3.14 -c 'import sys; f = open(sys.argv[1], "wb"); f.seek(2 << 30); f.write(b"x")' "$T/blob"
-s=$(date +%s); bgate "cat $T/blob $T/blob $T/blob $T/blob > $T/joined.bin" "$R" > /dev/null; rm "$T/blob"
-ok "$(( $(date +%s) - s < 2 ))" "1" "a cat of big files into another, read by no patch tool, is not read by the gate"
+start; ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$M" | grep -c deny)" "1" "a ** glob over linked workspace packages is refused"
+spent_under 3 "a ** glob over linked workspace packages ends within the hook's time"
+mkdir "$WS/source/links"; ln -s "$WS/source/repo" "$WS/source/links/dep"
+ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$WS/source/links" | grep -c deny)" "0" "a ** glob does not follow linked folders"
+python3.14 -c 'import sys; f = open(sys.argv[1], "wb"); f.seek(64 << 30); f.write(b"x")' "$T/blob"
+start; bgate "cat $T/blob $T/blob $T/blob $T/blob > $T/joined.bin" "$R" > /dev/null; rm "$T/blob"
+spent_under 2 "a cat of big files into another, read by no patch tool, is not read by the gate"
 N=$WS/source/next; mkdir -p "$N/src/api" "$N/node_modules/types"; printf x > "$N/src/api/route.ts"
 D=$WS/source/dotted; mkdir -p "$D/.cache"; printf x > "$D/.cache/x.ts"
 M=$WS/source/many; mkdir -p "$M"; for n in $(seq 200); do : > "$M/file-with-a-long-name-$n.ts"; done
@@ -356,16 +367,17 @@ for c in "install -cm 644 $T/gen gen.ts" "install -pm 0644 $T/gen gen.ts" "insta
   ok "$(bgate "$c" "$R" | grep -c deny)" "1" "an install whose option cluster ends in a letter that takes a value is read: \`$c\`"
 done
 python3.14 -c 'import sys; [open(f"{sys.argv[1]}/m{i}.d.ts", "w").close() for i in range(11000)]' "$N/node_modules/types"
-s=$(date +%s); ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$N" | grep -c deny)" "1" "a ** glob from a root whose node_modules holds many matches is refused"
-ok "$(( $(date +%s) - s < 3 ))" "1" "a ** glob skips node_modules, so it ends within the hook's time"
+start; ok "$(bgate "perl -pi -e 's/x/y/' **/*.ts" "$N" | grep -c deny)" "1" "a ** glob from a root whose node_modules holds many matches is refused"
+spent_under 3 "a ** glob skips node_modules, so it ends within the hook's time"
 ok "$(bgate "perl -pi -e 's/x/y/' /*.ts" "$R" | grep -c deny)" "0" "a glob at the filesystem root is read there, not in the working folder"
 bgate "cat $T/self.patch > $T/self.patch; git apply $T/self.patch" "$R" > /dev/null
 ok "$([ -e "$T/crashed" ] && echo crashed || echo ran)" "ran" "a cat of a patch file into itself does not crash the gate"
 q --root "$WS/.workspace/board" add t DPT-90 --title x --status in-progress --owner me --size M > /dev/null
 S=$(for n in $(seq 20); do printf '%s ' "s$n.css"; done)
 ok "$(bgate "echo x | tee $S z.ts" "$G" | grep -c 'design note')" "1" "a write of style and code files for a size M item with no design note is refused"
-W=$(python3.14 -c 'print("src/x" + "{a,}" * 1100 + ".ts")'); s=$(date +%s); d=$(bgate "cp $T/x.ts $W" "$R" | grep -c deny)
-ok "$([ -e "$T/crashed" ] && echo crashed || echo ran) $(( $(date +%s) - s < 3 )) $d" "ran 1 1" "a word of many braces is refused as typed, with no crash or stall"
+W=$(python3.14 -c 'print("src/x" + "{a,}" * 1100 + ".ts")'); start; d=$(bgate "cp $T/x.ts $W" "$R" | grep -c deny)
+ok "$([ -e "$T/crashed" ] && echo crashed || echo ran) $d" "ran 1" "a word of many braces is refused as typed, with no crash"
+spent_under 3 "a word of many braces does not stall the gate"
 for c in "perl -ne 'print if /x/' a.ts" "perl -Mstrict -pe 1 a.ts" "ruby -ne 'print' a.ts" "cp a.ts $T/out.ts" "cp $T/logo.png ." "git apply --check $T/code.patch" "patch --dry-run -p1 < $T/code.patch" "git apply $T/missing.patch" "git add $T/code.patch" \
   "cp a.ts $T/out.ts 2>/dev/null" "cp a.ts $T/out.ts 2>&1" "ruby --disable-gems -ne 'print' a.ts" "install -m 644 $T/x.ts notes.txt" \
   "patch -o - -p1 < $T/code.patch" "perl -pi -e 's/x/y/' < a.ts" "cp -R $T/lib/three.js lib/" "patch -C -p1 -i $T/code.patch" "ruby -i -E utf-8 tool.rb notes.txt" \
