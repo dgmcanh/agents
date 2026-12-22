@@ -129,7 +129,7 @@ reads as Claude Code's `/resume`. A line that names items (`unpark <topic>: <ite
 work to those items, and the card's scope line limits it the same way: work outside it waits for the
 person's yes, even when the board topic or its docs list it.
 A yes the card or the handover passes on covers only the local actions it names. An outward write (a
-tracker or wiki write, a Slack post, a push, stopping a peer an earlier session started) needs the
+ticket tracker or wiki write, a Slack post, a push, stopping a peer an earlier session started) needs the
 person's word in this session, naming the action and its target: auto mode refuses a passed-on yes.
 
 1. `qboard unpark <topic>`: it puts each parked item back where it stood and prints the handover,

@@ -14,7 +14,7 @@ You are handed a claim, not a conclusion. What the person or the bot believes is
 ## Prove it
 
 1. **Restate the claim as something that can fail.** A claim that cannot fail is not a test, it is a sentence — send it back and say so.
-2. **Find it in the code first.** Exact `path:line`. "Is this ticket done?" is a claim about the code: answer it from the default branch and what is deployed, never from the tracker status alone.
+2. **Find it in the code first.** Exact `path:line`. "Is this ticket done?" is a claim about the code: answer it from the default branch and what is deployed, never from the ticket tracker's status alone.
 3. **Check whether the behaviour is on purpose.** When the claim calls something a bug, or a ticket "still valid", the check also answers whether the code does it by design: a test that pins it, a comment, a config entry, or a commit or ticket that chose it. Name the evidence either way; a fix to on-purpose behaviour changes a decision, which is the user's to make.
 4. **Check it against the business rules, every time, unasked.** Code and data show what the system does; only a rule says whether that is right. Find the rule the claim touches in the sources the workspace's `.claude/docs/source-trust.md` ranks under "What a rule is", and name the rule and its source in the report, or say that no rule covers it.
 5. **Run it** where runtime behaviour is ambiguous: the real path, the real endpoint, the real rows, the real screen. The workspace `CLAUDE.md` and the `manual-test` skill own the local env and any claim protocol on it.

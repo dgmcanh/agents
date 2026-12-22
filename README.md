@@ -8,7 +8,7 @@ The shared Claude Code setup for every workspace under `~/workspace`, cut into p
 | --- | --- |
 | `parts/<name>/` | One part: its `part.toml`, naming the skills, rules, docs, agents, hooks and settings it adds and the parts it needs, and the files themselves |
 | `parts/claims.toml` | What each part takes beyond its own folder, from the parts map |
-| `parts/tools.toml` | Every tool part, with the words that name its tool; a part not listed is a workflow. `parts/harness/scripts/part-independence.py` checks what each kind may name |
+| `parts/tools.toml` | Every tool part, with the words that name its tool; a part not listed is a workflow. It also lists the roles a workspace fills with its own part, such as the ticket tracker. `parts/harness/scripts/part-independence.py` checks what each kind may name |
 
 `handbook list` gives every part, and `handbook show <part>` what it adds, its needs and the parts that need it.
 

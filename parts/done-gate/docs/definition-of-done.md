@@ -38,10 +38,10 @@ Every unit that changes something is an item on the work board (its register rul
 
 ## Anything that leaves the machine
 
-A push, a pull request, a tracker transition, a ticket, a page, a message. A local commit is not gated.
+A push, a pull request, a transition or a ticket in the ticket tracker, a page, a message. A local commit is not gated.
 
 - Its units meet their sections, the gate has run, and it holds only your own work.
-- The person said yes to this action and its target, or the workspace's rules hand it to agents. A tracker transition is one the workspace allows an agent, never a merge, and a close only where the workspace hands it to agents.
+- The person said yes to this action and its target, or the workspace's rules hand it to agents. A ticket transition is one the workspace allows an agent, never a merge, and a close only where the workspace hands it to agents.
 - No local path, no secret, no claim below its bar in `.claude/parts/done-gate/docs/confidence.md`, written for someone with only the remote. A line another agent supplied is unconfirmed until you read its evidence or re-ran it; a line from memory, until you re-checked it at its source.
 
 ## A finished job or a handover

@@ -2,7 +2,8 @@
 
 Usage: part-independence.py <parts dir>...  Each dir's tools.toml lists its tool parts with their aliases; every
 other part is a workflow. A workflow names only the parts it needs; a tool part names only the library tool parts
-it needs, a library bringing nothing the model reads. Exit 1 with one line per hit, 0 when every part keeps its kind.
+it needs, a library bringing nothing the model reads. `[roles]` lists each role a part provides, with the words that
+name it; a part that says them needs the role or provides it. Exit 1 with one line per hit, 0 when every part keeps its kind.
 """
 
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 
 SKIP_DIRS = {"node_modules", "__pycache__", ".git"}
 MODEL_READ = {"rule", "skill", "slash_command", "agent", "docs"}
-DECLARES = re.compile(r"^\s*(name|needs|tools)\s*=")
+DECLARES = re.compile(r"^\s*(name|needs|provides|tools)\s*=")
 
 
 def manifest(part):
@@ -20,10 +21,12 @@ def manifest(part):
 
 
 def load(dirs):
-    tools, parts, problems = {}, {}, []
+    tools, roles, parts, problems = {}, {}, {}, []
     for d in map(Path, dirs):
         toml = d / "tools.toml"
-        for part, aliases in tomllib.loads(toml.read_text() if toml.is_file() else "").get("tools", {}).items():
+        lists = tomllib.loads(toml.read_text() if toml.is_file() else "")
+        roles |= lists.get("roles", {})
+        for part, aliases in lists.get("tools", {}).items():
             for a in aliases:
                 for other, theirs in tools.items():
                     if a.lower() in map(str.lower, theirs):
@@ -32,7 +35,7 @@ def load(dirs):
         for p in d.iterdir():
             if (p / "part.toml").is_file():
                 parts[p.name] = p
-    return tools, parts, problems
+    return tools, roles, parts, problems
 
 
 def names(word, line):
@@ -82,9 +85,11 @@ def quoted(o):
 
 
 def hits(dirs):
-    tools, parts, out = load(dirs)
+    tools, roles, parts, out = load(dirs)
     m = {name: manifest(p) for name, p in parts.items()}
     needs = {name: mf.get("needs", []) for name, mf in m.items()}
+    provides = {name: set(mf.get("provides", [])) for name, mf in m.items()}
+    provided = set().union(*provides.values())
     library = {
         t for t in tools if t in m and not MODEL_READ & set(m[t]) and "outputStyle" not in m[t].get("settings", {})
     }
@@ -104,10 +109,12 @@ def hits(dirs):
             for o in parts
             if o != name
         }
-        words = {a: t for t, aliases in tools.items() if t != name for a in aliases}
-        allowed = {n for n in needs[name] if n in library} if name in tools else set(needs[name])
-        if name in tools:
-            found += [(name, "part.toml", 0, f"needs {n}") for n in needs[name] if n not in library]
+        words = {a: t for t, aliases in (tools | roles).items() if t != name for a in aliases}
+        beyond = [n for n in needs[name] if name in tools and n not in library and n.removeprefix("?") not in roles]
+        allowed = {n.removeprefix("?") for n in needs[name] if n not in beyond} | provides[name]
+        used = provides[name] | {n.removeprefix("?") for n in needs[name] if n[:1] == "?" or n in provided}
+        found += [(name, "part.toml", 0, f"unlisted role {r}") for r in used - set(roles)]
+        found += [(name, "part.toml", 0, f"needs {n}") for n in beyond]
         path = cycle(name, needs)
         if path and name == min(path[:-1]):
             found.append((name, "part.toml", 0, "needs cycle " + " -> ".join(path)))

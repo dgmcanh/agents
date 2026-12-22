@@ -45,7 +45,7 @@ The documents form one chain, each one numbered in the topic's `development/` fo
 
 The chain starts at the checklist. What the work covers is settled before you are called, and it lives in the technical specs, not in a document of yours.
 
-A workspace with a tracker adds its ticket step after the build order. That workspace's tracker skill owns it.
+A workspace with a ticket tracker adds its ticket step after the build order. The ticket tracker's write skill owns it.
 
 **Nothing is lost between a document and the next, and you prove it with a table** — columns `source line | claimed by | shared? | where each half lives`. Every line of the page before is claimed by exactly one thing on the page after, or is named as shared and where each half lives. The counts on the page before and the page after agree, and you state the count.
 

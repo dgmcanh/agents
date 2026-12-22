@@ -106,6 +106,44 @@ class Kinds(unittest.TestCase):
         )
         self.assertEqual(got, [["flow", "rules/w.md:1", "ledger"]])
 
+    def test_a_part_naming_a_role_must_need_or_provide_it(self):
+        says = "Pay at the cash desk.\n"
+        got = self.run_on(
+            {
+                "bare/part.toml": 'name = "bare"\n',
+                "bare/rules/w.md": says,
+                "maybe/part.toml": 'name = "maybe"\nneeds = ["?cash-desk"]\n',
+                "maybe/rules/w.md": says,
+                "must/part.toml": 'name = "must"\nneeds = ["cash-desk"]\n',
+                "must/rules/w.md": says,
+                "ledger/part.toml": 'name = "ledger"\nprovides = ["cash-desk"]\n[[rule]]\npath = "rules/r.md"\n',
+                "ledger/rules/r.md": says,
+                "lib/part.toml": 'name = "lib"\nneeds = ["?cash-desk"]\n',
+                "lib/rules/r.md": says,
+                "runner/rules/r.md": says,
+            },
+            tools=TOOLS + '[roles]\ncash-desk = ["cash desk"]\n',
+        )
+        self.assertEqual(got, [["bare", "rules/w.md:1", "cash-desk"], ["runner", "rules/r.md:1", "cash-desk"]])
+
+    def test_a_role_no_tools_file_lists_is_flagged_where_it_is_provided_or_needed(self):
+        got = self.run_on(
+            {
+                "ledger/part.toml": 'name = "ledger"\nprovides = ["till"]\n',
+                "maybe/part.toml": 'name = "maybe"\nneeds = ["?chat"]\n',
+                "must/part.toml": 'name = "must"\nneeds = ["till"]\n',
+            },
+            tools=TOOLS + '[roles]\ncash-desk = ["cash desk"]\n',
+        )
+        self.assertEqual(
+            got,
+            [
+                ["ledger", "part.toml", "unlisted role till"],
+                ["maybe", "part.toml", "unlisted role chat"],
+                ["must", "part.toml", "unlisted role till"],
+            ],
+        )
+
     def test_a_needs_cycle_and_a_shared_alias_are_flagged(self):
         got = self.run_on(
             {

@@ -1,5 +1,6 @@
 # Every tool part of this source, with the words that name its tool. A part not listed here is a workflow.
-# parts/harness/scripts/part-independence.py checks both kinds.
+# [roles] lists every role a workspace fills with a part of its own (`provides`), with the words shared text calls it by.
+# parts/harness/scripts/part-independence.py checks both lists.
 
 [tools]
 board = ["qboard"]
@@ -14,3 +15,6 @@ python-uv = []
 react-tailwind = ["tailwind"]
 rust = ["cargo"]
 tauri = ["tauri"]
+
+[roles]
+ticket-tracker = ["ticket tracker"]

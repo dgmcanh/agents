@@ -28,7 +28,7 @@ It saves every measure and output in the item's `evidence/` and prints one summa
 
 - **Run alone**, on "clean up the board", close the item at `done` with `board-summary.txt` as its note once the stale list below is worked; an exit 1 leaves it in progress.
 - **Exit 1 after the run**: a done item lost its only proof, and the prune deleted it for good. File a defect against `qboard prune`, which should have kept that file, and `log` the loss on the item.
-- **The stale list**: work every item of `stale.txt` with no ask; the user's ask to clean up is the yes. `show` it, then read what decides where it stands: each PR's state (`gh pr view <url> --json state,mergedAt,mergeCommit`), its tracker ticket's status, the item its hold names, and whether its owner session still runs. Take the first row that fits:
+- **The stale list**: work every item of `stale.txt` with no ask; the user's ask to clean up is the yes. `show` it, then read what decides where it stands: each PR's state (`gh pr view <url> --json state,mergedAt,mergeCommit`), its ticket's status in the ticket tracker, the item its hold names, and whether its owner session still runs. Take the first row that fits:
 
   | What you find | Move |
   | --- | --- |
