@@ -156,14 +156,17 @@ class Linking(unittest.TestCase):
 
 
 class Pick(unittest.TestCase):
-    def test_uses_first_the_account_whose_weekly_headroom_would_expire_soonest(self):
+    def test_uses_first_the_account_whose_week_resets_first_however_little_it_has_left(self):
         got = [
             pick(limits(0, 50, week_in=86400), limits(0, 50, week_in=5 * 86400)),
             pick(limits(0, 50, week_in=5 * 86400), limits(0, 50, week_in=86400)),
-            # 2% left over 28 h against 59% over 120 h: the larger loss is ab1's
             pick(limits(0, 93, week_in=28 * 3600), limits(0, 36, week_in=120 * 3600)),
         ]
-        self.assertEqual(got, ["alteos", "ab1", "ab1"])
+        self.assertEqual(got, ["alteos", "ab1", "alteos"])
+
+    def test_an_account_unseen_since_its_reset_goes_by_its_next_one(self):
+        # it reset 5 days ago, so it resets again in 2
+        self.assertEqual(pick(limits(0, 50, week_in=-5 * 86400), limits(0, 50, week_in=4 * 86400)), "alteos")
 
     def test_skips_an_account_with_no_room_for_one_more_session_in_its_5_hour_window(self):
         got = [
@@ -195,7 +198,7 @@ class Pick(unittest.TestCase):
                 p.wait()
 
     def test_a_limits_file_that_is_not_an_object_counts_as_no_limits_seen(self):
-        self.assertEqual(pick("[1]", limits(0, 90, week_in=5 * 86400)), "alteos")
+        self.assertEqual(pick("[1]", limits(0, 95, week_in=5 * 86400)), "alteos")
 
     def test_a_session_that_ended_no_longer_holds_room(self):
         h = with_limits(limits(34, 50, week_in=86400), limits(0, 50, week_in=5 * 86400))

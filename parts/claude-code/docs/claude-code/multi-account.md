@@ -17,7 +17,7 @@ The `claude-code` part links `claude-account` into `~/.local/bin`, and its `shel
 The goal is to use up each account's limits before they reset, and to keep working when one account's 5-hour window is full. The launcher reads each account's last seen limits from `<config dir>/state/rate-limits.json`, which the status line writes. A window past its reset counts as unused.
 
 - **An account has room** when its week is under 95% and its 5-hour window has room for one more session. A session counts as 22% of the 5-hour window. The launcher adds 22% for each live session it started on that account in the last 30 minutes, since those sessions do not show in the limits yet. That spreads a burst of peers over the accounts.
-- **Among the accounts with room, the one that would lose the most at its weekly reset goes first.** That is its weekly headroom up to 95%, divided by the hours until the week resets. An account with 2% left and 28 hours to go loses less than one with 59% left and 120 hours to go.
+- **Among the accounts with room, the one whose week resets first goes first**, however little it has left. The status line's forecast spends the accounts in the same order (`statusline-usage.md`, "How the forecast works"). An account not seen since its reset goes by its next one, 7 days on. A replay of a month of use on 2026-12-22 left as much unused as picking by the headroom lost per hour, and this order does not flip on a near-tie.
 - **When no account has room**, the launcher takes the one with more sessions left, or the one that frees sooner.
 - **Each start writes `<config dir>/launched/<pid>`**, the claude process, since the launcher execs into it. The launcher deletes the record of a session that has ended at the next pick.
 

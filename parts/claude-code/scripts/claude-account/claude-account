@@ -1,5 +1,5 @@
 #!/usr/bin/env python3.14
-"""Exec claude on the Claude account whose weekly headroom would expire first, alteos on ~/.claude or ab1 on
+"""Exec claude on the Claude account whose week resets first, alteos on ~/.claude or ab1 on
 ~/.claude-ab1, skipping one whose 5-hour window or week is full or that is disabled; `claude-account <account> [args]`
 pins one.
 
@@ -21,6 +21,7 @@ ACCOUNTS = ("alteos", "ab1")
 FIVE_COST, WEEK_COST, WEEK_CAP = 22, 1.1, 95
 # a session started this recently has not yet shown in its account's limits
 RECENT = 1800
+WEEK = 7 * 86400
 # what every account shares with ~/.claude; the sign-in, limits, caches and background jobs stay per account
 SHARED = [
     "CLAUDE.md",
@@ -81,8 +82,8 @@ def used(account, now):
     """(5-hour %, weekly %, weekly reset) of the account's last seen limits; a window past its reset counts as unused."""
     d = limits(account) or {}
     five = (d.get("five_hour") or 0) if (d.get("five_resets_at") or 0) > now else 0
-    at = d.get("seven_resets_at") or 0
-    return five, (d.get("seven_day") or 0) if at > now else 0, at if at > now else now + 7 * 86400
+    at = d.get("seven_resets_at") or now
+    return five, (d.get("seven_day") or 0) if at > now else 0, at if at > now else now + WEEK - (now - at) % WEEK
 
 
 def recent(account, now):
@@ -105,12 +106,6 @@ def room(account, now):
     return not blocked and five + FIVE_COST * (recent(account, now) + 1) < 100 and week < WEEK_CAP
 
 
-def need(account, now):
-    """Weekly headroom per hour until the week resets: what the account would lose at its reset if left idle."""
-    _, week, at = used(account, now)
-    return max(WEEK_CAP - week, 0) / max((at - now) / 3600, 1)
-
-
 def score(account, now):
     """Sessions left in the tighter window, or minus the seconds until a blocked one frees; 99 with no state file."""
     if (hit := until(account, "state/limit-until")) > now:
@@ -131,7 +126,8 @@ def score(account, now):
 def pick(now):
     pool = [a for a in ACCOUNTS if not disabled(a, now)] or list(ACCOUNTS)
     if fits := [a for a in pool if room(a, now)]:
-        return max(fits, key=lambda a: need(a, now))
+        # the order the status line's forecast spends the accounts in
+        return min(fits, key=lambda a: used(a, now)[2])
     return max(pool, key=lambda a: score(a, now))
 
 
