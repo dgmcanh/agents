@@ -292,7 +292,7 @@ def _split(command):
         return [s.split() for s in re.split(r"&&|\|\||[;&|()\n`]", command)]
     out, cur = [], []
     for t in tokens:
-        if set(t) <= set("();&|"):
+        if t and set(t) <= set("();&|"):
             out.append(cur)
             cur = []
         else:
@@ -318,7 +318,7 @@ def _unwrap(words):
     env = {}
     while words:
         w = words[0]
-        if w in _KEYWORDS:
+        if not w or w in _KEYWORDS:
             words = words[1:]
         elif re.fullmatch(r"\w+=.*", w):
             k, v = w.split("=", 1)
