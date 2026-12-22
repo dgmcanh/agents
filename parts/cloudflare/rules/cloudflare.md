@@ -1,3 +1,4 @@
-# Cloudflare choices are the agent's, ruled from its docs and its MCP server
+# Cloudflare choices: which the agent rules from the docs, and which stay the user's
 
-- **Decide a Cloudflare question yourself, without asking**: which service to use, how to set it up, and whether a manual run makes a real call to it. Rule it from the plugin's skills, its `docs` tool for limits and prices, and `search` and `execute` for what the account holds, and name the source in the reply. A test's bounds still hold: the cost, the limits, and no change to production data.
+- **Rule a routine Cloudflare choice yourself, from its docs and its MCP server**: a setting, a limit, an API, or whether a manual run makes a real call inside the free allowance. Name the source in the reply.
+- **Ask the user first through `AskUserQuestion` when the choice** costs money or changes the plan, changes or deletes live data, creates or deletes a resource on the account, or is hard to undo, and whenever the docs do not settle it. A step the user asked for, or a project's own runbook gives to the agent, such as its deploy, needs no second ask.
