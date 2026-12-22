@@ -308,6 +308,8 @@ for c in "git diff d.ts > $T/d.patch && git apply -R $T/d.patch" "F=d.ts && git 
   ok "$(bgate "$c" "$D" | grep -c deny)" "1" "a patch a git diff or git show writes earlier in the command is read: \`$c\`"
 done
 ok "$(bgate "git diff > $T/c.patch && git apply --check $T/c.patch" "$D" | grep -c deny)" "0" "a git diff patch only checked writes nothing"
+printf 'y\351\n' > "$D/d.ts"
+ok "$(bgate "git diff > $T/l.patch && git apply -R $T/l.patch" "$D" | grep -c deny)" "1" "a git diff that is not UTF-8 is read"
 rm "$WS/source/plain/only.patch"; mkdir -p "$T/lib/three.js"
 bgate "git -C" "$WS/source/repo" > /dev/null; bgate "patch -p1 -i $T/code.patch -o" "$WS/source/repo" > /dev/null
 mkfifo "$T/fifo"; s=$(date +%s); bgate "cat $T/fifo | grep x" "$WS/source/repo" > /dev/null; rm "$T/fifo"

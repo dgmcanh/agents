@@ -3,7 +3,8 @@
 the other paths a Bash call writes go to `qboard gate --path`, the board's check an Edit or a Write meets as well."""
 
 import json, os, re, subprocess, sys
-from itertools import islice, takewhile
+from glob import glob
+from itertools import dropwhile, islice, takewhile
 from pathlib import Path
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "hook-kit", "hooks"))
@@ -48,6 +49,7 @@ FLAG_ONLY = (
     {("time", "-p"), ("command", "-p")}
     | {("sudo", f) for f in ("-n", "-s", "-k", "-P")}
     | {("doas", "-n"), ("doas", "-s")}
+    | {("xargs", f) for f in ("-r", "-t", "-p")}
 )
 KEYWORDS = {"if", "while", "until", "then", "do", "else", "elif", "{", "!"}
 SHELLS = {"sh", "bash", "zsh", "dash"}
@@ -80,6 +82,21 @@ HELD_PWD = "$__SHELL_GATE_PWD__"
 # the staged key of the folders a `mkdir` earlier in the command makes; no path can equal it
 MADE = "\0mkdir"
 BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
+EXEC = {"-exec", "-execdir", "-ok", "-okdir"}
+EDITORS = INPLACE | dict.fromkeys(("sed", "gsed"), ("ef", "", "", "."))
+GREPS = {"grep", "egrep", "fgrep", "ggrep", "rg"}
+GREP_VALUED = re.compile(
+    r"-\w*[efmABCgtTdjM]|--(?:include|exclude|exclude-dir|i?glob|type|type-not|regexp|file|sortr?|colou?r|max-\w+"
+    r"|(?:after-|before-)?context|threads|encoding|engine|replace|type-add)"
+)
+FIND_NAME = re.compile(r"-i?(?:name|path)")
+# what opens or shuts a quote or a substitution, and a `$(…)` body: quoted text whole, one level of parentheses inside it
+OPENS = re.compile(r"\\.|\$'(?:[^'\\]|\\.)*'|[\"'`]|[$<]\(", re.S)
+QUOTED = r"'[^']*'|\"(?:[^\"\\]|\\.)*\""
+BODY = re.compile(rf"((?:[^()\"'\\]|\\.|{QUOTED}|\((?:[^()\"']|{QUOTED})*\)){{0,4000}}+)\)", re.S)
+ENV = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+# where an edit takes what it is fed: `{}`, a variable, or a listing put in place, each path after a NUL
+SLOT = re.compile(r"\{\}|\$\{?(\w+)\}?|(?:\0[^\0]+)+")
 
 
 def deny(reason):
@@ -99,8 +116,9 @@ def deny(reason):
 def shell_paths(data):
     """The code and source text paths a Bash call writes, resolved against its cwd."""
     out = set()
-    # a shell fed the command drops each NUL and runs the rest
-    command = kit.expand_vars(PWD.sub("${PWD}", (data.get("tool_input", {}).get("command") or "").replace("\0", "")))
+    # a shell fed the command drops each NUL, gets U+FFFD for half a surrogate pair, and runs the rest
+    command = (data.get("tool_input", {}).get("command") or "").replace("\0", "")
+    command = kit.expand_vars(PWD.sub("${PWD}", re.sub(r"[\ud800-\udfff]", "\ufffd", command)))
     walk(kit, command, data.get("cwd") or os.getcwd(), out)
     return sorted(p for p in out if not kit.SCRATCH.search(os.path.realpath(p)))
 
@@ -118,6 +136,11 @@ def walk(kit, command, here, out, depth=0, bodies=None, staged=None):
         return f"{word}\0{len(bodies) - 1}\0"
 
     text, safe = uncommented(re.sub(r"\\\n", " ", kit.unheredoc(command, hold)))
+    try:
+        out |= fed_files(kit, command, here)
+    except RecursionError:
+        # a listing nested too deep costs the command's listings their check, never the direct writes
+        pass
     # a backtick body is walked whole as a substitution, so its operators do not split this line
     safe = re.sub(r"`[^`]*`", lambda m: re.sub(r"[;&|()\n]", "_", m.group(0)), safe)
     stack, start, orelse, prev, piped = [], 0, False, "", None
@@ -210,9 +233,20 @@ def diff_text(words, here):
     if any(w.startswith("--output") for w in words) or not os.path.isdir(here):
         return ""
     try:
-        return subprocess.run(words, cwd=here, capture_output=True, text=True, timeout=10).stdout
+        return subprocess.run(words, cwd=here, capture_output=True, text=True, errors="replace", timeout=10).stdout
     except OSError, subprocess.TimeoutExpired:
         return ""
+
+
+def moved_to(words, here):
+    """The folder a `cd` or `pushd` leaves the shell in, None when unknown."""
+    args = [w for w in words[1:] if w == "-" or not w.startswith("-")]
+    to = os.path.expanduser(os.path.expandvars(PWD.sub(lambda _: here or UNKNOWN, args[0] if args else "~")))
+    if to == "-" or "$" in to or "\0" in to or here is None and not os.path.isabs(to):
+        return None
+    # `cd -P` resolves symlinks as the kernel does; a plain `cd` drops a `..` by name
+    modes = [c for w in words[1:] if w.startswith("-") and w not in ("-", "--") for c in w if c in "LP"]
+    return (os.path.realpath if modes[-1:] == ["P"] else os.path.normpath)(os.path.join(here or "/", to))
 
 
 def statement(kit, part, here, out, bodies, depth, piped=None, staged=None):
@@ -221,13 +255,7 @@ def statement(kit, part, here, out, bodies, depth, piped=None, staged=None):
     if words[:1] == ["popd"]:
         return None
     if words[:1] in (["cd"], ["pushd"]):
-        args = [w for w in words[1:] if w == "-" or not w.startswith("-")]
-        to = os.path.expanduser(os.path.expandvars(PWD.sub(lambda _: here or UNKNOWN, args[0] if args else "~")))
-        if to == "-" or "$" in to or here is None and not os.path.isabs(to):
-            return None
-        # `cd -P` resolves symlinks as the kernel does; a plain `cd` drops a `..` by name
-        modes = [c for w in words[1:] if w.startswith("-") and w not in ("-", "--") for c in w if c in "LP"]
-        return (os.path.realpath if modes[-1:] == ["P"] else os.path.normpath)(os.path.join(here or "/", to))
+        return moved_to(words, here)
     # single-quoted text is not substituted, but a quoted heredoc tag must reach the substitution's own walk
     unquoted = re.sub(r"(<<-?\s*'[^'\n]*')|'[^']*'", lambda m: m.group(1) or "''", part)
     for body in [a or b for a, b in SUBST.findall(unquoted)] if depth < 3 else []:
@@ -335,6 +363,9 @@ def unwrapped(seg):
 
 def valued_wrapper_option(wrapper, w):
     """Whether a wrapper's option takes the next word as its value; `time -p` and `sudo -n` take none."""
+    # `-0I {}`: xargs takes its flags and one valued option in one word
+    if wrapper == "xargs" and re.fullmatch(r"-[0oprtx]*[EIJLRSPadns]", w):
+        return True
     return w in WRAPPER_VALUED and (wrapper, w) not in FLAG_ONLY
 
 
@@ -638,7 +669,7 @@ def launched(rest):
     """The words from the program on, past keywords, assignments, wrappers and `uv run`; a lone `-` is `uv run`'s stdin script."""
     while rest and (rest[0] in KEYWORDS or ASSIGN_WORD.match(rest[0])):
         rest = rest[1:]
-    while rest and (rest[:2] == ["uv", "run"] or rest[0].rsplit("/", 1)[-1] in WRAPPERS):
+    while rest and (rest[:2] == ["uv", "run"] or rest[0].rsplit("/", 1)[-1] in WRAPPERS | {"builtin"}):
         if rest[:2] == ["uv", "run"]:
             rest = rest[2:]
             while rest and rest[0].startswith("-") and rest[0] != "-":
@@ -689,6 +720,312 @@ def script_text(path, staged):
             return f.read()
     except OSError:
         return ""
+
+
+def fed_files(kit, command, here):
+    """The files an in-place edit takes from a listing, through `find -exec`, `xargs`, a `$(…)`, a loop or a variable; a folder
+    listing is named `<folder>/<pattern>`."""
+    # an escaped `;` or parenthesis is a word of its `find`, which ends no statement
+    text = re.sub(r"\0\d+\0|\x01|\\[\n()]", " ", kit.unheredoc(command)).replace("\\;", " + ")
+    # a shell string in double quotes keeps the backslash of its `\$f`, or of the value already filled in for it
+    text, _ = uncommented(re.sub(r"\\(?=[\w./~@+]|\$\{?\w)", "", text))
+    if not re.search(r"\b(?:g?sed|perl|ruby)\b", text):
+        return set()
+    text = PWD.sub(lambda _: here or UNKNOWN, text)
+    # the environment's values go in first, since an assignment may hold one
+    known = os.environ.keys() - set(re.findall(r"\b(\w+)=", text))
+    text = ENV.sub(lambda m: os.environ[m[1] or m[2]] if (m[1] or m[2]) in known else m[0], text)
+    text = os.path.expandvars(kit.expand_vars(text))
+    line, bodies, last = "", [], 0
+    for start, end, body in substitutions(text):
+        line, last = line + text[last:start], end
+        if body is None:
+            line += "''"
+            continue
+        bodies.append(body)
+        # a \x01 marks where each body runs, so an edit in it is read from the folder the shell is in by then
+        line += (piped_listing(kit, body, here) or UNKNOWN) + "\x01"
+    steps = list(statements(kit, line + text[last:]))
+    out, names, feed, at, outer, inner = set(), {}, "", [here], [], iter(bodies)
+
+    def filled(word, fed=""):
+        """The words one word stands for, once each slot in it takes the paths it is fed; none when a slot is not known."""
+        heads, last = [""], 0
+        for m in SLOT.finditer(word):
+            values = (fed if m[0] == "{}" else names.get(m[1], "") if m[1] else m[0]).split("\0")[1:]
+            if m[0][0] == "\0":
+                values = [w for v in values for w in filled(v)]
+            grown = (h + word[last : m.start()] + v for h in heads for v in values)
+            # no path is longer than 4096, and a name that doubles itself grows without end
+            heads, last = [h for h in islice(grown, 4096) if len(h) <= 4096], m.end()
+        return [h + word[last:] for h in heads]
+
+    def held(word):
+        return "".join("\0" + v for v in filled(word))
+
+    def listed(words):
+        return listing([v for w in words for v in filled(w) or [w]], at[0])
+
+    def stdin(seg):
+        """The listing a `< <(…)` or a `<<<` feeds a statement, or an empty text."""
+        return next((held(b) for a, b in zip(seg, seg[1:]) if a == "<<<" or a == "<" and b[:1] == "\0"), "")
+
+    marks = ["".join(seg).count("\x01") for seg, _ in steps]
+    steps = [([w.replace("\x01", "") for w in seg], op) for seg, op in steps]
+    for k, (seg, op) in enumerate(steps):
+        out |= {p for body in islice(inner, marks[k]) for a in at for p in fed_files(kit, body, a)}
+        words = seg[next((i for i, w in enumerate(seg) if w not in KEYWORDS), len(seg)) :]
+        run = launched(unredirected(kit, words))
+        if run[:1] in (["cd"], ["pushd"]):
+            at = [moved_to([*run[:-1], v], a) for a in at for v in filled(run[-1]) or run[-1:]][:64]
+        elif run and os.path.basename(run[0]) in SHELLS:
+            script = shell_string(run)
+            out |= {p for a in at for p in fed_files(kit, script, a)}
+        elif words[:1] == ["for"] and words[2:3] == ["in"]:
+            names[words[1]] = "".join(map(held, words[3:]))
+        elif run[:1] == ["read"]:
+            # a loop's `< <(…)` stands after its `done`
+            fed = stdin(seg) or feed or stdin(loop_end(steps[k:]))
+            names.update((w, fed) for w in run[1:] if w[:1] != "-")
+        declares = words[:1] and words[0] in ("export", "local", "readonly", "declare", "typeset")
+        for w in dropwhile(lambda w: w[:1] == "-", words[1:]) if declares else words:
+            name, eq, value = w.partition("=")
+            if not eq or not ASSIGN_WORD.match(w):
+                break
+            names[name] = held(value) if SLOT.search(value) else ""
+        fed = listed(words) if run and os.path.basename(run[0]) == "find" else feed or stdin(seg)
+        found = {f for w in edited(kit, words) if SLOT.search(w) for f in filled(w, fed)}
+        out |= {p for f in found for a in at for p in reached(f, a)}
+        # a line break after `|` leaves an empty statement, which hands the listing on
+        feed = (feed or listed(words)) if op in ("|", "|&") else feed if not seg else ""
+        for c in op:
+            if c == "(":
+                outer.append(at)
+            elif c == ")" and outer:
+                at = outer.pop()
+    return out
+
+
+def statements(kit, text):
+    """Each simple command of a line as its words, redirects included, with the operator after it."""
+    seg = []
+    for w in (kit.shell_words(text) or []) + [";"]:
+        if kit.is_op(w) and not is_redirect(kit, w):
+            yield seg, w
+            seg = []
+        else:
+            seg.append(w)
+
+
+def loop_end(steps):
+    """The words of the `done` that ends the loop the first step stands in, each loop opened after it passed over."""
+    depth = 0
+    for seg, _ in steps:
+        depth += sum(w in ("for", "while", "until") for w in takewhile(lambda w: w in KEYWORDS or w == "for", seg))
+        depth -= seg[:1] == ["done"]
+        if seg[:1] == ["done"] and depth < 1:
+            return seg
+    return []
+
+
+def substitutions(text):
+    """Each outer `$(…)`, `<(…)` and backtick substitution as (start, end, body), and each `$'…'` with a body of None;
+    single quotes hide one, double quotes do not."""
+    i, double = 0, False
+    while m := OPENS.search(text, i):
+        i = m.end()
+        if m[0][:2] == "$'" and double:
+            i = m.start() + 2
+        elif m[0][:2] == "$'":
+            yield m.start(), i, None
+        elif m[0] == '"':
+            double = not double
+        elif m[0] == "'" and not double:
+            i = text.find("'", i) + 1 or len(text)
+        elif m[0] == "`" and (shut := text.find("`", i)) >= 0:
+            yield m.start(), shut + 1, text[i:shut]
+            i = shut + 1
+        elif m[0][-1] == "(" and not (double and m[0] == "<(") and (body := BODY.match(text, i)):
+            yield m.start(), body.end(), body[1]
+            i = body.end()
+
+
+def piped_listing(kit, body, here):
+    """What the first command that lists files in a substitution's body lists; the stages after it only cut that down."""
+    return next(filter(None, (listing(seg, here) for seg, _ in statements(kit, body))), "")
+
+
+def shell_string(words):
+    """The script a shell's `-c` runs, or an empty text."""
+    script = next((b for a, b in zip(words, words[1:]) if re.fullmatch(r"-\w*c", a)), "")
+    # the word split keeps the backslash of a `\$` or a backtick, which double quotes drop
+    return re.sub(r"\\([$`])", r"\1", script)
+
+
+def edited(kit, words):
+    """The operands of each in-place edit a statement runs, itself, through `xargs` or `find -exec`, or in an `sh -c` string."""
+    run = launched(words)
+    before = words[: len(words) - len(run)]
+    if "xargs" in map(os.path.basename, before):
+        marks = [(re.match(r"-[0oprtx]*[IJ](.*)", a), b) for a, b in zip(before, before[1:] + [""])]
+        mark = next((m[1] or b for m, b in marks if m), None)
+        run = [w.replace(mark, "{}") for w in run] if mark else [*run, "{}"]
+    out = []
+    find = run and os.path.basename(run[0]) == "find"
+    for cmd in [run[i + 1 :] for i, w in enumerate(run) if w in EXEC] if find else [run]:
+        cmd = launched(cmd)
+        name, args = (cmd[0].rsplit("/", 1)[-1], cmd[1:]) if cmd else ("", [])
+        if name in EDITORS:
+            if "sed" in name:
+                # BSD sed takes the backup suffix as its own word: -i '' or -I .bak
+                args = [
+                    a for p, a in zip([""] + args, args) if not (re.fullmatch(r"-\w*[iI]", p) and a[:1] in ("", "."))
+                ]
+                args = [a.replace("I", "i") if re.fullmatch(r"-\w*I", a) else a for a in args]
+                args = ["-i" if a.partition("=")[0] == "--in-place" else a for a in args]
+            out += in_place(args, EDITORS[name])
+        elif name in SHELLS:
+            script = shell_string(args)
+            # the string's own arguments, and a name that takes one, are what the listing hands it
+            script = re.sub(r"\$(?:[@*\d]|\{[@*\d]\})", "{}", script) if "{}" in args else script
+            took = re.findall(r"\b(\w+)=[\"']?\{\}|\bfor\s+(\w+)\s*(?:[;\n]|in\s+[\"']?\{\})", script)
+            for n in {a or b for a, b in took}:
+                script = re.sub(rf"\$(?:{n}\b|\{{{n}\}})", "{}", script)
+            out += [w for seg, _ in statements(kit, script) for w in edited(kit, seg)]
+    return out
+
+
+def listing(words, here):
+    """The files a command run in folder here lists, each path or `<folder>/**/<pattern>` after a NUL; empty for a command that lists none."""
+    run = [w for w in launched(unredirected(kit, words)) if "\0" not in w]
+    name, args = (run[0].rsplit("/", 1)[-1], run[1:]) if run else ("", [])
+    if name == "git":
+        while args and args[0].startswith("-"):
+            # git prints names relative to its `-C` folder or its repository, and the edit reads them from the shell's own
+            args = args[2:] if args[0] in ("-C", "-c") else args[1:]
+        name, args = f"git {args[0]}" if args else "", args[1:]
+    args = [re.sub(r"^(-i?)wholename$", r"\1path", a) for a in args]
+    # every word after a `--` is an operand
+    cut = args.index("--") if "--" in args else len(args)
+    args, operands = args[:cut], args[cut + 1 :]
+    pairs = list(zip(["", *args], args, [*args[1:], ""]))
+
+    def values(*options):
+        glued = [a.partition("=") for a in args]
+        return [v for _, a, v in pairs if a in options] + [v for a, eq, v in glued if eq and a in options]
+
+    # a listing that stops at its first level, or drops a source tree by name, reaches no source tree below its folder
+    levels = values("-maxdepth", "--max-depth", "--maxdepth", "-d" if name == "rg" else "-depth")
+    levels += [a[2:] for a in args if name == "rg" and a[:2] == "-d"]
+    # `git grep` counts the levels below its folder, so its 1 reaches each folder's own files
+    limited = ({"0"} if name == "git grep" else {"0", "1"}) & set(levels)
+    dropped = values("--exclude-dir")
+    if name == "find":
+        while args and args[0] in ("-L", "-H", "-P", "-E", "-X", "-x", "-s"):
+            args = args[1:]
+        roots = list(takewhile(lambda w: w[:1] not in ("-", "(", "!"), args))
+        # what stands before the last `-prune` is dropped, what follows it is listed
+        kept = len(args) - args[::-1].index("-prune") if "-prune" in args else 0
+        tests = [(i < kept or p in ("!", "-not"), a, v) for i, (p, a, v) in enumerate(pairs) if FIND_NAME.fullmatch(a)]
+        dropped = [v for no, _, v in tests if no]
+        # an `-iname` keeps its ending alone, since a glob on disk minds the case of the rest
+        patterns = [
+            re.sub(r"^.*(?=\.\w+$)", "*", v).lower() if a[:2] == "-i" else v
+            for no, a, v in tests
+            if "name" in a and not no
+        ]
+        # a `-path './docs/*'` lists that folder alone, unless an `-o` adds another
+        under = [re.split(r"[*?[]", v)[0].rpartition("/")[0] for no, a, v in tests if "path" in a and not no]
+        alone = under and all(u.strip("./") for u in under) and "-o" not in args[kept + 1 :]
+        roots = under if alone else roots
+    elif name in GREPS | {"git grep"}:
+        flags = [a for a in args if a[:1] == "-"]
+        short = "".join(a[1:] for a in flags if a[:2] != "--")
+        tree = name in ("rg", "git grep") or set("rR") & set(short) or "--recursive" in flags
+        if not tree and "l" not in short and "--files-with-matches" not in flags:
+            return ""
+        # grep takes a colour only after a `=`
+        valued = [name == "rg" and p == "--color" or p != "--color" and GREP_VALUED.fullmatch(p) for p, _, _ in pairs]
+        roots = [a for (_, a, _), v in zip(pairs, valued) if a[:1] != "-" and not v] + operands
+        # without `-e` or `-f` the first word is the pattern
+        given = any(re.match(r"-[A-Za-z]*[ef]|--(?:regexp|file|files)(?:=|$)", a) for a in flags)
+        roots = roots if given else roots[1:]
+        if not tree:
+            # the operands are files
+            return listed_as(roots)
+        globs = values("--include", "--glob", "-g")
+        dropped += [p[1:] for p in globs if p[:1] == "!"]
+        patterns = [p for p in globs if p[:1] != "!"]
+    elif name == "git ls-files":
+        roots, patterns = [a for a in args if a[:1] != "-"] + operands, []
+    elif name in ("git diff", "git show") and "--name-only" in args:
+        named = [a for p, a, _ in pairs if a[:1] != "-" and p not in ("-S", "-G", "-O")]
+        # without a `--`, git reads a glob or a word on disk as a path, and any other word as a revision
+        paths = [
+            a
+            for a in named
+            if re.match(r"[^:^~@{}]*[*?[]", a)
+            or a[:1] != ":"
+            and any(os.path.exists(os.path.join(here or "/", p)) for p in expanded(here, a))
+        ]
+        roots, patterns = operands or ([] if any("$" in a for a in named) else paths), []
+    elif name in ("ls", "echo", "printf"):
+        # `ls <folder>` prints bare names, `ls -d <folder>` the folder
+        bare = name == "ls" and not any(re.match(r"-\w*d", a) for a in args)
+        plain = [a for a in args if a[:1] != "-" and "%" not in a] + operands
+        return listed_as([a if not bare or re.search(r"[*?]", a) or is_text(a) else "*" for a in plain or ["*"]])
+    else:
+        return ""
+    drops = any(re.search(r"(?:^|[/{,])(?:source|bench|parts|agents)(?:[/},]|$)", d) for d in dropped)
+    out = []
+    for root in roots or ["."]:
+        ends = patterns
+        if name[:4] == "git " and re.search(r"[*?[]", root):
+            # git matches a glob itself, in every folder below whatever `--max-depth` says: `*.log` is a name pattern
+            limited, root, ends = False, re.split(r"[*?[]", root)[0].rpartition("/")[0] or ".", [root]
+        # a pattern whose ending is open, such as `*` or `*.[jt]s`, may name a source file
+        ends = ["*" if re.search(r"[*?\[\]{}]", p.rpartition(".")[2]) else p.rpartition("/")[2] for p in ends]
+        # a second `/` after the `**` tells `reached` that the listing drops the source trees below its folder
+        level = "" if limited else "**//" if drops else "**/"
+        out += [root] if is_text(root) else [f"{root}/{level}{e}" for e in ends or ["*"] if root]
+    return listed_as(out)
+
+
+def listed_as(paths):
+    """Listed paths as one text, each after a NUL; a character the shell would read stands as `?`."""
+    return "".join("\0" + re.sub(r"[\s'\"\\;&|()<>`]", "?", p) for p in paths if p)
+
+
+def is_text(path):
+    return bool(kit.SOURCE_CODE.search(path) or TEXT.search(path))
+
+
+def reached(path, here):
+    """The source text a fed path names, seen from folder here; a folder above the source trees reaches the ones below it."""
+    path = os.path.expanduser(path)
+    if "$" in path or "\0" in path or here is None and not os.path.isabs(path):
+        return []
+    root, deep, name = os.path.join(here or "/", path).rpartition("/**/")
+    spared, name = name[:1] == "/", name.lstrip("/") if deep else name
+    names = []
+    if not deep:
+        # the shell expands the word as it does a direct edit's; a folder's own `/*` stands for what it lists
+        names = [name] if path.endswith("/*") else expanded(here, name)
+    # shortcut: the first 1000 matches of a glob, enough for any folder seen; raise it if one holds more
+    for folder in expanded(here, root)[:1000] if deep else []:
+        if SOURCE_ROOT.search(os.path.realpath(folder) + "/"):
+            names.append(folder if os.path.isfile(folder) else f"{folder}/{name}")
+            continue
+        # shortcut: looks two levels down, enough from the folder that holds the workspaces; deepen if source moves further
+        trees = [
+            p
+            for up in ("", "*/")
+            for t in (() if spared else ("source", "bench", "parts", "agents", ".workspace/.wt"))
+            for p in glob(f"{folder}/{up}{t}")
+        ]
+        trees = [t for t in trees if SOURCE_ROOT.search(os.path.realpath(t) + "/")]
+        names += [f"{t}/{name}" for t in trees or [folder]]
+    return [n for n in names if is_text(n) or n.endswith("/*")]
 
 
 def next_op(kit, words):
