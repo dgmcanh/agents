@@ -9,7 +9,7 @@ description: >-
 
 # Peers
 
-`scripts/peerctl.py` starts and drives peer sessions, each a window of the tmux session `peers` on the tmux server `peerctl`, runs a headless peer with no window, and lists every live session on the machine. `uv run $P` alone prints every command. `docs/claude-code/peer-sessions.md` in `../agents` is the person's side: how to watch a peer and type in it.
+`scripts/peerctl.py` starts and drives peer sessions, each a window of the tmux session `peers` on the tmux server `peerctl`, runs a headless peer with no window, and lists every live session on the machine. `uv run $P` alone prints every command. `.claude/parts/peers/docs/claude-code/peer-sessions.md` is the person's side: how to watch a peer and type in it.
 
 ```sh
 P=.claude/parts/peers/skills/peers/scripts/peerctl.py   # from the workspace root, the path the allow rule matches

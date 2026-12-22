@@ -34,7 +34,7 @@ OUT=$(cd "$WS2" && HOME=$T/home "$PY" "$M" setup 10)
 has '^sessions: 1, requests: 4, compactions: 1$' "setup counts each request once and the compactions"
 has '^first request: median 60010 tokens' "setup reads the final usage of the first request"
 has '^peak context: median 250010 tokens' "setup reads the peak context"
-has '^effort, share of cost: high 75%, max 25%$' "an effort carries to the requests after its api-request"
+has '^effort, share of cost: high 86%, max 14%$' "an effort carries to the requests after its api-request, a cache read at the model's own rate"
 has '^UserPromptSubmit text: 1 injections, median 7 chars' "setup counts the text a hook adds to every prompt"
 OUT=$(cd "$WS2" && HOME=$T/home "$PY" "$M" listing 10)
 has 'skill listing [0-9]+ chars, 5 entries$' "listing counts the entries, a directory-scoped name and a name with an alias too"

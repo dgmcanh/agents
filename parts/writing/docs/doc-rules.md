@@ -7,7 +7,7 @@ This page is the rulebook for every doc under `docs/`. The topic index is the wo
 
 Read before adding or moving anything under `docs/`.
 
-A workspace's own `.claude/parts/writing/docs/doc-rules.md` points here and adds only what is that workspace's own: its upstream sources, its trackers, and how its `docs/` folder is committed.
+A workspace's own doc rules, in the `docs/` of that workspace's own part, point here and add only what is that workspace's own: its upstream sources, its trackers, and how its `docs/` folder is committed.
 
 ## The high-level rule — one purpose per doc
 
@@ -67,7 +67,7 @@ type: Finding
 | a rulebook for agents, like this file | `Agent Rulebook` |
 | any other page written for agents | `Agent Guide` |
 
-- **A workspace adds a `type` for a kind of doc this table does not name**, in its own `.claude/parts/writing/docs/doc-rules.md`, and picks a value that reads as the kind: `Flow Spec`, `Tech Debt Audit`. Reuse an existing value before inventing one, and never rename a value in use.
+- **A workspace adds a `type` for a kind of doc this table does not name**, in its own doc rules, and picks a value that reads as the kind: `Flow Spec`, `Tech Debt Audit`. Reuse an existing value before inventing one, and never rename a value in use.
 - **`docs/README.md` is the bundle index** and is the one file that also carries `okf_version: "0.2"`, as its first key. The format reserves the file names `index.md` and `log.md` for a directory listing and an update log; `docs/` uses neither, so no file under it may take those two names.
 - **The check, before you finish**: `find docs -name '*.md' -exec sh -c 'head -1 "$1" | grep -q "^---$" || echo "no frontmatter: $1"' _ {} \;` then `grep -RL '^type: ' --include='*.md' docs`. Both print nothing when every doc conforms. Use `grep -R`, not `-r`: `-r` skips a symlinked file, so a `docs/` folder that symlinks a doc in from elsewhere passes the check while the real file behind the link carries no frontmatter.
 

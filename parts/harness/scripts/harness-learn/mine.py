@@ -31,7 +31,8 @@ TOOL_OUTPUT = {"commitlint", "prettier"}  # checks printed by a command that may
 NOISE = re.compile(
     r"^\s*<(task-notification|bash-|local-command|command-|system-reminder)|^\s*(Base directory for this skill|This session is being continued|\[Request interrupted|Caveat:)"
 )
-PRICE = {"opus": 5, "sonnet": 3, "haiku": 1}  # relative input price per model family, for a cost index
+# dollars per million input tokens and the cache read's share of it, per model family, for a cost index
+PRICE = {"fable": (8, 0.025), "opus": (4, 0.05), "sonnet": (2, 0.05), "haiku": (0.1, 0.1)}
 COMMAND = re.compile(r"<command-name>/?([\w:-]+)</command-name>")
 TOOL_HOOK = re.compile(r"(PreToolUse|PostToolUse):\w+ hook error: \[([^\n]*?)\]:")
 HOOK_FILE = re.compile(r"(\.?[\w-][\w.-]*\.(?:py|sh|mjs|cjs|js|ts))(?![\w/~-]|\.\w)")
@@ -214,10 +215,11 @@ def cmd_setup(n):
         first.append(ctx(reqs[0][1]))
         peak.append(max(ctx(u) for _, u, _ in reqs))
         for model, u, effort in reqs:
-            c = next((v for k, v in PRICE.items() if k in model), 5) * (
+            price, cache_read = next((v for k, v in PRICE.items() if k in model), PRICE["opus"])
+            c = price * (
                 u.get("input_tokens", 0)
                 + 1.25 * u.get("cache_creation_input_tokens", 0)
-                + 0.1 * u.get("cache_read_input_tokens", 0)
+                + cache_read * u.get("cache_read_input_tokens", 0)
                 + 5 * u.get("output_tokens", 0)
             )
             total += c

@@ -11,7 +11,7 @@ This page routes you to the file your job needs, and adds nothing of its own.
 | --- | --- |
 | [.claude/parts/self-conventions/docs/doc-rules.md](../../docs/doc-rules.md) | Every doc rule, via the shared rulebook it points at: the folder taxonomy, facts only, Plain English, layout, reference direction, topic layout, findings freshness, links, open questions, sync state, number prefixes, draft docs, moving docs |
 | The `agents` parts' rule files, in `.claude/rules/handbook/` | The rules every workspace shares; where a new rule goes is in [harness.md](../../../harness/rules/harness.md) |
-| The self parts' rule files, in `.claude/rules/handbook/`, and [CLAUDE.md](CLAUDE.md) | What is this workspace's own: its layout, its projects and its conventions |
+| The self parts' rule files, in `.claude/rules/handbook/`, and the workspace `CLAUDE.md` | What is this workspace's own: its layout, its projects and its conventions |
 | `.claude/parts/writing/skills/writing/references/` | The review persona, the checklist, rewriting for plainness, how to write a rule for agents. Shared across workspaces through a symlink, so it stays free of anything one workspace owns |
 
 ## Which file for the job in front of you

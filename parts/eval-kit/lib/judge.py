@@ -20,8 +20,8 @@ RUBRIC = """You grade a code review report against one known defect of the chang
 The defect counts as found only when the report names the same wrong behaviour in the same code area, in any words.
 It is missed when the report names only the file, a different problem nearby, a different consequence, or calls the
 behaviour fine. A finding the report raises as a question or a smell still counts when it names the wrong behaviour.
-Use no tool. Answer with exactly one of <result>found</result> or <result>missed</result>, then say briefly why
-inside <why></why>."""
+Use no tool. First say briefly why inside <why></why>. Then end with exactly one of
+<result>found</result> or <result>missed</result>."""
 
 
 def found(report: str, finding: str, model: str = "sonnet", rubric: str = RUBRIC) -> tuple[bool | None, str]:

@@ -3,7 +3,7 @@ type: Finding
 ---
 # Opus 5.5 effort: `medium` against `high` on desktop app defect fixes — 2026-10-24
 
-On real defect fixes in one of the user's desktop apps, Opus 5.5 at `high` made better fixes than at `medium` and cost 26% more. The hidden tests passed at both levels; a blind review of the diffs ranked the `high` run better in 14 of 16 pairs. The run record is `~/workspace/alteos/.workspace/board/artifacts/agents/investigation/effort-sweep/evidence/results.md`.
+On real defect fixes in one of the user's desktop apps, Opus 5.5 at `high` made better fixes than at `medium` and cost 26% more. The hidden tests passed at both levels; a blind review of the diffs ranked the `high` run better in 14 of 16 pairs. The run record is pruned; this page holds its figures. Opus 5.6 has its own page, [opus-5-6-effort-medium-vs-high-2026-12-22.md](opus-5-6-effort-medium-vs-high-2026-12-22.md).
 
 ## What was measured
 
