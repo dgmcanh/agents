@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 GECKO=0.37.1
 npm ci --no-audit --no-fund
-npx playwright install webkit
+# Without the variable Playwright deletes the builds it thinks no other project uses, and it can be wrong.
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install webkit
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) arch=macos-aarch64 ;; Darwin-*) arch=macos ;;
   Linux-aarch64) arch=linux-aarch64 ;; *) arch=linux64 ;;
