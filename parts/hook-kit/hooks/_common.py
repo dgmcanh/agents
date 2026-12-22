@@ -233,6 +233,32 @@ def unheredoc(command, opener=lambda word, block: word):
     return "".join(out) + command[last:]
 
 
+_START = r"(?:^|[;&|({`]|\b(?:then|do|else)\b)\s*(?:(?:\w+=\S*|exec|nohup|time|env|command)\s+)*"
+# what may run text a call holds or writes: a shell, a tool that runs its input, a git hook, a command named by its path
+_RUNS_TEXT = re.compile(
+    r"(?<![\w.-])(?:(?:ba|z|da|k|c|tc|fi)?sh|su|sudo|eval|xargs|parallel|chmod|make)(?![\w.-])"
+    r"|\$\{?(?:SHELL|BASH)\b|\.git/\S*hooks\b|--git-path|hooksPath|husky"
+    rf"|{_START}(?:(?:source|\.)\s|[\w.~${{}}\"-]*/\S)",
+    re.M,
+)
+
+
+def _substituted(word, block):
+    """What bash runs of a heredoc's text: the substitutions of a body whose tag is not quoted."""
+    if re.search(r"['\"\\]", word):
+        return ""
+    return "".join(f" $({body})" for body in _substitutions(re.sub(r"\\.|'", " ", block)))
+
+
+def run_text(command):
+    """(the command with only the part of each heredoc that bash itself runs, whether the call may run a whole body too).
+    The second is also true when a `<<` sits in quotes or a comment, since the lines after it may then be no body."""
+    live = unheredoc(command, _substituted)
+    before = (command[command.rfind("\n", 0, at) + 1 : at].rpartition("$(")[2] for at, *_ in heredocs(command))
+    unsure = any(re.search(r"['\"]|(?:^|\s)#", re.sub(r"'[^']*'|\"[^\"]*\"", "", text)) for text in before)
+    return live, unsure or bool(_RUNS_TEXT.search(live))
+
+
 _KEYWORDS = {"do", "then", "else", "elif", "while", "until", "if", "{", "}", "!", "time", "done", "fi"}
 # wrappers that run the rest of their words, with the options of each that take a value
 _WRAPPERS = {
