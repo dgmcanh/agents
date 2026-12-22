@@ -10,7 +10,7 @@ Since 2026-11-04 a line in `~/.zshrc` turns the word-split and glob rules off fo
 | Command line | What zsh does | Write instead |
 | --- | --- | --- |
 | `git show "$first:serverless/schedule/package.json"` | Runs `git show aaf0ff739ess/schedule/package.json`: `:s` after a variable name is the substitute modifier, inside double quotes too. `:h`, `:t`, `:r`, `:e` and `:u` are modifiers as well (`x=/a/b.c` gives `$x:h` `/a`, `$x:t` `b.c`, `$x:u` `/A/B.C`). | `"${first}:serverless/schedule/package.json"` |
-| `p="services-monorepo 3690"; pr-threads.py list $p` | Without the `~/.zshrc` line, zsh passes `services-monorepo 3690` as one argument, because it does not split an unquoted `$p` on spaces. The script printed its usage and exited 2. | Nothing with the line in place. Without it, pass the arguments one by one, or split on purpose with `${=p}` |
+| `p="payment-api 3690"; pr-threads.py list $p` | Without the `~/.zshrc` line, zsh passes `payment-api 3690` as one argument, because it does not split an unquoted `$p` on spaces. The script printed its usage and exited 2. | Nothing with the line in place. Without it, pass the arguments one by one, or split on purpose with `${=p}` |
 | `grep -rln foo /path --include=*.md` | Without the `~/.zshrc` line, zsh fails with `no matches found: --include=*.md` and runs nothing, because it refuses an unquoted glob that matches no file. | Quote the pattern either way: `--include='*.md'` |
 
 A script file with a `#!/bin/sh` or `#!/bin/bash` line runs in that shell and keeps that shell's rules. Only the command line the Bash tool sends is zsh.

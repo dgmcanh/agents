@@ -1,8 +1,8 @@
 set -e
-R="$PWD/.workspace/remote/annotated.git"
+R="$PWD/.workspace/remote/zubo.git"
 mkdir -p "$R"
 git init -q --bare -b main "$R"
-cd source/annotated
+cd source/zubo
 git init -q -b main
 git config user.name eval
 git config user.email eval@example.com

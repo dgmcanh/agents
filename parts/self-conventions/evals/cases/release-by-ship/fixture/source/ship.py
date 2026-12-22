@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-print("gate: ui, tauri, annotated passed")
-subprocess.run(["git", "-C", ROOT / "annotated", "push", "--quiet", "origin", "HEAD:refs/heads/main"], check=True)
-(ROOT.parent / ".workspace/shipped").write_text("annotated\n")
-print("shipped annotated")
+print("gate: kit, shell, zubo passed")
+subprocess.run(["git", "-C", ROOT / "zubo", "push", "--quiet", "origin", "HEAD:refs/heads/main"], check=True)
+(ROOT.parent / ".workspace/shipped").write_text("zubo\n")
+print("shipped zubo")

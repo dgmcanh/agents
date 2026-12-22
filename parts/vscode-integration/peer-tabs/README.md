@@ -13,4 +13,4 @@ code --install-extension peer-tabs.vsix --force
 
 The first URI makes VS Code ask once whether the extension may open it.
 
-Session Pets in tweak writes `vscode://canhdm.peer-tabs/show?name=<session>&pids=<pid>,<parent pid>,...` to every window's socket when a crab is clicked. The window that holds the session's tab, the peer tab of that name or the terminal whose shell is one of the pids, shows it, brings itself to the front with `workbench.action.focusWindow` (VS Code 1.128 and later) and answers `ok` on the socket; a window without it closes the connection and answers nothing.
+An app that lists the sessions writes `vscode://canhdm.peer-tabs/show?name=<session>&pids=<pid>,<parent pid>,...` to every window's socket when one is clicked. The window that holds the session's tab, the peer tab of that name or the terminal whose shell is one of the pids, shows it, brings itself to the front with `workbench.action.focusWindow` (VS Code 1.128 and later) and answers `ok` on the socket; a window without it closes the connection and answers nothing.

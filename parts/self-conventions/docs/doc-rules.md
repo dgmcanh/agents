@@ -10,5 +10,5 @@
 ## Where docs live here
 
 - **One folder per topic under `docs/`** is a project, a feature, a subsystem or an initiative. `docs/references/` is the cross-project topic; the agent runbooks live in the parts, indexed by `.claude/docs/README.md`, outside `docs/`; everything else is per project under `source/`.
-- **A project keeps its own `docs/`** inside its folder under `source/` — `source/bellwether/docs/` is the reference layout — and this `docs/` holds only what spans projects or has no project yet. The workspace `CLAUDE.md` names the projects whose own docs live here instead.
+- **A project keeps its own `docs/`** inside its folder under `source/`, and this `docs/` holds only what spans projects or has no project yet. The workspace `CLAUDE.md` names the projects whose own docs live here instead.
 - **`docs/` is not a git repo.** Moves and renumbers are plain file moves, and there is no commit cadence to follow: the grep checks run before you finish, not before you commit.

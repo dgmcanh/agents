@@ -1,5 +1,5 @@
 {
   "name": "source",
   "private": true,
-  "workspaces": ["ui", "tauri", "annotated"]
+  "workspaces": ["kit", "shell", "zubo"]
 }

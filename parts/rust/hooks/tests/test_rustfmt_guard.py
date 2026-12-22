@@ -87,7 +87,7 @@ class Passed(unittest.TestCase):
         self.assertPassed("cat > /tmp/n.md <<'EOF'\ngit ls-files | xargs rustfmt\nEOF")
 
     def test_cargo_fmt(self):
-        self.assertPassed("cargo fmt -p claude-pet-agent && cargo fmt -p x -- --check")
+        self.assertPassed("cargo fmt -p shop-agent && cargo fmt -p x -- --check")
 
     def test_a_mention_is_no_run(self):
         self.assertPassed("grep -n rustfmt notes.md src/main.rs; echo 'run rustfmt src/main.rs'")

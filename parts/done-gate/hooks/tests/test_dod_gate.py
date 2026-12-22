@@ -275,11 +275,11 @@ class Commit(unittest.TestCase):
         for label, command, cwd in (
             ("worktree", "git -C .workspace/.wt/sm-1 commit -m 'fix(a): b'", SOURCE),
             ("cd into a repo", "cd source/payment && git add a.ts && git commit -m 'fix(a): b'", SOURCE),
-            ("cwd in a repo", "git commit -m 'fix(a): b'", "/Users/x/self/source/monorepo"),
+            ("cwd in a repo", "git commit -m 'fix(a): b'", "/Users/x/self/source/shop"),
             ("option before commit", "git -c user.name=t -C .workspace/.wt/sm-1 commit -m a", SOURCE),
             ("worktree in a variable", "W=/Users/x/alteos/.workspace/.wt/sm-1; git -C $W commit -m a", SOURCE),
             ("second commit of two", "git add -A && git commit -m x; git -C source/pay commit -m a", SOURCE),
-            ("own-hunk commit", "uv run ../agents/scripts/commit-own.py source/monorepo p.patch -m a", SOURCE),
+            ("own-hunk commit", "uv run ../agents/scripts/commit-own.py source/shop p.patch -m a", SOURCE),
             ("own-hunk commit from a repo", "uv run /x/agents/scripts/commit-own.py . p -m a", SOURCE + "/source/p"),
             ("own-hunk commit by python", "/usr/bin/python3 /x/commit-own.py source/m p -m a", SOURCE),
             ("own-hunk commit, uv option", 'uv run --with x "/x/commit-own.py" source/m p -m a', SOURCE),
@@ -322,11 +322,11 @@ class Commit(unittest.TestCase):
             ("own-hunk script linted", "uv run ruff check /x/commit-own.py && git status", "/Users/x/self/source/m"),
             ("own-hunk script read under timeout", "timeout 5 cat /x/commit-own.py source/m", SOURCE),
             ("own-hunk script read", "grep -n main /x/commit-own.py source/m", SOURCE),
-            ("commit only in a heredoc", "cat > n.md <<'EOF'\ngit commit -m x\nEOF", "/Users/x/self/source/monorepo"),
+            ("commit only in a heredoc", "cat > n.md <<'EOF'\ngit commit -m x\nEOF", "/Users/x/self/source/shop"),
             (
                 "commit only in a second heredoc",
                 "cat > a.md <<'A' && cat > b.md <<'B'\nx\nA\ngit commit -m x\nB",
-                "/Users/x/self/source/monorepo",
+                "/Users/x/self/source/shop",
             ),
         ):
             with self.subTest(label):
@@ -785,7 +785,7 @@ class SettledAsk(unittest.TestCase):
         "Should workflow classify policy not found as permanent? That sends events to review after 1 attempt.",
         "Shall I start? You asked for the plan only.",
         "Open the PR now",
-        "Do you want me to push feat/DPT-1-x to alteos/services-monorepo?",
+        "Do you want me to push feat/DPT-1-x to team/shop?",
         "Do you want me to post the comment on DPT-123?",
         "Do you want a retry cap of 3 or 5? 3 sends more events to review.",
         "Should the invoice fix go in its own PR or in #4263?",
