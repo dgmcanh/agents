@@ -25,7 +25,7 @@ A polish session is a loop, while the user rules changes from the running target
 
   ```bash
   mkdir -p <frames dir>
-  swift .claude/parts/testing/skills/manual-test/scripts/macos/image-tool.swift frames <movie> <from s> <to s> 0.1 <frames dir>
+  swift ~/.handbook/parts/testing/skills/manual-test/scripts/macos/image-tool.swift frames <movie> <from s> <to s> 0.1 <frames dir>
   sips -Z 1600 <frames dir>/*.png
   ```
 

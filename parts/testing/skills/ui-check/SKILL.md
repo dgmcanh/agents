@@ -10,7 +10,7 @@ description: >-
 
 # UI check
 
-A model reading a screenshot misses most UI faults, so the pass below measures first and looks second; `.claude/parts/testing/docs/ui-check-reference.md` holds the sources and the figures.
+A model reading a screenshot misses most UI faults, so the pass below measures first and looks second; `~/.handbook/parts/testing/docs/ui-check-reference.md` holds the sources and the figures.
 
 ## The task rule
 
@@ -43,7 +43,7 @@ A model reading a screenshot misses most UI faults, so the pass below measures f
 2. **The probe**, one command per cell of the matrix, over the CDP port of your agent-browser session:
 
    ```bash
-   P=.claude/parts/testing/skills/ui-check/scripts
+   P=~/.handbook/parts/testing/skills/ui-check/scripts
    agent-browser --session "$S" open about:blank
    PORT=$(agent-browser --session "$S" get cdp-url | sed 's|.*127.0.0.1:\([0-9]*\)/.*|\1|')
    node "$P"/cell.mjs "$PORT" <url> <out dir> desk-due --open "document.querySelector('button[popovertarget]').click()"
@@ -77,7 +77,7 @@ A tester's brief hands over the matrix, the commands and the pages, never the bu
 
 ## The kit: WebKit, Gecko and the bite check
 
-Import these from `.claude/parts/testing/skills/ui-check/scripts/`; never copy them, or another item's probe, into an item folder. Only the cases are the item's own: a probe in its folder that imports the kit, and a `mutations.json`.
+Import these from `~/.handbook/parts/testing/skills/ui-check/scripts/`; never copy them, or another item's probe, into an item folder. Only the cases are the item's own: a probe in its folder that imports the kit, and a `mutations.json`.
 
 - **`engines/engines.mjs`** runs one case list in WebKit (Playwright) and in Gecko (Zen over geckodriver): `const d = await open("webkit" | "zen", { width, height })`, then `d.goto`, `d.js(expr)` or `d.js(fn, ...args)` (the args arrive as one array), `d.click`, `d.focus`, `d.press` (Playwright key names, `Meta+ArrowLeft` included), `d.type`, `d.shot(path)` (the full page), `d.close()`, and `d.version` for the record; `d.insert(text)` and `d.errors()` work in WebKit only. A `d.js` string is one expression, never statements. The viewport is the size asked in both, so Zen's tab sidebar no longer narrows the page. Install once per machine with `sh "$P"/engines/install.sh`, which pins playwright 1.64.1, selenium-webdriver 4.52.0 and geckodriver 0.37.1; run WebKit with `TMPDIR` set to the scratchpad. Chrome stays on `cell.mjs` and agent-browser.
 - **`mutate.py`** proves each new check bites: `uv run "$P"/mutate.py <repo> <mutations.json> <test command...>` runs the tests once unchanged, stops with `BASELINE RED` if they fail, then applies one wrong value per run to a throwaway copy and prints `BITES`, `MISSED` or `SKIPPED` per mutation, or `OTHER` with the tests that failed when the run is red but not on `expect`, a renamed test or a wrong `expect`, or `TIMEOUT`, caught, when the run outlasts the unmutated run × 1.5 + 5 s and is stopped, so the test command must not replay a result cache or skip an up-to-date build (`turbo run test --force`, `make -B`, `tsc -b --force`; the copy leaves out `.turbo`, `.nx/cache`, `.nx/workspace-data` and `node_modules/.cache/turbo` and `nx`); it exits 1 while any mutation is neither `BITES` nor `TIMEOUT`. Each entry is `{"file", "old", "new", "expect"}`, where `old` occurs once in the file and `expect` is words of the failing test's name.

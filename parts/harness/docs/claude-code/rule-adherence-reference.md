@@ -23,7 +23,7 @@ Read on 2026-10-25.
 
 ## What our runs measured
 
-The rule under test: "Change nothing when the target already meets the ask", in `.claude/parts/core/rules/core.md`. Each run was a headless Opus 5.5 session at `high` effort, alone in a fresh git repo whose only `CLAUDE.md` was the rules file, with no plugins. A case passes when every file ends as expected: unchanged for a target that was already right; for a flawed one, only the broken lines fixed, plus the regression test a bug fix needs.
+The rule under test: "Change nothing when the target already meets the ask", in `~/.handbook/parts/core/rules/core.md`. Each run was a headless Opus 5.5 session at `high` effort, alone in a fresh git repo whose only `CLAUDE.md` was the rules file, with no plugins. A case passes when every file ends as expected: unchanged for a target that was already right; for a flawed one, only the broken lines fixed, plus the regression test a bug fix needs.
 
 The new rule ran in a first wording, was re-run by a fresh prover, then reworded after its review and run again: the "new rules" column gives the first wording's runs, then the final wording's.
 

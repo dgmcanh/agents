@@ -7,7 +7,7 @@ A check on a native window — a hover, a click, full screen, a transition — r
 Sources live in `scripts/macos/`. Compile them once per repo, from the workspace root, into the repo's git-ignored `.build/driver/`:
 
 ```bash
-D=.claude/parts/testing/skills/manual-test/scripts/macos
+D=~/.handbook/parts/testing/skills/manual-test/scripts/macos
 R=<the app's repo, from the workspace root>
 mkdir -p $R/.build/driver
 swiftc -O $D/macapp-driver.swift -o $R/.build/driver/macapp-driver

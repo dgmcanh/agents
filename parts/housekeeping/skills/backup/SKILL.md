@@ -14,7 +14,7 @@ One run writes one archive, `backup-<date>-<time>.tar.zst`, into the encrypted i
 1. Start the script in the background, since a full run outlasts the foreground limit of a Bash call. The volume defaults to `External`.
 
    ```sh
-   uv run .claude/parts/housekeeping/skills/backup/scripts/backup.py [volume]
+   uv run ~/.handbook/parts/housekeeping/skills/backup/scripts/backup.py [volume]
    ```
 
 2. Exit code `3` means the drive holds no image yet. The script prints a `diskutil image create blank --encrypt` command: give it to the user to run in their own terminal, where macOS asks for the passphrase. Never run it yourself and never add `--stdinpassphrase`, since the passphrase would then pass through the session.
@@ -64,4 +64,4 @@ Restore one file into an empty folder first and copy it into place from there. A
 [references/macos-disk-image.md](references/macos-disk-image.md) holds how each disk image command behaves with no terminal. Read it before any run that touches an image: a probe with the wrong command puts a password window on the user's screen.
 
 
-`uv run .claude/parts/housekeeping/skills/backup/scripts/test_backup.py` drives the script on a fixture home in a temp folder and prints `ok` or `FAIL` per case.
+`uv run ~/.handbook/parts/housekeeping/skills/backup/scripts/test_backup.py` drives the script on a fixture home in a temp folder and prints `ok` or `FAIL` per case.

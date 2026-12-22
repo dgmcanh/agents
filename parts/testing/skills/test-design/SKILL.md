@@ -9,7 +9,7 @@ description: >-
 
 # Test design
 
-This skill is the rule set for choosing the cases that test a change, at every layer — unit, integration, E2E and a run by hand. The `manual-test` skill owns running and recording them; `.claude/parts/testing/docs/test-case-reference.md` holds the sources behind each rule.
+This skill is the rule set for choosing the cases that test a change, at every layer — unit, integration, E2E and a run by hand. The `manual-test` skill owns running and recording them; `~/.handbook/parts/testing/docs/test-case-reference.md` holds the sources behind each rule.
 
 ## What a case is
 

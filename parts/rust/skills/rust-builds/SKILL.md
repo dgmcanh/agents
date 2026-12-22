@@ -35,12 +35,12 @@ Copy the binaries a run needs into the item's `bin/` with `cp -c` (an APFS clone
 
 - **When an item's patch is saved**, run `cargo clean` in the tree you built it in, unless that tree is frozen for a tester.
 - **When a frozen build's tester is done**, clean its tree. The binaries in the item's `bin/` stay.
-- **A `target/` over 30 GB is cleaned at a session start.** The `rust` part adds `scripts/cap-targets.py` as a `SessionStart` hook: it runs `cargo clean` on each `target/` under `source/` and `.workspace/.wt/` that is over the cap and that no build wrote to in the last 30 minutes, and logs each clean to `.workspace/cap-targets.log`. `uv run .claude/parts/rust/skills/rust-builds/scripts/test_targets.py` is the self-check of both scripts.
+- **A `target/` over 30 GB is cleaned at a session start.** The `rust` part adds `scripts/cap-targets.py` as a `SessionStart` hook: it runs `cargo clean` on each `target/` under `source/` and `.workspace/.wt/` that is over the cap and that no build wrote to in the last 30 minutes, and logs each clean to `.workspace/cap-targets.log`. `uv run ~/.handbook/parts/rust/skills/rust-builds/scripts/test_targets.py` is the self-check of both scripts.
 - **At a park**, the handover names each tree that still holds a `target/` and why.
 - **To find what is left**, run the read-only audit from the workspace root:
 
   ```bash
-  uv run .claude/parts/rust/skills/rust-builds/scripts/stale-targets.py --statuses <file>
+  uv run ~/.handbook/parts/rust/skills/rust-builds/scripts/stale-targets.py --statuses <file>
   ```
 
   `<file>`, or `-` for stdin, is the work board's whole item list as JSON, done items included, such as the `items.json` the board's cleanup pass writes. It lists each `target/` under `source/`, `.workspace/.wt/` and `.workspace/board/artifacts/` with its size and the board item above it, with that item's status; a checkout's shows `(checkout)`. Cargo writes `CACHEDIR.TAG` into every `target/` it makes, and `.rustc_info.json` into every one it builds in; a `target/` made before cargo got there holds only the second. The audit and the cap find a `target/` by either file, and `cargo clean` refuses `--target-dir` on one with no tag, so the cap cleans a tree's own `target/` as its default. Delete only a folder that holds one of them, and only when its tree's item is saved or done. The source tree, its patches and `node_modules` stay unless the item is finished.

@@ -10,7 +10,7 @@ This page is the standing runbook an agent follows to prove a change, feature, o
 
 **What "tested" means, everywhere in this workspace.** Run manually against the real thing: start the app, hit the real endpoint or click the real UI, flash the real board, and observe the real response. **Evidence only ever comes from a manual run** — it is what you drove by hand and what the running system gave back.
 
-**Write the test first**, as `.claude/parts/testing/rules/testing.md` says: the cases fail before they pass. A change with no behaviour change needs no test; a one-line fix that changes behaviour gets its case like any other.
+**Write the test first**, as `~/.handbook/parts/testing/rules/testing.md` says: the cases fail before they pass. A change with no behaviour change needs no test; a one-line fix that changes behaviour gets its case like any other.
 
 **Automated suites are a gate, not evidence.** Unit, integration and E2E suites must all pass before a manual run counts, and that is their whole role here. A suite result never fills an `Evidence` cell, never gets a row in the case table, and never stands in for a manual run — it exercises the code in isolation against mocks and synthetic data.
 
@@ -46,7 +46,7 @@ Derive the cases with the `test-design` skill and list them before you run anyth
 
 Run each case on the list against the running system and capture proof matched to what the change is.
 
-- **Bring up only what you need**, and tear down anything you started once you are done, per the tear-down rule in `.claude/parts/core/rules/core.md`.
+- **Bring up only what you need**, and tear down anything you started once you are done, per the tear-down rule in `~/.handbook/parts/core/rules/core.md`.
 - **Capture before and after for anything that changes state.** Snapshot the baseline — the rows, links, and statuses the case will touch — before you act, then the post-state after. The diff is the proof: an end-state on its own does not show the change produced it, and the pair lets the next agent see exactly what moved. For a cross-cutting change, capture before/after for every entry in the related-data matrix, not just the primary record.
 - **Grade each verdict, do not force pass/fail.** Use PASS, PASS-with-note (passed but with a surprising detail worth flagging), PARTIAL (only part verified this pass), or FAIL.
 - **Every code path gets driven by hand.** No HTTP route or UI reaching it is not an excuse: drive it directly — a CLI command, an injected event, a seeded DB row, a direct function call from a REPL — and capture that run like any other. A path nobody drove is not tested; report it unconfirmed, never as a pass.
@@ -68,14 +68,14 @@ Part of a feature may live on an unmerged branch with a different contract, need
 
 ## Phase 3 — Write the run record, then what it taught
 
-- **Where it goes.** The run record and every piece of evidence go to the workspace's run-files location: the work board item's `evidence/` folder, per the board's "Agent run files" rule. The record is `test-run.md`; screenshots, request/response dumps, logs and SQL output sit beside it, each linked from it. Nothing of a run goes under `docs/`. Only the durable learnings go back to `docs/`, per the workspace's `.claude/parts/writing/docs/doc-rules.md`: a standing test plan or case list under the topic's `testing/`, runbook-style repro steps under `how-to/`, a gotcha or business rule under `findings/`.
+- **Where it goes.** The run record and every piece of evidence go to the workspace's run-files location: the work board item's `evidence/` folder, per the board's "Agent run files" rule. The record is `test-run.md`; screenshots, request/response dumps, logs and SQL output sit beside it, each linked from it. Nothing of a run goes under `docs/`. Only the durable learnings go back to `docs/`, per the workspace's `~/.handbook/parts/writing/docs/doc-rules.md`: a standing test plan or case list under the topic's `testing/`, runbook-style repro steps under `how-to/`, a gotcha or business rule under `findings/`.
 - **What `test-run.md` holds — always, every time.** A change is not "done" without it.
   1. **A test-cases table.** Every case on the list as one row, with these columns: **# | Action/input | Expected | Source | Result (measured) | Evidence**. `Source` is where the expectation comes from (acceptance criterion, ticket, business rule, contract line, E2E), never the code under test. `Result` is the measured outcome (status code, timing, counts — numbers, not adjectives). `Evidence` carries that case's one-sentence result line and links its saved artifact(s) and the input that produced them. One row per case, including the control and negative cases. **Image evidence must be embedded inline** with markdown image syntax (`![caption](<relative path>.png)`), each with a one-line caption saying what it shows — not just linked as a path. A binary a viewer cannot render inline (PDF, XML, SQL) is linked; if it is visual, also save a rendered PNG next to it and embed that.
   2. **The gotchas.** Every solved problem, surprising behaviour, and business-logic detail found along the way — including why a piece of evidence is trustworthy.
   3. **The findings from the run**, kept in their own section separate from the results table. These are behaviours the run surfaced beyond plain pass/fail: where reality differed from the plan or the spec but the outcome was still correct; a dead or unreachable branch; a status code that differed from the plan; a feature hidden behind a flag. Flag each for follow-up. A gotcha is a thing to know to run the test; a finding is a thing the system actually did.
   4. **The state you left behind.** The disposable test data you created or mutated (which records, which IDs, which status), and any temporary change you applied and then reverted, so the next agent knows the starting state.
   The record stays local, per the no-local-reference ban in the workspace `CLAUDE.md`.
-- **Durable learnings and the index** follow `.claude/parts/writing/docs/doc-rules.md`: edit the existing doc in place, and update `docs/README.md` when a topic or its entry point changes.
+- **Durable learnings and the index** follow `~/.handbook/parts/writing/docs/doc-rules.md`: edit the existing doc in place, and update `docs/README.md` when a topic or its entry point changes.
 
 ## Quick checklist
 

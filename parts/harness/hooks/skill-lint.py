@@ -17,8 +17,7 @@ RELATIVE = re.compile(r"(?:uv run|node|python3(?:\.\d+)?|sh|bash)\s+scripts/([\w
 ROOT = re.compile(r".*/skills/[^/]+")
 HOW = (
     f"A model-invoked skill's description stays under {LIMIT} characters: the job, the main triggers, the not-for. "
-    "A command in a skill names its script by its part's path: `.claude/parts/<part>/skills/<skill>/scripts/…` "
-    'from the workspace root, `"$HOME"/.claude/parts/<part>/…` for a part of the user scope.'
+    "A command in a skill names its script by its part's path: `~/.handbook/parts/<part>/skills/<skill>/scripts/…`."
 )
 
 

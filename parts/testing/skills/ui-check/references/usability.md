@@ -1,6 +1,6 @@
 # Usability: a person finishes their task on the screen
 
-The look rules in `SKILL.md` prove that a screen is drawn right. The rules on this page prove that a person can use it. A screen can meet every spec line and every look check and still fail its users, because a spec that lists fields and controls gets exactly those fields and controls. `.claude/parts/testing/docs/ui-check-reference.md`, section "Usability", holds the sources.
+The look rules in `SKILL.md` prove that a screen is drawn right. The rules on this page prove that a person can use it. A screen can meet every spec line and every look check and still fail its users, because a spec that lists fields and controls gets exactly those fields and controls. `~/.handbook/parts/testing/docs/ui-check-reference.md`, section "Usability", holds the sources.
 
 ## The task table comes first
 

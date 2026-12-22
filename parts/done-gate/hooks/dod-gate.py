@@ -24,7 +24,7 @@ from _common import (  # noqa: E402
 )
 from _common import SOURCE_CODE as CODE  # noqa: E402
 
-DOC_PATH = ".claude/parts/done-gate/docs/definition-of-done.md"
+DOC_PATH = "~/.handbook/parts/done-gate/docs/definition-of-done.md"
 DOC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "definition-of-done.md")
 WINDOW_S = 20 * 60
 STOP_COOLDOWN_S = 30 * 60
@@ -58,7 +58,7 @@ UNTESTED = (
 )
 SELF_REVIEW = ".workspace/self-review/checklist.md"
 SELF_REVIEW_DUE = "Definition of Done, self-review: this session edited code after its last self-review steps. "
-SCRIPTS = "`uv run .claude/parts/done-gate/scripts/"
+SCRIPTS = "`uv run ~/.handbook/parts/done-gate/scripts/"
 SELF_REVIEW_STEPS = {
     "walk": f"the walk of {SELF_REVIEW}: read it, take one row at a time, ask its question, run the script it names "
     "and fix what it finds",
@@ -644,7 +644,7 @@ SETTLED_ASK = re.compile(
 EXTRA = re.compile(r"\bdo you want (?:me to|a|an)\b", re.I)
 EXTRA_KEEPS = re.compile(r"\bor\b|\b(?:push|post|comment|send|publish|merge|deploy|reply|message)", re.I)
 SETTLED_REASON = (
-    "Rule `Inside the ask` in .claude/parts/core/rules/core.md: this closing ask is one the user, a rule or the harness "
+    "Rule `Inside the ask` in ~/.handbook/parts/core/rules/core.md: this closing ask is one the user, a rule or the harness "
     "already settled: «{}». Do what the ask implies, or make it one `**Could do:**` or `**Filed:**` line with "
     "no question mark, then end the turn. A design fork with a business trade-off, a fact only the user holds, "
     "or the one ask before a write that leaves the machine stays: end the turn with it unchanged."

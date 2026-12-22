@@ -15,10 +15,10 @@ Run from the workspace root. The run is a `chore` item on the work board: add it
 2. **This pass, as code, never step by step**, with the item's `evidence/` folder and the board's item list the board pass left there, so each build tree shows its item's status:
 
    ```bash
-   bash .claude/parts/housekeeping/skills/workspace-cleanup/scripts/cleanup.sh <evidence-dir> <evidence-dir>/items.json
+   bash ~/.handbook/parts/housekeeping/skills/workspace-cleanup/scripts/cleanup.sh <evidence-dir> <evidence-dir>/items.json
    ```
 
-   It saves every output in that folder and prints one summary line per pass. `sh .claude/parts/housekeeping/skills/workspace-cleanup/scripts/test_cleanup.sh` is its self-check.
+   It saves every output in that folder and prints one summary line per pass. `sh ~/.handbook/parts/housekeeping/skills/workspace-cleanup/scripts/test_cleanup.sh` is its self-check.
 3. **Close the item** at `done`, with both summaries as its note. An exit 1 from either pass leaves it in progress, with the failure in a log line.
 
 | Pass | What the script does |

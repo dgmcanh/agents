@@ -122,6 +122,9 @@ def run_case(case: dict, n: int, out: Path) -> dict:
         (work / "CLAUDE.md").write_text(
             "\n".join(ln for t in md for ln in t.splitlines() if not ln.startswith("@")) + "\n"
         )
+        # the rules name the live parts, which a session would read and edit in place of the copies its setup made
+        for f in [work / "CLAUDE.md", *(work / ".claude/parts").rglob("*.md")]:
+            f.write_text(f.read_text().replace("~/.handbook/parts/", ".claude/parts/"))
         if not (work / ".git").exists():
             git(work, "init", "-q")
         git(work, "add", "-A", check=True)
@@ -140,7 +143,8 @@ def run_case(case: dict, n: int, out: Path) -> dict:
         dest.write_text(json.dumps(run, indent=1))
         chk = subprocess.run(
             [sys.executable, str(case["dir"] / "check.py"), str(work), str(dest)],
-            env=os.environ | {"PYTHONPATH": os.pathsep.join(filter(None, [str(EVAL_KIT), os.environ.get("PYTHONPATH")]))},
+            env=os.environ
+            | {"PYTHONPATH": os.pathsep.join(filter(None, [str(EVAL_KIT), os.environ.get("PYTHONPATH")]))},
             capture_output=True,
             text=True,
             errors="replace",

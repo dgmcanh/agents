@@ -1,6 +1,6 @@
 # Doc rules — self
 
-**Read [../../writing/docs/doc-rules.md](../../writing/docs/doc-rules.md) first — it is the rulebook.** One purpose per doc, facts only, Plain English, layout, reference direction, topic layout, the registers, findings freshness, links, open questions, sync state, number prefixes, draft docs and moving docs all live there. This page holds only what is this workspace's own, and it wins where the two differ.
+**Read `~/.handbook/parts/writing/docs/doc-rules.md` first — it is the rulebook.** One purpose per doc, facts only, Plain English, layout, reference direction, topic layout, the registers, findings freshness, links, open questions, sync state, number prefixes, draft docs and moving docs all live there. This page holds only what is this workspace's own, and it wins where the two differ.
 
 ## What is upstream here
 

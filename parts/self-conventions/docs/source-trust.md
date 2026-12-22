@@ -3,7 +3,7 @@ type: Agent Rulebook
 ---
 # Source trust order
 
-This page is the order an agent trusts sources in when they disagree: the order for what a rule or a domain fact is, the order for what the system does, and the tie-breaks. [confidence.md](../../done-gate/docs/confidence.md) takes the owning source of a claim from this order.
+This page is the order an agent trusts sources in when they disagree: the order for what a rule or a domain fact is, the order for what the system does, and the tie-breaks. `~/.handbook/parts/done-gate/docs/confidence.md` takes the owning source of a claim from this order.
 
 ## What a rule is
 

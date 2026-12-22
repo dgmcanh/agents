@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import uuid
 
@@ -186,8 +187,14 @@ class PyTargets(unittest.TestCase):
         # sub(p, ...) passed p back to itself: each call was a branch, 600 s of hook per heredoc
         self_ref = "def sub(p, a):\n    open(p, 'w').write(a)\np = 'x.md'\n" + "sub(p, 'a')\n" * 40
         self.assertEqual(self.targets(self_ref), {"x.md"})
-        cycle = "a = 'x.md'\na = b\nb = a\nopen(a, 'w')\n" + "b = a\n" * 40
+        cycle = "a = b = 'x.md'\nwhile c:\n    a = b\n    b = a\n    open(a, 'w')\n" + "    b = a\n" * 40
         self.assertEqual(self.targets(cycle), {"x.md"})
+
+    def test_a_long_script_of_reused_names_resolves_in_time(self):
+        calls = "".join(f"p = q / 'a{n}'\nq = p / 'b{n}'\nsub(p, q)\nsub(q, p)\n" for n in range(500))
+        started = time.monotonic()
+        self.targets("def sub(p, q):\n    open(p, 'w')\n    sub(q / 'c', p)\nq = r\n" + calls)
+        self.assertLess(time.monotonic() - started, 2)
 
     def test_a_name_with_no_known_value_stays_unknown(self):
         self.assertEqual(self.targets("x = x\nopen(x, 'w')"), {None})

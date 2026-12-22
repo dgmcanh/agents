@@ -3,7 +3,7 @@ type: Agent Rulebook
 ---
 # Definition of Done
 
-This page is the stop point of every unit an agent hands over: a unit is done when its section holds. `.claude/parts/done-gate/hooks/dod-gate.py` enforces it at a branch's first push, at a pull request's create, ready, and body or title edit, at a `reviewer` or `tester` spawn, and when a turn edits code and claims done without a check. A workspace adds items, never removes one.
+This page is the stop point of every unit an agent hands over: a unit is done when its section holds. `~/.handbook/parts/done-gate/hooks/dod-gate.py` enforces it at a branch's first push, at a pull request's create, ready, and body or title edit, at a `reviewer` or `tester` spawn, and when a turn edits code and claims done without a check. A workspace adds items, never removes one.
 
 Every unit that changes something is an item on the work board (its register rule says which units those are); its status moves with the unit, and the board's own check passes at every hand-over. Meet every item yourself. The second prover and the reviewer are never the builder: each is a fresh subagent (the `tester` and `reviewer` role cards), never a fork. At size S one fresh subagent may do both; above S they are separate agents. A PR review needs neither, and neither does a fix to agent tooling made during one: the review is the independent check, and the builder's own recorded run proves the fix. An item that names a spec or a case table applies only where the topic has one. Report only the items not met, one line each; the person is asked only for a permission or an action that leaves the machine.
 
@@ -33,7 +33,7 @@ Every unit that changes something is an item on the work board (its register rul
 ## A doc or spec edit
 
 - Every status cell and every board item matches a result that says the same; an item whose cases all pass moves off `in review`.
-- Every claim was checked this session and meets its bar in `.claude/parts/done-gate/docs/confidence.md`; a claim you cannot raise to its bar stays out and the reply names it unconfirmed. The `writing` skill holds, the index is updated, inbound links resolve.
+- Every claim was checked this session and meets its bar in `~/.handbook/parts/done-gate/docs/confidence.md`; a claim you cannot raise to its bar stays out and the reply names it unconfirmed. The `writing` skill holds, the index is updated, inbound links resolve.
 - A scripted rewrite copies the file first, never writes what it reads in one expression, and keeps every table cell.
 
 ## Anything that leaves the machine
@@ -42,7 +42,7 @@ A push, a pull request, a transition or a ticket in the ticket tracker, a page, 
 
 - Its units meet their sections, the gate has run, and it holds only your own work.
 - The person said yes to this action and its target, or the workspace's rules hand it to agents. A ticket transition is one the workspace allows an agent, never a merge, and a close only where the workspace hands it to agents.
-- No local path, no secret, no claim below its bar in `.claude/parts/done-gate/docs/confidence.md`, written for someone with only the remote. A line another agent supplied is unconfirmed until you read its evidence or re-ran it; a line from memory, until you re-checked it at its source.
+- No local path, no secret, no claim below its bar in `~/.handbook/parts/done-gate/docs/confidence.md`, written for someone with only the remote. A line another agent supplied is unconfirmed until you read its evidence or re-ran it; a line from memory, until you re-checked it at its source.
 
 ## A finished job or a handover
 

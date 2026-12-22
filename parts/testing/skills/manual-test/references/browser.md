@@ -68,15 +68,15 @@ Credentials on the command line land in shell history. For anything not a local 
 
 ## Unpacked MV3 extensions
 
-Load the extension at launch through `--args`, never through agent-browser's own `--extension` flag, then attach `.claude/parts/testing/skills/manual-test/scripts/cdp.mjs` to the same browser for what only CDP can do: reading back the id the browser gave a dist, and a real toolbar-icon click.
+Load the extension at launch through `--args`, never through agent-browser's own `--extension` flag, then attach `~/.handbook/parts/testing/skills/manual-test/scripts/cdp.mjs` to the same browser for what only CDP can do: reading back the id the browser gave a dist, and a real toolbar-icon click.
 
 ```bash
 S=$(agent-browser session id --scope worktree --prefix ext)
 agent-browser --session "$S" --args "--load-extension=$DIST,--disable-extensions-except=$DIST" open about:blank
 PORT=$(agent-browser --session "$S" get cdp-url | sed 's|.*127.0.0.1:\([0-9]*\)/.*|\1|')
 
-node .claude/parts/testing/skills/manual-test/scripts/cdp.mjs $PORT extid "$DIST"      # EXT_ID=... , read back from the browser
-node .claude/parts/testing/skills/manual-test/scripts/cdp.mjs $PORT action $EXT_ID     # real toolbar click; prints the popup's targetId
+node ~/.handbook/parts/testing/skills/manual-test/scripts/cdp.mjs $PORT extid "$DIST"      # EXT_ID=... , read back from the browser
+node ~/.handbook/parts/testing/skills/manual-test/scripts/cdp.mjs $PORT action $EXT_ID     # real toolbar click; prints the popup's targetId
 ```
 
 Every step verified working headless against agent-browser's Chrome 152. Never recompute an extension id locally: a manifest that pins a `key` gets an id derived from that key, one without gets a hash of its absolute dist path, so any formula is wrong half the time.

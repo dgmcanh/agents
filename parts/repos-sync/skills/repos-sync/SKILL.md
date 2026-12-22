@@ -11,7 +11,7 @@ argument-hint: "[pr-url ...]"
 # Sync the repos, then update the pull requests
 
 ```bash
-S=.claude/parts/repos-sync/scripts/repos-sync
+S=~/.handbook/parts/repos-sync/scripts/repos-sync
 uv run "$S"/repos_sync.py                                # sync, then every open PR you opened
 uv run "$S"/repos_sync.py run <pr-url> [<pr-url> ...]    # sync, then only those PRs
 uv run "$S"/repos_sync.py sync                           # phase 1 alone

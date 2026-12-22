@@ -52,7 +52,7 @@ A request that restates what Claude Code or the model already does is `exists`, 
 
 ## 3. Pick the kind and the part
 
-- **The source** is the "Where a new rule goes" test in `.claude/parts/harness/rules/harness.md`: the `agents` source for what every workspace shares, the workspace's own source for the rest.
+- **The source** is the "Where a new rule goes" test in `~/.handbook/parts/harness/rules/harness.md`: the `agents` source for what every workspace shares, the workspace's own source for the rest.
 - **The part** is the one whose job the change is, by `handbook list`. A job no part owns gets one: `handbook new <part> --source <name>`, with `--scope user` for a job of the user scope, then `handbook on <part>` in each scope that wants it.
 - **The kind** follows `references/rules-for-agents.md` of the `writing` skill.
 - **Ask the user only for a fork with a trade-off they own**: two homes that change who loads the rule, or a gate that would refuse calls they make today. Otherwise the request is the yes.
@@ -62,7 +62,7 @@ A request that restates what Claude Code or the model already does is `exists`, 
 Load the `writing` skill and follow `references/rules-for-agents.md`. Write in the part's source folder, the `dir` that `handbook show <part> --json` prints, never under `.claude/parts`, which is Handbook's output and its edit gate refuses; add each new entry with `handbook add`. Then:
 
 - **`handbook check`** exits 0. It checks the manifest, the needs, the mentions, the collisions and the links.
-- **A skill**: `python3.14 .claude/parts/harness/hooks/skill-lint.py --all <the part's skills folder>` exits 0.
+- **A skill**: `python3.14 ~/.handbook/parts/harness/hooks/skill-lint.py --all <the part's skills folder>` exits 0.
 - **A hook**: a test beside the others in the part's `hooks/tests/`. The part's one `test` command must run it: `handbook add <part> test` replaces that command, so give it the old one and the new file, `handbook add <part> test '<old command> && sh hooks/tests/<new test>'`. `handbook test <part>` then prints `test <part>: passed`, which means only that the command exited 0.
 - **`handbook apply`** in every scope that has the part on; `handbook workspaces` lists them. A change Handbook holds for the person, such as a new permission, or any settings write at the user scope, is the person's `handbook approve <id>`: hand them that line.
 - **A file a cut, a merge or a move takes away**, such as a hook's script or a skill's folder, is never deleted or moved away by an agent: a move copies it, and the old file's delete is owed to the person, after any approve its change waits for. Handbook writes each path its own way per scope, and a scope whose apply held a change or left the part out still runs the old file, so an agent cannot prove nothing runs it.
@@ -71,9 +71,9 @@ Load the `writing` skill and follow `references/rules-for-agents.md`. Write in t
 
 ## 5. Prove it
 
-- `handbook check --load` in the workspace: each new or changed skill and rule is loaded. Then, since that check runs on haiku, whose smaller window shrinks the skill listing, `uv run .claude/parts/harness/scripts/harness-learn/mine.py listing 1` after the next session on the workspace's own model: each changed skill keeps its description, and the listing stays inside its budget.
-- A rule you added, changed or cut gets the live before-and-after runs of `.claude/parts/harness/docs/claude-code/test-a-rule-live.md`.
-- A hook gets its own test, then one real call that it refuses and one it passes. An edit to a part's hook is live in every session at once, through the `~/.handbook/parts` links, so a gate under edit judges its own reviewer's Bash calls: the review brief puts probe commands in a script file the reviewer runs. A brief for a gate that parses shell sets its bar up front: a finding blocks only when the old code refused a command an agent would plausibly write and the new code lets it through, and a reviewer lists an input built to break the parser apart, since no regex matches bash on every such input. The brief runs every fuzz or generated-input probe under `uv run .claude/parts/harness/scripts/memcap.py 2048 -- <cmd>`: macOS bounds no process's memory, and one exponential input once grew a fuzz to 80 GB.
+- `handbook check --load` in the workspace: each new or changed skill and rule is loaded. Then, since that check runs on haiku, whose smaller window shrinks the skill listing, `uv run ~/.handbook/parts/harness/scripts/harness-learn/mine.py listing 1` after the next session on the workspace's own model: each changed skill keeps its description, and the listing stays inside its budget.
+- A rule you added, changed or cut gets the live before-and-after runs of `~/.handbook/parts/harness/docs/claude-code/test-a-rule-live.md`.
+- A hook gets its own test, then one real call that it refuses and one it passes. An edit to a part's hook is live in every session at once, through the `~/.handbook/parts` links, so a gate under edit judges its own reviewer's Bash calls: the review brief puts probe commands in a script file the reviewer runs. A brief for a gate that parses shell sets its bar up front: a finding blocks only when the old code refused a command an agent would plausibly write and the new code lets it through, and a reviewer lists an input built to break the parser apart, since no regex matches bash on every such input. The brief runs every fuzz or generated-input probe under `uv run ~/.handbook/parts/harness/scripts/memcap.py 2048 -- <cmd>`: macOS bounds no process's memory, and one exponential input once grew a fuzz to 80 GB.
 
 ## 6. Commit and reply
 

@@ -19,7 +19,7 @@ Build the page on the house style below.
 
 ## The house style
 
-Every page starts here, per the house-style rule in `.claude/parts/writing/rules/artifact.md`.
+Every page starts here, per the house-style rule in `~/.handbook/parts/writing/rules/artifact.md`.
 
 - **Copy `assets/starter.html` to the page's path and fill in its body.** It holds the shadcn neutral theme in light and dark, the system font for every role with no web font, shadcn/typeset with the `typeset-docs` preset, the page frame (index, cards, badges, alerts, tabs) and the display controls.
 - **Put prose inside `<article class="typeset typeset-docs">`, with no classes on its elements.** The wrapper styles the headings, paragraphs, lists, tables, code and blockquotes.
@@ -85,7 +85,7 @@ A page that teaches end users or ops to use a feature shows the feature as it is
 A plan page is quoted back at people. These rules keep it honest.
 
 - **No progress chip on a plan.** Never a badge or line saying a plan or an item is unbuilt — `Plan, nothing built`, `not started`, `design, not built`, `No pull requests yet`. A plan is unbuilt by definition. Once work lands, the pull-request links in the masthead say so.
-- **The counting rule in `.claude/parts/writing/docs/doc-rules.md` covers stat tiles too**: never `3 of 8` or `0 routes`; name the things instead.
+- **The counting rule in `~/.handbook/parts/writing/docs/doc-rules.md` covers stat tiles too**: never `3 of 8` or `0 routes`; name the things instead.
 - **Numbers carry their provenance.** "Measured on a 10,141-document corpus, four consecutive runs" rather than "no writes are lost". Where a figure came from one environment, say which, so a reader compares against their own rather than adopting yours.
 
 ## Write it for any environment
@@ -100,7 +100,7 @@ A plan page is quoted back at people. These rules keep it honest.
 Reading the markup does not tell you whether the page is right. Render it headless and look.
 
 ```bash
-node .claude/parts/writing/skills/artifact-write/scripts/audit-artifact.mjs <file.html> [outDir]
+node ~/.handbook/parts/writing/skills/artifact-write/scripts/audit-artifact.mjs <file.html> [outDir]
 ```
 
 It drives `agent-browser`, which must be on `PATH`; the `manual-test` skill's `references/browser.md` holds the setup. It reports: page errors, text overlapping a box, text outside its `viewBox`, whether the body scrolls sideways, and counts of the elements you expect. It screenshots the first of each repeated block so you can look at one rather than all.

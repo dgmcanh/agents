@@ -28,7 +28,7 @@ A hunt takes one target and ends with an issue list where every row was run or t
 
 ## The phases
 
-Each phase writes its files before the next starts. `references/records.md` has every file and its columns. `H` below is `uv run .claude/parts/testing/skills/bug-hunt/scripts/hunt_ledger.py`.
+Each phase writes its files before the next starts. `references/records.md` has every file and its columns. `H` below is `uv run ~/.handbook/parts/testing/skills/bug-hunt/scripts/hunt_ledger.py`.
 
 ### 0. Frame
 

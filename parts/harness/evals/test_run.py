@@ -88,6 +88,19 @@ class RunTest(unittest.TestCase):
         self.assertEqual([t["name"] for t in run["tools"]], ["Edit"])
         self.assertEqual(run["status"], ["M\ta.txt", "A\tnew.txt"])
 
+    def test_a_session_reads_the_case_s_copy_of_a_part_never_the_live_one(self):
+        (self.tmp / "rules.md").write_text("read ~/.handbook/parts/p/docs/d.md\n")
+        setup = "mkdir -p .claude/parts/p && echo 'see ~/.handbook/parts/p/x.md' > .claude/parts/p/d.md\n"
+        d = self.case("copy", "edit", setup=setup)
+        (d / "check.py").write_text(
+            "import pathlib, sys\nt = (pathlib.Path(sys.argv[1]) / '.claude/parts/p/d.md').read_text()\n"
+            "print(t)\nsys.exit(t != 'see .claude/parts/p/x.md\\n')\n"
+        )
+        p = self.run_py("cases", str(d), "--out", str(self.tmp / "out"), "--runs", "1")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        run = json.loads((self.tmp / "out" / "copy" / "1.json").read_text())
+        self.assertEqual(run["reply"], "read .claude/parts/p/docs/d.md\n")
+
     def test_work_the_session_committed_still_counts_as_its_change(self):
         self.case("committed", "edit and commit")
         p = self.run_py("cases", str(self.tmp / "cases"), "--out", str(self.tmp / "out"), "--runs", "1")
