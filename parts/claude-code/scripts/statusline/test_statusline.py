@@ -205,6 +205,18 @@ class Forecast(unittest.TestCase):
         week = {"used_percentage": 40, "resets_at": NOW + 3.5 * DAY}
         self.assertIs(statusline.remember(self.saved, {}, week, NOW), self.saved)
 
+    def test_a_session_from_before_a_reset_without_a_5_hour_window_changes_nothing(self):
+        self.see(70, 3.5)
+        self.see(1, 3.5)
+        week = {"used_percentage": 70, "resets_at": NOW + 3.5 * DAY}
+        self.assertIs(statusline.remember(self.saved, {}, week, NOW), self.saved)
+
+    def test_an_earlier_reset_still_to_come_is_another_accounts_week(self):
+        # saved by an idle session of the account that was signed in before
+        self.see(90, 6)
+        self.see(6, 2)
+        self.assertEqual((self.saved["seven_day"], self.saved["seven_day_before"]), (6, None))
+
     def test_a_week_nobody_saw_never_counts_as_a_week_without_use(self):
         # 20% on day one after two weeks away is 20% a day
         self.see(50, -8, at=-9)
@@ -239,6 +251,51 @@ class Forecast(unittest.TestCase):
         self.offer(-7, 0)
         self.see(35, 0, at=-0.1)
         self.assertForecast(70, None)
+
+
+class Offers(unittest.TestCase):
+    """The tags of this account's announced offers, during the offer of December 2026 unless a case says otherwise."""
+
+    DURING = 1797900000
+
+    def tags(self, notice=statusline.OFFER_NOTICE, grant=statusline.RESET_GRANT, record=None, now=DURING):
+        flags = {"tengu_rate_limit_promo_notices": [{"bar": "seven_day", "text": notice}] if notice else []}
+        flags["tengu_goofy_hippo"] = {"grantId": grant} if grant else {}
+        return statusline.offers({"cachedFeatureFlags": flags}, record or {}, now)
+
+    def test_an_offer_with_its_limit_reset_unused(self):
+        self.assertEqual(self.tags(), ["2x", "free reset"])
+
+    def test_an_account_without_the_notice_has_no_offer(self):
+        self.assertEqual(self.tags(notice=None, grant=None), [])
+
+    def test_a_limit_reset_seen_during_the_offer_is_used_even_in_a_later_week(self):
+        five, day = {"used_percentage": 1, "resets_at": self.DURING + 3600}, self.DURING + DAY
+        record = statusline.remember({}, five, {"used_percentage": 70, "resets_at": day}, self.DURING)
+        record = statusline.remember(record, five, {"used_percentage": 0, "resets_at": day}, self.DURING)
+        record = statusline.remember(record, five, {"used_percentage": 1, "resets_at": day + 7 * DAY}, day + 60)
+        self.assertEqual(self.tags(record=record, now=day + 60), ["2x"])
+
+    def test_the_limit_reset_lapses_before_the_offer_ends(self):
+        # 2026-12-24 23:59 PT, then 2027-01-03 16:00 PT
+        self.assertEqual(self.tags(now=1798185539), ["2x", "free reset"])
+        self.assertEqual(self.tags(now=1798185540), ["2x"])
+        self.assertEqual(self.tags(now=1799020799), ["2x"])
+        self.assertEqual(self.tags(now=1799020800), [])
+
+    def test_an_unknown_notice_or_reset_is_a_new_offer(self):
+        self.assertEqual(self.tags(notice="3x usage in March", grant=None), ["new offer"])
+        self.assertEqual(self.tags(notice=None, grant="full-reset-2703"), ["new offer"])
+
+    def test_a_changed_or_missing_store_gives_no_tag_and_no_crash(self):
+        for flags in (None, [], "x", {"tengu_rate_limit_promo_notices": "x", "tengu_goofy_hippo": [1]}):
+            with self.subTest(flags):
+                self.assertEqual(statusline.offers({"cachedFeatureFlags": flags}, {}, self.DURING), [])
+        for value in (None, "", 5, [], ["a"], {"en": "a"}):
+            with self.subTest(value):
+                odd = {"tengu_rate_limit_promo_notices": [None, {}, {"text": value}]}
+                odd["tengu_goofy_hippo"] = {"grantId": value}
+                self.assertEqual(statusline.offers({"cachedFeatureFlags": odd}, {}, self.DURING), [])
 
 
 if __name__ == "__main__":

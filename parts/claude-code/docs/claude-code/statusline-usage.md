@@ -49,15 +49,16 @@ Each render with a 5-hour figure saves the account's limits to `<config dir>/sta
 | `seven_day`, `seven_resets_at` | The weekly use and its reset |
 | `seven_day_before` | All the use of the week before, `null` when it was never seen |
 | `seven_day_cleared` | Use of this week that a limit reset took off the meter |
+| `cleared_at` | When the last limit reset was seen, kept across weeks |
 | `at` | When the file was written |
 | `account` | The id of the signed-in account; the record starts afresh when another one signs in |
 
 A session that sat idle still holds the limits of its last answer. A reading is taken as older, and not saved, in these cases:
 
-- Its week or its 5-hour window ended before the saved one.
+- Its week has ended, or its 5-hour window ends before the saved one.
 - Its weekly use is lower and it has no 5-hour window left.
 - It is in the same 5-hour window with a weekly use up to 10 points lower, or with the same weekly use and a lower 5-hour use.
-- The limits were reset this week, and its weekly use is 10 points or more higher inside the same 5-hour window.
+- The limits were reset this week, and its weekly use is 10 points or more higher in the same 5-hour window or with none left.
 
 Such a session shows the saved weekly use instead of its own.
 
@@ -69,6 +70,20 @@ Such a session shows the saved weekly use instead of its own.
 - **A limit reset in the middle of a week** clears the use and keeps the reset time. A drop of 10 points or more is read as one, and the cleared use still counts in the pace.
 
 The pace was chosen by a backtest on 2026-12-22, over a month of use on one machine. It missed the use left by 3 to 6 points in the last 2 days of a week, by 10 to 16 on days 3 to 5, and by 11 to 30 on the first 2 days. The use so far alone, the last 24 hours, the last 3 days and a repeat of last week were each worse in at least one of those spans.
+
+## Offers
+
+Tags after the `7d` bar tell of the offers announced to the account:
+
+| Tag | Means |
+| --- | --- |
+| `2x` | The known offer is running, and the account has its notice |
+| `free reset` | The offer's one-time limit reset is not used yet, and its deadline has not passed |
+| `new offer` | The account has a notice or a limit reset that the script does not know |
+
+- **The source is undocumented.** Claude Code caches the notices in `cachedFeatureFlags` of the account's `.claude.json`: `tengu_rate_limit_promo_notices` holds the text and `tengu_goofy_hippo.grantId` names the limit reset. No documented field, event or feed carries them. An update that renames a flag makes the tags disappear; the forecast never reads them.
+- **A used limit reset is worked out**, as nothing on the machine says so: the weekly use dropped by 10 points or more since the offer began (`cleared_at` in the saved limits). One used below 10% is missed, and the tag then stays until the deadline.
+- **On `new offer`**, read its terms, then set `HALF_RATE`, `OFFER_NOTICE`, `RESET_GRANT` and `RESET_LAPSES` in the script.
 
 ## Limits of the forecast
 

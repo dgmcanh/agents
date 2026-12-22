@@ -15,6 +15,9 @@ DIM, RESET = "\033[2m", "\033[0m"
 DAY, WEEK = 86400, 7 * 86400
 # when use counts half toward the limits, from support.claude.com article 19096155; the status JSON never says so
 HALF_RATE = ((1797879600, 1799020800),)
+# that offer as Claude Code's own flag cache names it, undocumented: a renamed flag only costs the tags
+OFFER_NOTICE = "Up to 2x usage until Jan 3, 4pm PT · Terms apply: clau.de/2x-terms"
+RESET_GRANT, RESET_LAPSES = "full-reset-2612", 1798185540
 # a 5-hour window holds about 5% of a week, so a bigger jump inside one is a limit reset and not an older reading
 JUMP = 10
 
@@ -60,25 +63,50 @@ def remember(saved, five, week, now):
     used, reset = week.get("used_percentage"), week.get("resets_at")
     held, held_reset = saved.get("seven_day"), saved.get("seven_resets_at")
     before, cleared = saved.get("seven_day_before"), saved.get("seven_day_cleared") or 0
+    cleared_at = saved.get("cleared_at")
     if used is None or not reset:
         used, reset = held, held_reset
     elif held is not None and held_reset:
         window, held_window = five.get("resets_at") or 0, saved.get("five_resets_at") or 0
         lower_five = (five.get("used_percentage") or 0) < (saved.get("five_hour") or 0)
         if reset - held_reset < -DAY:
-            return saved
-        if reset - held_reset >= DAY:
+            if reset <= now:
+                return saved
+            # an earlier reset still to come is another account's week
+            before, cleared, cleared_at = None, 0, None
+        elif reset - held_reset >= DAY:
             before, cleared = held + cleared if reset - held_reset < 8 * DAY else None, 0
         elif 0 < window < held_window or (not window and used < held):
             return saved
-        elif window == held_window and (0 < held - used < JUMP or (cleared and used - held >= JUMP)):
+        elif window in (0, held_window) and cleared and used - held >= JUMP:
+            return saved
+        elif window == held_window and 0 < held - used < JUMP:
             return saved
         elif window == held_window and used == held and lower_five:
             return saved
         elif held - used >= JUMP:
-            cleared += held - used
+            cleared, cleared_at = cleared + held - used, now
     record = {"five_hour": five.get("used_percentage"), "five_resets_at": five.get("resets_at"), "seven_day": used}
-    return record | {"seven_resets_at": reset, "seven_day_before": before, "seven_day_cleared": cleared, "at": now}
+    record |= {"seven_resets_at": reset, "seven_day_before": before, "seven_day_cleared": cleared}
+    return record | {"cleared_at": cleared_at, "at": now}
+
+
+def offers(settings, record, now):
+    """The tags of the offers announced to the account, from the flags Claude Code caches in its .claude.json."""
+    flags = settings.get("cachedFeatureFlags")
+    flags = flags if isinstance(flags, dict) else {}
+    notices, grant = flags.get("tengu_rate_limit_promo_notices"), flags.get("tengu_goofy_hippo")
+    notices = [n.get("text") for n in notices if isinstance(n, dict)] if isinstance(notices, list) else []
+    grant = grant.get("grantId") if isinstance(grant, dict) else None
+    notices = {n for n in notices if isinstance(n, str) and n}
+    grant = grant if isinstance(grant, str) and grant else None
+    start, end = HALF_RATE[-1]
+    tags = ["2x"] if OFFER_NOTICE in notices and start <= now < end else []
+    if grant == RESET_GRANT and start <= now < RESET_LAPSES and (record.get("cleared_at") or 0) < start:
+        tags.append("free reset")
+    if notices - {OFFER_NOTICE} or grant not in (RESET_GRANT, None):
+        tags.append("new offer")
+    return tags
 
 
 def metered(start, end):
@@ -167,9 +195,10 @@ def main():
         config / ".claude.json" if "CLAUDE_CONFIG_DIR" in os.environ else pathlib.Path.home() / ".claude.json"
     )
     try:
-        account = json.loads(account_file.read_text()).get("oauthAccount") or {}
+        settings = json.loads(account_file.read_text())
     except OSError, ValueError:
-        account = {}
+        settings = {}
+    account = settings.get("oauthAccount") or {}
     saved, signed_in = load(config), account.get("accountUuid")
     if signed_in and saved.get("account") not in (None, signed_in):
         saved = {}
@@ -186,6 +215,8 @@ def main():
         out.append(segment("5h", five_pct, five.get("resets_at"), now))
     if week_pct is not None:
         out.append(segment("7d", record["seven_day"], record["seven_resets_at"], now, forecast(config, record, now)))
+        if tags := offers(settings, record, now):
+            out.append(f" \033[36m{' · '.join(tags)}{RESET}")
     if account.get("emailAddress"):
         out.append(f" {DIM}| {account['emailAddress']} ({account.get('organizationName') or 'personal'}){RESET}")
     sys.stdout.write("".join(out))
