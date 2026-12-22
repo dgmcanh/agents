@@ -66,6 +66,8 @@ class RunText(unittest.TestCase):
             ("ls;# see <<EOF\nrm x\n" + NOTE.replace("'", ""), True),
             *((NOTE + f"\n{c}", True) for c in RUNS_THE_FILE),
             *((NOTE + f"\n{c}", False) for c in RUNS_NOTHING_WRITTEN),
+            ('F=$(mktemp); cat > "$F" <<\'EOF\'\nrm x\nEOF\nchmod +x "$F"; "$F"', True),
+            ('F=$(mktemp); cat > "$F" <<\'EOF\'\nrm x\nEOF\ncat "$F"', False),
             ("cat > \"$(pwd)/n.md\" <<'EOF'\nrm x\nEOF", False),
             ("cat > ${D}/n.md <<'EOF'\nrm x\nEOF", False),
             ("git commit -m \"$(cat <<'EOF'\nrm x\nEOF\n)\"", False),

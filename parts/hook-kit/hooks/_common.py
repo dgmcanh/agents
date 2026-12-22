@@ -413,7 +413,9 @@ def _runs_text(live):
     if any(os.path.basename(w) in _RUNNERS or _GIT_HOOK.search(w) for ws in [*_split(text), *simple] for w in ws):
         return True
     written = {os.path.basename(a or b) for a, b in TARGETS.findall(text)}
-    return any(ws[0] in _FILE_RUNNERS or ("/" in ws[0] and os.path.basename(ws[0]) in written) for ws in simple)
+    return any(
+        ws[0] in _FILE_RUNNERS or (re.search(r"/|^\$", ws[0]) and os.path.basename(ws[0]) in written) for ws in simple
+    )
 
 
 def run_text(command):
