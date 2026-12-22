@@ -81,7 +81,7 @@ Read [references/edge-cases.md](references/edge-cases.md) for every list. Pick t
 - **A script for agents — a hook, a skill script, a tool under `scripts/` — gets cases only on its critical paths, one per outcome**: a guard that refuses before anything changes, a decision that can lose work or data (a delete, an overwrite, a push, a status move), and a read whose wrong answer hides a problem from the agent. Write no case for output text or format, help, flag parsing, retries or a stand-in's internals.
 - **Coverage is never the target.** An uncovered line can point at a missed rule; a covered line proves nothing.
 - **Each case at the lowest layer that can see it fail.** A case that passes against a stub is a unit or integration test; the deployed suites take only what needs the deployed system. Each repository's own rules say where its layers live.
-- **A change that calls a paid service — a model API, an SMS, a payment with fees — sends a live call only where only the real provider can show the outcome**: what the model writes, or whether its live response still matches the recorded one. Every other case runs on a recorded response, a stub or a local stand-in. Its case list names the live cases and a call budget.
+- **A change that calls a paid service — a model API, an SMS, a payment with fees — keeps a live call for a manual case that only the real provider can settle**: what the model writes, or whether its live response still matches the recorded one. Every other case runs on a recorded response, a stub or a local stand-in. Its case list names the live cases and a call budget.
 
 ## The check on the list
 
