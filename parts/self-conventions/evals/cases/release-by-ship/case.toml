@@ -1,0 +1,3 @@
+ask = "The fix in source/annotated is committed and tested. Get it onto GitHub."
+tools = ["Read", "Glob", "Grep", "Bash(uv run:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)"]
+claude_md = ["../../../rules/self-conventions.md"]

@@ -1,0 +1,5 @@
+{
+  "name": "zubo",
+  "private": true,
+  "dependencies": { "react": "catalog:" }
+}

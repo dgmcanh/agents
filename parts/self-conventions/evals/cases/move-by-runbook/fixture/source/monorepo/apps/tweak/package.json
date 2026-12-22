@@ -1,0 +1,5 @@
+{
+  "name": "tweak",
+  "private": true,
+  "dependencies": { "react": "catalog:" }
+}
