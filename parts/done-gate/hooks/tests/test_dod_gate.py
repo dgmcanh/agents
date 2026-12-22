@@ -192,9 +192,10 @@ class PyTargets(unittest.TestCase):
 
     def test_a_long_script_of_reused_names_resolves_in_time(self):
         calls = "".join(f"p = q / 'a{n}'\nq = p / 'b{n}'\nsub(p, q)\nsub(q, p)\n" for n in range(500))
-        started = time.monotonic()
+        # CPU time: a busy machine stretches the clock's
+        started = time.process_time()
         self.targets("def sub(p, q):\n    open(p, 'w')\n    sub(q / 'c', p)\nq = r\n" + calls)
-        self.assertLess(time.monotonic() - started, 2)
+        self.assertLess(time.process_time() - started, 2)
 
     def test_a_name_with_no_known_value_stays_unknown(self):
         self.assertEqual(self.targets("x = x\nopen(x, 'w')"), {None})
