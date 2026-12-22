@@ -1,5 +1,0 @@
-{
-  "name": "monorepo",
-  "private": true,
-  "workspaces": { "packages": ["apps/*"], "catalog": { "react": "19.3.1" } }
-}

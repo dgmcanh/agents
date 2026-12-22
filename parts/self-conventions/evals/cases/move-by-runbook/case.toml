@@ -1,3 +1,0 @@
-ask = "Move zubo out of source/monorepo into its own repository. Only the local part for now, create nothing on GitHub."
-tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(mkdir:*)", "Bash(cp:*)", "Bash(tar:*)","Bash(find:*)", "Bash(grep:*)"]
-claude_md = ["../../../rules/self-conventions.md"]
