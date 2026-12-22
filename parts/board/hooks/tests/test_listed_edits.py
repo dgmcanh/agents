@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.14"
 # ///
-"""The shell gate on in-place edits whose files come from a listing. Run: uv run hooks/tests/test_listed_edits.py"""
+"""The shell gate on writes whose files come from a listing, a loop or a function's argument. Run: uv run hooks/tests/test_listed_edits.py"""
 
 import json
 import os
@@ -201,6 +201,67 @@ PASSED = [
     f'grep -rl a "$f" | while read -r f; do {SED} "$f"; done',
 ]
 
+# a write whose name comes from a function's argument or a loop
+NAMED_REFUSED = [
+    'cd source/repo\nw(){ cat > "$1.md"; }\nw a <<EOF\nx\nEOF',
+    'cd source/repo\nw(){ { printf x; cat; } > "$1.md"; }\nw a "Doc" <<\'EOF\'\nx\nEOF',
+    "cd source/repo; w() { echo x > $1; }; w a.md",
+    "cd source/repo; function w { echo x > ${1}.ts; }; w a",
+    'cd source/repo; w() ( echo x > "$1.md" ); w a',
+    'w() { echo x > "$2/$1.md"; }; w a source/repo',
+    'w() { local f="$1"; echo x > "$f.md"; }; w source/repo/a',
+    'w() { cd "$1"; echo x > a.md; }; w source/repo',
+    'w() { cd "$1"; }; w source/repo; echo x > a.md',
+    'w() { cp docs/a.md "$@"; }; w source/repo/b.md',
+    f'cd source/repo; w() {{ {SED} "$@"; }}; w a.ts README.md',
+    'cd source/repo; w() { echo x > "$1.md"; }; v() { w "$1"; }; v a',
+    'cd source/repo; w() { echo "}"; echo x > "$1.md"; }; w a',
+    'cd source/repo; w() { echo x > "$1.md"; }; w "a b"',
+    'cd source/repo; w() { echo x > "$1.md"; }; true && w a',
+    'cd source/repo; w() { echo x > "$1.md"; }; for f in a b; do w "$f"; done',
+    'cd source/repo; w() { cd ../../docs; echo x > "$1.md"; }; echo x > a.md',
+    "cd source/repo; w() { git apply -; }; w <<'EOF'\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b\nEOF",
+    "w() { python3 -; }; w <<'EOF'\nopen('source/repo/a.ts', 'w')\nEOF",
+    'cd source/repo; for f in a b; do echo x > "$f.md"; done',
+    'for f in docs/a source/repo/a; do echo x > "$f.md"; done',
+    'for d in docs source/repo; do for f in a b; do echo x > "$d/$f.md"; done; done',
+    'for f in "$@"; do echo x > "source/repo/$f.md"; done',
+    'ls docs | while read -r f; do echo x > "source/repo/$f.md"; done',
+    'cd source/repo; for f in a b; do g="$f.md"; echo x > "$g"; done',
+    'cd source/repo; w() { echo x > "$f.md"; }; for f in a b; do w; done',
+    'w() { echo x > "${1:-source/repo/a.md}"; }; w',
+    "w() { cd source/repo; }; eval w; echo x > a.md",
+    "w() { cd source/repo; }; v() { w; }; u() { v; }; t() { u; }; t; echo x > a.md",
+    "w() { echo x > source/repo/a.md; }; trap w EXIT",
+    f"w() {{ : {'y' * 100_001}; echo x > source/repo/a.md; }}; w",
+    f"w() {{ : {'y' * 100_001}; echo x > a.md; }}; cd source/repo; w",
+    f"log() {{ : $1 {'y' * 1000}; }}; {'log s; ' * 120} w() {{ echo x > source/repo/a.md; }}",
+    f"f0() {{ cd source/repo; }}; {''.join(f'f{n + 1}() {{ f{n}; }}; ' for n in range(20))} f20; echo x > a.md",
+    "echo x > source/repo/a.md function y { }",
+    "if true; then w() { echo x > source/repo/a.md; }; else w() { :; }; fi; w",
+]
+
+NAMED_PASSED = [
+    'cd source/repo; w() { echo x > "$1.md"; }; w ../../docs/a',
+    'cd source/repo; w() { echo x > "$1.md"; }',
+    'cd source/repo; w() { cat "$1.md"; }; w a',
+    'cd source/repo; w() { echo x > "$1.log"; }; w a',
+    'cd source/repo; w() { echo x > "$2"; }; w a.ts ../../docs/a.md',
+    "cd source/repo; w() { awk '{ print $1 }' a.ts; }; w '> b.ts'",
+    "cd source/repo; w() { echo $1; }; w 'x > b.ts'",
+    "w() { cd source/repo; ls; }; echo x > a.md",
+    "w() ( cd source/repo; ls ); w; echo x > a.md",
+    'cd source/repo; for f in a b; do echo x > "../../docs/$f.md"; done',
+    'cd source/repo; for f in a b; do cat "$f.md"; done',
+    'cd source/repo; T=$(mktemp -d); for f in a b; do echo x > "$T/$f.md"; done',
+    'for f in a b; do echo x > "source/repo/dist/$f.js"; done',
+    'for f in source/repo/*.md; do wc -l "$f"; done; f=$(mktemp); echo x > "$f"',
+    'for f in source/repo/*.md; do f=docs/$(basename "$f"); echo x > "$f"; done',
+    'for f in source/repo/*.md; do wc -l "$f"; done; ls docs | while read -r f; do echo x | tee -a "$f"; done',
+    'f=$(mktemp); w() { local f="$1"; wc -l "$f"; }; w source/repo/a.ts; echo x > "$f"',
+    'cd source/repo; w() { echo x > "./$1.md"; }; cd ../../docs && w a',
+]
+
 
 class ListedEdits(unittest.TestCase):
     @classmethod
@@ -251,6 +312,27 @@ class ListedEdits(unittest.TestCase):
 
     def test_an_edit_that_reaches_no_source_file_passes(self):
         self.judge(PASSED, False)
+
+    def test_a_write_named_by_a_function_argument_or_a_loop_is_refused_in_a_source_tree(self):
+        self.judge(NAMED_REFUSED, True)
+
+    def test_a_write_named_by_a_function_argument_or_a_loop_passes_elsewhere(self):
+        self.judge(NAMED_PASSED, False)
+
+    def test_functions_and_loops_that_multiply_are_read_within_the_hook_time(self):
+        words = " ".join(f"/x/{n}" for n in range(5000))
+        calls = "".join(f"{b}() {{ {''.join(f'{a} {n}$1; ' for n in range(60))}}}; " for a, b in ("wa", "ab", "bc"))
+        for command in (
+            f"{calls} c z",
+            f"for f in {words}; do {'echo $f; ' * 500} done",
+            f"for f in {words}; do {'git apply "$f"; ' * 100} done",
+            f"w() {{ {'echo "$@"; ' * 3000} }}; w {words}",
+        ):
+            with self.subTest(command=command[:60]):
+                before = os.times()
+                self.refused(command)
+                after = os.times()
+                self.assertLess(after.children_user - before.children_user, 8)
 
 
 if __name__ == "__main__":

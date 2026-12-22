@@ -3,6 +3,7 @@
 the other paths a Bash call writes go to `qboard gate --path`, the board's check an Edit or a Write meets as well."""
 
 import json, os, re, subprocess, sys
+from functools import cache
 from glob import glob
 from itertools import dropwhile, islice, takewhile
 from pathlib import Path
@@ -97,6 +98,16 @@ BODY = re.compile(rf"((?:[^()\"'\\]|\\.|{QUOTED}|\((?:[^()\"']|{QUOTED})*\)){{0,
 ENV = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
 # where an edit takes what it is fed: `{}`, a variable, or a listing put in place, each path after a NUL
 SLOT = re.compile(r"\{\}|\$\{?(\w+)\}?|(?:\0[^\0]+)+")
+# a function's head up to the bracket that opens its body
+FUNCTION = re.compile(r"(?:\bfunction\s+([\w.:-]+)\s*(?:\(\s*\))?|(?<![\w.:$-])([\w.:-]+)\s*\(\s*\))\s*[{(]")
+# the staged keys of what the command defines: its functions by name, every body, the known names, and the characters read by name
+FUNCTIONS, DEFINED, NAMES, SPENT = "\0functions", "\0defined", "\0names", "\0spent"
+DECLARES = {"export", "local", "readonly", "declare", "typeset"}
+LOOPS = {"while", "until"}
+# a script's functions call each other deeper than substitutions nest, so a call counts for a tenth of one
+CALL = 0.1
+NAME = re.compile(r"\$(?:(\d|[@*]|[A-Za-z_]\w*)|\{(\w+|[@*])(?::?(?:-([^}]*)|\?[^}]*))?\})")
+NAME_OR_QUOTED = re.compile(rf"\\.|{QUOTED}|{NAME.pattern}", re.S)
 
 
 def deny(reason):
@@ -123,8 +134,8 @@ def shell_paths(data):
     return sorted(p for p in out if not kit.SCRATCH.search(os.path.realpath(p)))
 
 
-def walk(kit, command, here, out, depth=0, bodies=None, staged=None):
-    """Adds the code paths a command writes to out, statement by statement, following each `cd` from folder here.
+def walk(kit, command, here, out, depth=0, bodies=None, staged=None, piped=None):
+    """Adds the code paths a command writes to out, following each `cd` from folder here, and returns the folder it ends in.
     A substitution walked inside it shares bodies, since its text holds the tags of heredocs held by the outer walk."""
     bodies = [] if bodies is None else bodies
     staged = {} if staged is None else staged
@@ -143,16 +154,34 @@ def walk(kit, command, here, out, depth=0, bodies=None, staged=None):
         pass
     # a backtick body is walked whole as a substitution, so its operators do not split this line
     safe = re.sub(r"`[^`]*`", lambda m: re.sub(r"[;&|()\n]", "_", m.group(0)), safe)
-    stack, start, orelse, prev, piped = [], 0, False, "", None
+    stack, start, orelse, prev, opened = [], 0, False, "", []
+    defined, every, names = functions(safe), staged.setdefault(DEFINED, []), staged.setdefault(NAMES, {})
+    outer = dict(names)
     for i, c in enumerate(safe + ";"):
+        if i < start:
+            continue
+        if i in defined and KEYWORDS.issuperset(text[start:i].split()):
+            # a definition runs nothing: its body is read at each call, or below when no call is seen
+            name, at, end = defined[i]
+            every.append({"text": text, "span": slice(at, end), "here": here, "read": False})
+            staged.setdefault(FUNCTIONS, {})[name] = every[-1]
+            start = end + 1
+            continue
         # `2>&1`, `&>` and `>|` keep their `&` and `|`
         near = safe[i - 1 : i] + (safe[i + 1 : i + 2] if c == "&" else "")
         if c not in ";&|\n()" or c in "&|" and ">" in near:
             continue
         # a `cd` before a lone `&` or `|` runs in its own process; one after `cd … ||` runs only when that cd failed
         lone = c in "&|" and c not in safe[i - 1 : i] + safe[i + 1 : i + 2]
-        part = text[start:i]
-        moved, start = statement(kit, part, here, out, bodies, depth, piped, staged), i + 1
+        parts, start = [text[start:i]], i + 1
+        for name in dict.fromkeys(m[1] or m[2] for m in NAME.finditer(parts[0])):
+            grown = (named(p, {name: [v]}, staged) for p in parts for v in names.get(name, ()))
+            # shortcut: a statement's first 64 readings; raise it if a loop reaches a source tree only after them
+            parts = list(dict.fromkeys(filter(None, islice(grown, 64)))) or parts
+        for part in parts:
+            moved = statement(kit, part, here, out, bodies, depth, piped, staged)
+        if re.search(r"=|\b(?:for|while|until|done|read)\b", part):
+            follow(kit, parts, names, opened)
         # a `cat` piped on hands the next statement the text a `git apply` or `patch` reads on stdin, read only then
         # a line break after `|` leaves a blank statement, which hands the piped text on to the next line
         if part.strip() or not piped:
@@ -174,6 +203,75 @@ def walk(kit, command, here, out, depth=0, bodies=None, staged=None):
             stack.append(here)
         elif c == ")" and stack:
             here = stack.pop()
+    # shortcut: 2,000,000 characters of bodies, so ones nested by the thousand end in time; raise it if a script holds more
+    spare = 2_000_000
+    # a body read here may define more
+    for f in every if not depth else []:
+        body = f["text"][f["span"]]
+        spare -= len(body)
+        if not f["read"] and spare > 0:
+            walk(kit, named(body, {}, staged) or body, f["here"], out, depth + CALL, bodies, staged)
+    if depth:
+        # what a function, a substitution or a shell string sets stays in it
+        names.clear()
+        names.update(outer)
+    return here
+
+
+def functions(safe):
+    """Each function a command defines, by the offset of its head: its name, and the start and end of its body."""
+    shut, opened = {}, {"{": [], "(": []}
+    for i, c in enumerate(safe):
+        if c in opened:
+            opened[c].append(i)
+        elif c in "})" and opened["{" if c == "}" else "("]:
+            shut[opened["{" if c == "}" else "("].pop()] = i
+    heads = [(m, m.end() - 1) for m in FUNCTION.finditer(safe) if m.end() - 1 in shut]
+    # a `( … )` body keeps its parentheses, so a `cd` in it stays in it
+    return {m.start(): (m[1] or m[2], at + (safe[at] == "{"), shut[at] + (safe[at] == "(")) for m, at in heads}
+
+
+def follow(kit, parts, names, opened):
+    """Follows one statement, given in each of its readings, into the names: a `for` or an assignment sets one; a `read`, a
+    value not known and the end of its loop drop it."""
+    lines = [list(dropwhile(lambda w: w in KEYWORDS - LOOPS, kit.shell_words(p) or [])) for p in parts]
+    words, run = lines[0], launched(lines[0])
+    values = {w: [] for w in run[1:]} if run[:1] == ["read"] else {}
+    if words[:1] == ["for"] and words[2:3] == ["in"]:
+        values[words[1]] = [w for line in lines for w in line[3:]]
+    if words and words[0] in LOOPS | {"for"}:
+        opened.append(words[1] if len(words) > 1 else "")
+    elif words[:1] == ["done"] and opened:
+        values[opened.pop()] = []
+    if not run or run[0] in DECLARES:
+        for w in (w for line in lines for w in line if ASSIGN_WORD.match(w)):
+            name, _, value = w.partition("=")
+            values.setdefault(name, []).append(value)
+    for name, found in values.items():
+        names[name] = [v for v in found if v and not re.search(r"[$`]", v)][:64]
+
+
+def named(text, names, staged):
+    """The text with each variable in names set to its words, escaped for where it stands; single-quoted text stays.
+    None once the command has too much to read by name."""
+    size = {name: sum(map(len, words)) for name, words in names.items()}
+    staged[SPENT] = staged.get(SPENT, 0) + len(text) + sum(size.get(m[1] or m[2], 0) for m in NAME.finditer(text))
+    # shortcut: 100,000 characters, so calls and loops that multiply end in time; raise it if a script needs more
+    if staged[SPENT] > 100_000:
+        return None
+
+    def put(m, special, gap):
+        words = names.get(m[1] or m[2])
+        if words is None and m[3] is not None and m[2].isdigit():
+            words = [m[3]]
+        return m[0] if words is None else gap.join(re.sub(special, r"\\\g<0>", w) for w in words)
+
+    def piece(m):
+        if m[0][0] == '"':
+            return NAME.sub(lambda n: put(n, r'["\\`]', '" "'), m[0])
+        return put(m, r"[\s\"'\\`;&|()<>#]", " ") if m[0][0] == "$" else m[0]
+
+    return NAME_OR_QUOTED.sub(piece, text)
 
 
 def command_words(kit, part):
@@ -260,30 +358,44 @@ def statement(kit, part, here, out, bodies, depth, piped=None, staged=None):
     unquoted = re.sub(r"(<<-?\s*'[^'\n]*')|'[^']*'", lambda m: m.group(1) or "''", part)
     for body in [a or b for a, b in SUBST.findall(unquoted)] if depth < 3 else []:
         walk(kit, body, here, out, depth + 1, bodies, staged)
-    now = here or UNKNOWN
+    now, after = here or UNKNOWN, here
+    typed = SUBST.sub(UNKNOWN, re.sub(r"\0\d+\0", "", held_pwd(part, now)))
+    defined = (staged or {}).get(FUNCTIONS, {})
+    call = launched(unredirected(kit, kit.shell_words(typed) or [])) if defined else []
+    if call[:1] == ["eval"]:
+        call = launched(kit.shell_words(" ".join(call[1:])) or [])
+    if call and call[0] in defined and depth < 3:
+        f, args, fed = defined[call[0]], call[1:], re.findall(r"\0(\d+)\0", part)
+        raw, names = f["text"][f["span"]], {str(n): [a] for n, a in enumerate(args, 1)}
+        body = named(raw, names | {"@": args, "*": args}, staged)
+        # with too much read by name, a body is still read once as it stands
+        if body is not None or not f["read"]:
+            f["read"] = True
+            stdin = (lambda: "".join(bodies[int(n)] for n in fed)) if fed else piped
+            after = walk(kit, raw if body is None else body, here, out, depth + CALL, bodies, staged, stdin)
     tags = [
         PWD.sub(HELD_PWD, bodies[int(n)]) if quote else held_pwd(bodies[int(n)], now, quotes=False)
         # a heredoc inside a substitution belongs to the substitution's own walk
         for quote, n in re.findall(r"<<-?\s*(\\?['\"]?)[^'\"\s\0]+['\"]?\0(\d+)\0", SUBST.sub(UNKNOWN, part))
     ]
-    line = SUBST.sub(UNKNOWN, re.sub(r"\0\d+\0", "", held_pwd(part, now))) + "".join(tags)
+    line = typed + "".join(tags)
     found, inner, words = written(kit, line, here, piped, staged)
     for body in inner if depth < 3 else []:
         walk(kit, body.replace(HELD_PWD, "${PWD}"), here, out, depth + 1, bodies, staged)
     # only a shell word is expanded: a fallback's match in quoted text or a path read from a script stays literal
     found = [(os.path.expandvars(t.strip("()`").replace(HELD_PWD, here or UNKNOWN)), t in words) for t in found if t]
     for word, p in ((w, p) for t, w in found for p in (expanded(here, t) if w else [os.path.expanduser(t)])):
-        # a variable still unset here gets its value only at run time
+        # a folder in a variable still unset here is known only at run time; a name in one still lands in its folder
         if (
             # a Python loop over a folder writes `<folder>/*`, files of any kind
             (kit.SOURCE_CODE.search(p) or TEXT.search(p) or not word and p.endswith("/*"))
-            and "$" not in p
+            and "$" not in (os.path.dirname(p) or p)
             and "\0" not in p
             and (here or os.path.isabs(p))
         ):
             # no normpath: the kernel resolves a `..` after a symlink physically, and main's realpath does the same
-            out.add(os.path.join(here or "/", p))
-    return here
+            out.add(os.path.join(here or "/", p.replace(UNKNOWN, "*")))
+    return after
 
 
 def written(kit, command, here=None, piped=None, staged=None):
@@ -462,6 +574,13 @@ def walked(root, pattern):
         yield from (folder / n for n in dirs + files if (folder / n).relative_to(root).full_match(pattern))
 
 
+@cache
+def repo_top(at):
+    return subprocess.run(
+        ["git", "-C", at, "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    ).stdout.strip()
+
+
 def patched(name, args, here, bodies, staged=None):
     """The files a `git apply` or `patch` writes, from the paths its patch names; none in a mode that writes nothing."""
     quiet = {"--check", "--stat", "--numstat", "--summary", "--cached", "--dry-run"} & set(args)
@@ -502,10 +621,7 @@ def patched(name, args, here, bodies, staged=None):
     named += [os.path.join(here, e) for e in expanded(here, opts["<"])] if opts.get("<") else []
     texts = [read_text(p, staged) for p in named] if named else bodies
     if name == "git":
-        top = subprocess.run(
-            ["git", "-C", at, "rev-parse", "--show-toplevel"], capture_output=True, text=True
-        ).stdout.strip()
-        at = top or at
+        at = repo_top(at) or at
     # a name runs to the tab before a timestamp or to the line's end, so it may hold spaces
     text = "\n".join(texts)
     # a header is a `---` line with its `+++` line; a lone `---` is a removed line of a hunk
@@ -598,14 +714,14 @@ def held_pwd(text, now, quotes=True):
 
 
 def uncommented(line):
-    """The line without its comments, and a copy with each operator character inside quotes made `_`,
+    """The line without its comments, and a copy with each operator character and brace inside quotes made `_`,
     since shlex drops the quotes that made it text and reads a comment as words."""
     text, safe, quote, i, boundary = [], [], None, 0, True
     while i < len(line):
         c = line[i]
         if c == "\\" and quote != "'" and i + 1 < len(line):
             text.append(line[i : i + 2])
-            safe.append(c + ("_" if line[i + 1] in "<>|;&()" else line[i + 1]))
+            safe.append(c + ("_" if line[i + 1] in "<>|;&(){}" else line[i + 1]))
             i, boundary = i + 2, False
             continue
         if quote is None and c == "#" and boundary:
@@ -617,7 +733,7 @@ def uncommented(line):
         elif c == quote:
             quote = None
         text.append(c)
-        safe.append("_" if quote and c in "<>|;&()\n" else c)
+        safe.append("_" if quote and c in "<>|;&(){}\n" else c)
         boundary = quote is None and c in " \t\n;&|()"
         i += 1
     return "".join(text), "".join(safe)
@@ -787,7 +903,7 @@ def fed_files(kit, command, here):
             # a loop's `< <(…)` stands after its `done`
             fed = stdin(seg) or feed or stdin(loop_end(steps[k:]))
             names.update((w, fed) for w in run[1:] if w[:1] != "-")
-        declares = words[:1] and words[0] in ("export", "local", "readonly", "declare", "typeset")
+        declares = words[:1] and words[0] in DECLARES
         for w in dropwhile(lambda w: w[:1] == "-", words[1:]) if declares else words:
             name, eq, value = w.partition("=")
             if not eq or not ASSIGN_WORD.match(w):
