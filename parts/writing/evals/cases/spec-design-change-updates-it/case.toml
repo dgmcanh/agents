@@ -1,0 +1,1 @@
+ask = "people lose their edits: when the device and the server both changed a note, keep the copy with the newest edited_at instead of always the server's"

@@ -86,8 +86,8 @@ HOW = (
     f"The cap is {LIMIT} lines of prose, each under {WIDTH} characters; a delimiter on its own line "
     f"(`/**`, `*/`) does not count. A function or class comment is a `/** */` block with the delimiters "
     f"on their own lines; elsewhere `/** one line */` or `//` lines. Name the gotcha in "
-    f"one line, or delete the comment and let the code say it; reasoning goes in the doc or the pull "
-    f"request."
+    f"one line, or delete the comment and let the code say it; reasoning goes in the pull request, a ruling "
+    f"in the decision log, neither in a spec."
 )
 WHEN = (
     "A comment earns its place on a hard block, an edge case or a gotcha — never to restate the code, never on every "

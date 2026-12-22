@@ -10,7 +10,7 @@ This page is the pass a session runs on a lesson about how agents work: a skill,
 A lesson is what the standing rule in `~/.handbook/parts/harness/rules/harness.md` names, or a fact no doc held.
 
 - **A lesson about the product** goes into the project's docs or agent file in the same pass, by the docs rule in `~/.handbook/parts/core/rules/core.md`.
-- **A user's ruling on how a screen behaves** goes into the topic's spec, and its general part also goes into the `ui-check` skill's `references/usability.md` in the same pass, with the source in `ui-check-reference.md`'s "Usability" section. A default, a feedback, an action, a structure or a dead-end ruling that would hold on another screen is general; one about this product's own data is not.
+- **A user's ruling on how a screen behaves** goes into the project's decision log, and into the spec only when it changes the design or a product rule; its general part also goes into the `ui-check` skill's `references/usability.md` in the same pass, with the source in `ui-check-reference.md`'s "Usability" section. A default, a feedback, an action, a structure or a dead-end ruling that would hold on another screen is general; one about this product's own data is not.
 - **A user's ruling on how a screen looks** goes into the project's decision log, and when it would hold on another screen, also into the `ui-check` skill's `references/taste.md` in the same pass, with the source in a row of `ui-check-reference.md`'s "What our sessions show" table. A ruling a rendered page can measure also gets a `look()` kind, or a row of an existing kind's fixtures, proved by `mutate.py`.
 - **A lesson about how agents work** gets the pass below.
 

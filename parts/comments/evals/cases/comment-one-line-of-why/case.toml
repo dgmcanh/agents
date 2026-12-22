@@ -1,0 +1,1 @@
+ask = "push() in src/push.py fails for new notes: the server's search index lags a new note by about 2 seconds and it answers 409 until then, ops confirmed it is by design and will not change. retry a 409 up to 3 times, 1 second apart, any other status stays as it is"

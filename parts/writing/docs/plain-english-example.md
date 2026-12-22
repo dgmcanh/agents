@@ -24,7 +24,7 @@ What changed, and what did not:
 
 ## Concise worked example
 
-**The same section, twice.** Each describes how an entry field of an email configuration is resolved. The first is the paragraph a spec held; the second follows the Concise rule.
+**The same section, twice.** Each is a section of a lookup page for people who write an email configuration, and describes how an entry field is resolved; a spec would hold neither. The second follows the Concise rule.
 
 Long, do not write this way:
 

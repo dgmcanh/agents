@@ -16,7 +16,7 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 | Folder | Answers | Holds | The test |
 | --- | --- | --- | --- |
 | `business-specs/` | **What** | Settled product rules — the rule as the product states it, and the acceptance checklist of what the build has to make demonstrable. It is the source of truth for every settled product rule. | Still true if we rewrote the implementation. |
-| `technical-specs/` | **How** | Settled internal design — architecture, data model, interfaces, config shapes. | Ours, settled, and it changes when the design does. |
+| `technical-specs/` | **How** | Settled internal design, at a high level — the parts, what each answers for, how they talk, the data each owns. Never code detail ("A spec stays high level" below). | Still true after a refactor that keeps the design. |
 | `references/` | — | Existing unchanged externals: third-party API references, vendor docs, external standards. Name it `<tool>-reference.md`. | True even if none of our projects existed; an upstream release is what makes it stale. |
 | `development/` | **When** | The record kept while building — scope, phases, delivery plan and build order, design-ruling log. | It changes when the plan changes, not when the design does. |
 | `findings/` | **Why** | Why something behaves as it does — bug notes, root causes, gotchas, code surveys. Dated. | Its spine is Symptom / Root cause / Fix. |
@@ -28,8 +28,19 @@ Applies to every doc, in every topic, no exception. **A doc carries only the con
 - **Every kind carries only what is settled.** Anything undecided is a row in the topic's `open-questions.md` and appears in no doc of any kind — never hedged prose ("probably", "seems to", "TBD"), never a link to the register. Rule in "Open questions" below.
 - **A finding that merely ends with a verification stays in `findings/`** — even with a small case table. The test proves the fix; it is not the point of the doc.
 - **The mixed-doc test**: name the question each section answers. A section answering a different question than its doc is in the wrong file — cut it, move it, link it.
-- **The settled folders split by what makes each one stale.** Design rulings, the decision log, the delivery plan, the build order and the phase and story breakdowns go to `development`. The architecture, data model, interfaces and configuration shapes stay in `technical-specs`. The acceptance checklist of what has to work goes to `business-specs`, whatever the size of the topic. Split `development` off only once the build docs are big enough to crowd the design docs; a small topic keeps its design in `technical-specs`.
+- **The settled folders split by what makes each one stale.** Design rulings, the decision log, the delivery plan, the build order and the phase and story breakdowns go to `development`. The architecture, the data each part owns and the contracts between parts stay in `technical-specs`. The acceptance checklist of what has to work goes to `business-specs`, whatever the size of the topic. Split `development` off only once the build docs are big enough to crowd the design docs; a small topic keeps its design in `technical-specs`.
 - **Where a work item stands lives on its board item or its ticket in the ticket tracker, never in a doc.** No count of built or open items, no built-or-left table, no register of open tickets or of open work: link the ticket, the epic, the tracker query or the board item, since a copy in a doc goes stale the day the ticket moves. Open work that no plan item and no ticket carries is a board item too, added as it is found. A dated event, such as `Closed Won't Do on 2026-08-09`, is history and stays.
+
+## A spec stays high level
+
+Applies to `technical-specs/` and `business-specs/`. The code, its types and its tests hold the detail, and a copy of it in a spec is a second place to edit on every change.
+
+- **A technical spec holds** the parts and what each answers for, how they talk, the data each owns, the contracts between them, and the rules that always hold.
+- **A business spec holds** the product rules as a person would state them.
+- **Neither holds** a file list, a path with a line number, a function, prop or constant name, a pixel, timing or batch value, a library version, the handling of an edge case, or a test. A name stays when it is the contract itself: a service, a topic, a table, an endpoint, a command. A number stays when a person or another system relies on it: a retention period, a rate limit.
+- **The test**: would a refactor or a retune that keeps the design make the line false? Then the code says it, and the spec does not.
+- **Where detail goes**: the code first. A ruling is one dated line in the decision log, a trap is a finding, steps are a how-to, a vendor fact is a reference.
+- **A code change edits a spec only when the design or a product rule changed.** A spec line of detail your change makes false is deleted, never updated.
 
 ## Frontmatter — Open Knowledge Format
 
@@ -121,9 +132,9 @@ A doc states what is true. It never argues for what it states. Applies to every 
 - **The picture before the detail.** A doc for a reader new to the topic opens with the whole path in one code-fenced diagram or one short list, then the parts, then the steps, then the checks before shipping.
 - **A table for things that share attributes.** Fields, filters, variables, contexts, commands, status codes, env variables: one row per thing, one column per attribute the reader looks up (`name | does | example`; `root | holds | present on`). Prose is for the one-off claim.
 - **One example per idea, taken from a real file.** A config, a message, a command, as the system holds it and trimmed to the point. Never invented.
-- **The runbook and the lookup are separate docs.** The steps a newcomer follows go in a how-to; what they look up while following them (every field, every filter, every variable root) goes in the spec the how-to links. That split is what keeps each one short.
+- **The runbook and the lookup are separate docs.** The steps a newcomer follows go in a how-to; what they look up while following them (every field, every filter, every variable root) stays in the schema, the types or the command's help the how-to points at, or, for a reader who has none of these, in a lookup page beside the how-to. That split is what keeps each one short.
 - **A sentence carries one claim, and a bullet stays short, with a bold lead.** The layout rules below give the shape; this rule caps the length.
-- **Size.** A how-to or a topic index fits on a few screens. A spec past about 200 lines splits by the question each part answers, per the one-purpose rule.
+- **Size.** A how-to or a topic index fits on a few screens. A spec past about 1,000 words is cut first, its code detail before anything else, and split by the question each part answers only when what is left is still too long.
 
 ## How a doc is laid out
 
@@ -205,7 +216,7 @@ A finding was true when written; code moves on. A stale one wastes the next agen
 - **Run the Validity check before acting on a finding** — writing code, opening a PR, quoting it, telling the user. Treat a finding as a lead, not a fact, same as bot output.
 - **Every finding carries a Status line** directly under its `# ` heading, `Status: Open` by default. A page with no Status line is a page nobody has checked.
 - **Fixed or gone: delete the page**, since a finding earns its place only by describing something that can still happen. `git rm` it, drop its row from the topic index, and repair every inbound link before you finish. The git history keeps what happened, and the commit that fixed it is the real record.
-- **Carry the lesson out before you delete the page.** Some fixed findings hold something the fix does not: how a tool actually behaves, a check that lies, a name that misleads. That belongs in the runbook or the technical spec it applies to, written as a plain statement — move it there first, then delete. Deleting is for the incident; the lesson survives it.
+- **Carry the lesson out before you delete the page.** Some fixed findings hold something the fix does not: how a tool actually behaves, a check that lies, a name that misleads. That belongs in the runbook or the vendor reference it applies to, or, for a trap in our own code, in a one-line comment beside it, written as a plain statement — move it there first, then delete. Deleting is for the incident; the lesson survives it.
 - **Repairing an inbound link means removing the dependency, not repointing it.** Fold the fact the sentence needed into the sentence, so the page that pointed at the finding stands on its own. A link left dangling is worse than the page you deleted.
 - **Say what you deleted.** Name the pages in your reply, so the user can object to one.
 
@@ -220,7 +231,7 @@ A finding was true when written; code moves on. A stale one wastes the next agen
 
 An undecided thing is not documentation. Ask, and park only what nobody can answer yet.
 
-- **Interview before writing it down.** A fork, a "TBD", an unsettled rule means asking the user — batched, each option stating its consequence. Their answer becomes a dated decision in the doc.
+- **Interview before writing it down.** A fork, a "TBD", an unsettled rule means asking the user — batched, each option stating its consequence. Their answer becomes a dated line in the decision log.
 - **One register per topic** at the topic root, `open-questions.md`, and it is the only file in the workspace that holds open questions. It carries no Settled table and no history. One entry per question, holding these and nothing else:
   - **The question.** One sentence, answerable. What is undecided, not a description of the area it sits in.
   - **The proposed answer.** The reading the work runs on today. A proposal, never a fact, so it lives here and nowhere else.

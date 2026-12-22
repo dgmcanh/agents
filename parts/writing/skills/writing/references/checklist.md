@@ -11,6 +11,7 @@ Run it before you report done on any doc or any draft that leaves the machine, a
 | Sync state outside its log | a source table, page ids, ticket lists or `re-checked` prose in a doc that is not `sync-log.md` | Upstream sync state |
 | Wrong reference direction | a `technical-specs/` doc linking `development/`, `testing/` or `how-to/`; any higher group naming a lower one | Reference direction |
 | Wrong doc kind | name the question each section answers; a section answering a different one than its doc | One purpose per doc |
+| Code detail in a spec | in `technical-specs/` and `business-specs/`: a source file name, `:<line>`, a function, prop or constant name, `px`, `ms`, a library version, a "Files" or "Props" section — a refactor that keeps the design makes it false | A spec stays high level |
 | Term paraphrased away | a generic stand-in, an invented synonym, the same thing under two names, a gloss missing or repeated | Plain English |
 | Counted claim | `seven properties` — count the bullets under it | Plain English |
 | Broken opening or summary | no `This page is a ...`, a missing one-line summary, a `One-line:` or `Summary:` label | How a doc is laid out |

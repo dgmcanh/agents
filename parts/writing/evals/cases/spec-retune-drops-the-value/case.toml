@@ -1,0 +1,1 @@
+ask = "autosave fires too early while people still type: make the delay 500 ms instead of 300"
