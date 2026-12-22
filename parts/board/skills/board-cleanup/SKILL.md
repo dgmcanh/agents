@@ -11,10 +11,10 @@ description: >-
 Run from the workspace root, on the run's `chore` item, after `add` and `mv` to in progress:
 
 ```bash
-bash .claude/parts/board/skills/board-cleanup/scripts/board-cleanup.sh <item-id>
+bash ~/.handbook/parts/board/skills/board-cleanup/scripts/board-cleanup.sh <item-id>
 ```
 
-It saves every measure and output in the item's `evidence/` and prints one summary line per pass; the item stays where it is, for its caller to close. `sh .claude/parts/board/skills/board-cleanup/scripts/test_board_cleanup.sh` is its self-check.
+It saves every measure and output in the item's `evidence/` and prints one summary line per pass; the item stays where it is, for its caller to close. `sh ~/.handbook/parts/board/skills/board-cleanup/scripts/test_board_cleanup.sh` is its self-check.
 
 | Pass | What the script does |
 | --- | --- |

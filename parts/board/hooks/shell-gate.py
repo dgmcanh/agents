@@ -53,6 +53,9 @@ KEYWORDS = {"if", "while", "until", "then", "do", "else", "elif", "{", "!"}
 SHELLS = {"sh", "bash", "zsh", "dash"}
 PYTHON = re.compile(r"python[\d.]*")
 UV_VALUED = {"--with", "--python", "-p", "--project", "--directory", "--env-file", "--group", "--extra"}
+UV_VALUED |= {"-w", "--with-requirements", "--with-editable", "--package", "--only-group", "--no-group", "--no-extra"}
+UV_VALUED |= {"--index", "--default-index", "-i", "--index-url", "--extra-index-url", "-f", "--find-links"}
+UV_VALUED |= {"--cache-dir", "--config-file", "--exclude-newer", "--python-platform", "-C", "--config-setting"}
 DURATION = re.compile(r"\d+(?:\.\d+)?[smhd]?")
 # per interpreter: the script letters, the letters whose value may be the next word, those that take only a glued value, one option
 INPLACE = {"perl": ("eE", "I", "MmxdDCF", r"0(?:x[\da-fA-F]*|[0-7]*)|l[0-7]*|."), "ruby": ("e", "IrCEX", "FxWTK", ".")}
@@ -63,7 +66,7 @@ PATCH_VALUED |= {k: k for k in ("-p", "--strip", "-r", "--reject-file", "-D", "-
 PATCH_VALUED |= {k: k for k in ("--get", "--debug", "--fuzz", "--suffix", "--prefix", "--basename-prefix", "--ifdef")}
 PATCH_VALUED |= {k: k for k in ("--version-control", "--reject-format", "--quoting-style")}
 GIT_APPLY_VALUED = {"-p", "-C", "--directory", "--whitespace", "--exclude", "--include", "--build-fake-ancestor"}
-SOURCE_ROOT = re.compile(r"/(?:source|\.workspace/\.wt|bench)/|/workspace/agents/")
+SOURCE_ROOT = re.compile(r"/(?:source|\.workspace/\.wt|bench)/|/workspace/(?:agents|[^/]+/parts)/")
 BUILT = {"node_modules", "dist", "build", "coverage"}
 GENERATED = re.compile(rf"/(?:{'|'.join(BUILT)}|\.next)/")
 # the text a source tree keeps beside its code, which Edit and Write make as well
@@ -241,10 +244,11 @@ def statement(kit, part, here, out, bodies, depth, piped=None, staged=None):
         walk(kit, body.replace(HELD_PWD, "${PWD}"), here, out, depth + 1, bodies, staged)
     # only a shell word is expanded: a fallback's match in quoted text or a path read from a script stays literal
     found = [(os.path.expandvars(t.strip("()`").replace(HELD_PWD, here or UNKNOWN)), t in words) for t in found if t]
-    for p in (p for t, word in found for p in (expanded(here, t) if word else [os.path.expanduser(t)])):
+    for word, p in ((w, p) for t, w in found for p in (expanded(here, t) if w else [os.path.expanduser(t)])):
         # a variable still unset here gets its value only at run time
         if (
-            (kit.SOURCE_CODE.search(p) or TEXT.search(p))
+            # a Python loop over a folder writes `<folder>/*`, files of any kind
+            (kit.SOURCE_CODE.search(p) or TEXT.search(p) or not word and p.endswith("/*"))
             and "$" not in p
             and "\0" not in p
             and (here or os.path.isabs(p))
@@ -256,8 +260,8 @@ def statement(kit, part, here, out, bodies, depth, piped=None, staged=None):
 
 def written(kit, command, here=None, piped=None, staged=None):
     """The files a command line writes (redirect and `tee` targets, `sed -i` operands, Python writes, in-place, copy and patch
-    targets), the shell scripts it runs (`sh -c` strings and shell heredocs, which the caller walks for their own `cd`), and
-    the line's shell words."""
+    targets), the shell scripts it runs (`sh -c` strings, shell heredocs and script files, which the caller walks for their own
+    `cd`), and the line's shell words."""
     live = os.path.expandvars(kit.expand_vars(kit.unheredoc(command)))
     found, inner = redirects(kit, live)
     sed = list(kit.sed_files(live))
@@ -271,10 +275,12 @@ def written(kit, command, here=None, piped=None, staged=None):
     fed += [(words[i + 1], runner(kit, words[:i])) for i, w in enumerate(words[:-1]) if w == "<<<"]
     # a `cat` piped into a shell or a Python hands it its script
     fed += [(piped() or "", runner(kit, words))] if piped else []
-    scripts = [body for body, kind in fed if kind == "py"]
-    inner += [body for body, kind in fed if kind == "sh"]
-    for src in scripts + kit.python_c_scripts(live):
-        targets = kit.py_targets(src)
+    files = script_files(kit, words, here, staged)
+    inner += [body for body, kind in fed + files if kind == "sh"]
+    scripts = [(body, False) for body, kind in fed if kind == "py"] + [(s, False) for s in kit.python_c_scripts(live)]
+    # a script file is often a test that fills a temp folder, so a path with no known folder is not taken from here
+    for src, rooted in scripts + [(body, True) for body, kind in files if kind == "py"]:
+        targets = kit.py_targets(src, rooted)
         found += [t for t in targets if t] if targets is not None else [a or b for a, b in kit.WRITE_CALL.findall(src)]
     return found, inner, set(kit.shell_words(live) or ()) - literal
 
@@ -593,17 +599,43 @@ def doc_runner(kit, at):
 
 def runner(kit, words):
     """`sh` or `py` when the last command of these words is a shell or a Python reading its script from stdin."""
-    redirect = lambda w: kit.is_op(w) and ("<" in w or ">" in w)  # noqa: E731
-    words = words[max((i for i, w in enumerate(words) if kit.is_op(w) and not redirect(w)), default=-1) + 1 :]
+    words = unredirected(kit, words)
+    rest = launched(words[max((i for i, w in enumerate(words) if kit.is_op(w)), default=-1) + 1 :])
+    if not rest:
+        return None
+    if rest[0] == "-":
+        return "py"
+    name = rest[0].rsplit("/", 1)[-1]
+    # options up to the first operand; `-`, or a shell's `-s`, before it means the script still comes from stdin
+    opts = list(takewhile(lambda a: a.startswith("-"), rest[1:]))
+    if len(opts) < len(rest) - 1 and not ({"-", "-s"} if name in SHELLS else {"-"}) & set(opts):
+        return None
+    if name in SHELLS and any(re.fullmatch(r"-\w*n\w*", o) for o in takewhile(lambda o: o != "--", opts)):
+        # `-n` only checks the script
+        return None
+    return "sh" if name in SHELLS else "py" if PYTHON.fullmatch(name) else None
+
+
+def is_redirect(kit, word):
+    return kit.is_op(word) and ("<" in word or ">" in word)
+
+
+def unredirected(kit, words):
+    """The words without their redirects, each with its descriptor number and its target."""
     rest, i = [], 0
     while i < len(words):
-        if redirect(words[i]):
+        if is_redirect(kit, words[i]):
             i += 2
-        elif words[i].isdigit() and i + 1 < len(words) and redirect(words[i + 1]):
+        elif words[i].isdigit() and i + 1 < len(words) and is_redirect(kit, words[i + 1]):
             i += 3
         else:
             rest.append(words[i])
             i += 1
+    return rest
+
+
+def launched(rest):
+    """The words from the program on, past keywords, assignments, wrappers and `uv run`; a lone `-` is `uv run`'s stdin script."""
     while rest and (rest[0] in KEYWORDS or ASSIGN_WORD.match(rest[0])):
         rest = rest[1:]
     while rest and (rest[:2] == ["uv", "run"] or rest[0].rsplit("/", 1)[-1] in WRAPPERS):
@@ -611,20 +643,52 @@ def runner(kit, words):
             rest = rest[2:]
             while rest and rest[0].startswith("-") and rest[0] != "-":
                 rest = rest[2:] if rest[0] in UV_VALUED else rest[1:]
-            if rest[:1] == ["-"]:
-                return "py"
             continue
         wrapper, rest = rest[0].rsplit("/", 1)[-1], rest[1:]
         while rest and (rest[0].startswith("-") or DURATION.fullmatch(rest[0]) or ASSIGN_WORD.match(rest[0])):
             rest = rest[2:] if valued_wrapper_option(wrapper, rest[0]) else rest[1:]
-    if not rest:
-        return None
-    name = rest[0].rsplit("/", 1)[-1]
-    # options up to the first operand; `-`, or a shell's `-s`, before it means the script still comes from stdin
-    opts = list(takewhile(lambda a: a.startswith("-"), rest[1:]))
-    if len(opts) < len(rest) - 1 and not ({"-", "-s"} if name in SHELLS else {"-"}) & set(opts):
-        return None
-    return "sh" if name in SHELLS else "py" if PYTHON.fullmatch(name) else None
+    return rest
+
+
+def script_files(kit, words, here, staged):
+    """The text of each script file a command line runs, with `sh` or `py`; one kept in a source tree is that tree's tool."""
+    out, seg = [], []
+    for w in [*words, ";"]:
+        if not kit.is_op(w) or is_redirect(kit, w):
+            seg.append(w)
+            continue
+        fed = next((os.path.expanduser(b) for a, b in zip(seg, seg[1:]) if a == "<"), None)
+        if fed and (here or os.path.isabs(fed)) and runner(kit, seg):
+            # an interpreter with no script of its own runs what a `<` feeds it
+            out.append((script_text(os.path.join(here or "/", fed), staged), runner(kit, seg)))
+        seg, args = [], launched(unredirected(kit, seg))
+        name = args[0].rsplit("/", 1)[-1] if args else ""
+        kind = "sh" if name in SHELLS | {"source", "."} else "py" if PYTHON.fullmatch(name) else None
+        args = args[1:] if kind else args
+        # `-c` and `-m` run no script file, and a shell's `-n` only checks one
+        idle, valued = (r"-\w*[cn]\w*", r"[-+]\w*[oO]|--rcfile|--init-file") if kind == "sh" else (r"-[cm].*", r"-[WX]")
+        while args and args[0][:1] in ("-", "+") and not re.fullmatch(idle, args[0]):
+            args = args[2:] if re.fullmatch(valued, args[0]) else args[1:]
+        script = os.path.expanduser(args[0]) if args else "-"
+        kind = kind or {".py": "py", ".sh": "sh"}.get(os.path.splitext(script)[1])
+        if kind and script[:1] != "-" and (here or os.path.isabs(script)):
+            out.append((script_text(os.path.join(here or "/", script), staged), kind))
+    return out
+
+
+def script_text(path, staged):
+    """The text of a script outside every source tree, or what the command wrote to it earlier; empty when there is none."""
+    if SOURCE_ROOT.search(os.path.realpath(path)):
+        return ""
+    if staged and os.path.normpath(path) in staged:
+        return staged[os.path.normpath(path)]() or ""
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > 1 << 20:
+            return ""
+        with open(path, errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
 
 
 def next_op(kit, words):
@@ -649,7 +713,7 @@ def main():
             return 0
         # qboard checks a code path first, one per git tree; batches of 256 KB keep a huge glob under ARG_MAX
         batches, size = [[]], 0
-        for p in paths:
+        for p in (p for p in paths if not p.endswith("/*")):
             if size + len(p) > 1 << 18 and batches[-1]:
                 batches.append([])
                 size = 0

@@ -1,6 +1,6 @@
 """Helpers the hooks share: which files a Bash command touched, which lines it added, comment lines."""
 
-import ast, os, re, shlex, subprocess, time, tomllib, warnings
+import ast, bisect, os, re, shlex, subprocess, time, tomllib, warnings
 
 CODE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|rb|rs|c|h|cc|cpp|cs|php|sh|zsh|sql|tf)$")
 # The languages whose line comments start with `#` or `--`; `//` and `/* */` hold everywhere.
@@ -486,6 +486,12 @@ PATH_CALLS = {
     "resolve",
     "absolute",
     "expanduser",
+    "abspath",
+    "realpath",
+    "normpath",
+    "str",
+    "fspath",
+    "as_posix",
 }
 MOVES = {
     ("os", "replace"),
@@ -495,6 +501,13 @@ MOVES = {
     ("shutil", "copyfile"),
     ("shutil", "move"),
 }
+# the calls that list a folder's files, and the ones that hand on the items they are given
+LISTINGS = {"rglob", "glob", "iglob", "iterdir", "walk", "listdir", "scandir"}
+ITEMS = {"sorted", "list", "set", "tuple", "reversed", "filter"}
+MODULES = {"os", "os.path", "glob", "shutil"}
+FOLDERS = {"home": "~", "cwd": ".", "getcwd": "."}
+# opens a path whose folder is known only at run time
+UNROOTED = "\0"
 
 
 def is_op(word):
@@ -583,70 +596,359 @@ def sed_files(command):
     return files
 
 
-def py_paths(e, names, depth=0, seen=frozenset()):
-    """The paths a Python expression can name, None standing for a part known only at run time."""
-    join = lambda a, b, sep: None if b is None else b if a is None else a.rstrip("/") + sep + b
-    if depth > 12:
-        return {None}
-    if isinstance(e, ast.Constant):
-        return {e.value if isinstance(e.value, str) else None}
-    if isinstance(e, ast.Name):
-        # a name already on the chain adds nothing: each self-reference was a branch, N^12 in all
-        if e.id in seen:
-            return set()
-        inner = seen | {e.id}
-        out = set().union(*(py_paths(v, names, depth + 1, inner) for v in names.get(e.id, [])))
-        return out or ({None} if not seen or e.id not in names else set())
-    if isinstance(e, ast.JoinedStr):
-        known = e.values and isinstance(e.values[-1], ast.Constant)
-        return {"".join(v.value for v in e.values if isinstance(v, ast.Constant)) if known else None}
-    if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Div, ast.Add)):
-        sep = "/" if isinstance(e.op, ast.Div) else ""
-        lefts, rights = py_paths(e.left, names, depth + 1, seen), py_paths(e.right, names, depth + 1, seen)
-        return {join(a, b, sep) for a in lefts for b in rights}
-    if isinstance(e, ast.Call):
-        f = e.func
+def joined(a, b, sep="/"):
+    """Two path pieces put together: a name not known in a known folder is `*`, a folder not known is UNROOTED."""
+    if b is None:
+        return a.rstrip("/") + "/*" if a and (sep or a.endswith("/")) else None
+    if a is None:
+        return UNROOTED + b
+    return b if sep and b.startswith("/") else a.rstrip("/") + sep + b if sep else a + b
+
+
+class PyPaths:
+    """The paths each expression of a Python script can name, None for one known only at run time and `<folder>/*` for a file
+    of a known folder. A name takes the bindings that can reach its use: those of its own scope, in the order they run."""
+
+    FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+    COMPS = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
+    LOOPS = (ast.For, ast.AsyncFor, ast.While)
+    WORK, CHAIN = 50000, 50
+
+    def __init__(self, tree):
+        self.up = {c: n for n in ast.walk(tree) for c in ast.iter_child_nodes(n)}
+        self.bound, self.memo, self.active, self.cuts, self.work = {}, {}, set(), 0, 0
+        self.funcs, self.results, self.args, self.frames = {}, {}, {}, {}
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
+                for t in getattr(n, "targets", None) or [n.target]:
+                    self.bind(n, t, n.value)
+            elif isinstance(n, ast.AugAssign):
+                self.bind(n, n.target, ast.BinOp(n.target, n.op, n.value))
+            elif isinstance(n, (ast.Return, ast.Yield, ast.YieldFrom)) and n.value is not None:
+                fn = next((s for s in self.scopes(n) if isinstance(s, self.FUNCS)), None)
+                self.results.setdefault(fn, []).append(n)
+            elif isinstance(n, (ast.For, ast.AsyncFor)):
+                self.bind(n, n.target, n.iter, each=True)
+            elif isinstance(n, (ast.With, ast.AsyncWith)):
+                for item in n.items:
+                    if item.optional_vars:
+                        self.bind(n, item.optional_vars, item.context_expr)
+            elif isinstance(n, self.COMPS):
+                for g in n.generators:
+                    self.bind(n, g.target, g.iter, each=True)
+            elif isinstance(n, self.FUNCS):
+                for a in ast.walk(n.args):
+                    if isinstance(a, ast.arg):
+                        self.bound[n, a.arg] = []
+                ordered = n.args.posonlyargs + n.args.args
+                given = [*zip(ordered[::-1], n.args.defaults[::-1]), *zip(n.args.kwonlyargs, n.args.kw_defaults)]
+                for a, value in given:
+                    if value:
+                        self.bound[n, a.arg].append((n, value, (), False))
+                if not isinstance(n, ast.Lambda):
+                    self.funcs[n.name] = n
+        for n in ast.walk(tree):
+            if not isinstance(n, ast.Call):
+                continue
+            f, fn = n.func, self.called(n)
+            grows = (
+                isinstance(f, ast.Attribute) and f.attr in ("append", "add", "extend", "update") and len(n.args) == 1
+            )
+            if grows and isinstance(f.value, ast.Name):
+                # a list or a set that grows keeps what it held, in the scope that holds it
+                scope = next((s for s in self.scopes(n) if (s, f.value.id) in self.bound), None)
+                value = n.args[0] if f.attr in ("extend", "update") else ast.List([n.args[0]])
+                if scope:
+                    self.bound[scope, f.value.id].append((n, value, (), False))
+            # a starred call hides which value reaches which parameter, so its parameters stay unknown
+            if not fn or any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
+                continue
+            params = [a.arg for a in fn.args.posonlyargs + fn.args.args]
+            for name, value in [*zip(params, n.args), *((k.arg, k.value) for k in n.keywords)]:
+                self.bound.setdefault((fn, name), []).append((fn, value, (), False))
+                self.args[value] = n
+        for bindings in self.bound.values():
+            bindings.sort(key=lambda b: self.pos(b[0]))
+
+    def bind(self, at, target, value, each=False, path=()):
+        """Records what a target takes: the value, one of its items when each is set, or the element a tuple target picks."""
+        if isinstance(target, ast.Name):
+            scope = (
+                at if isinstance(at, self.COMPS) else next(s for s in self.scopes(at) if not isinstance(s, self.COMPS))
+            )
+            self.bound.setdefault((scope, target.id), []).append((at, value, path, each))
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            for i, t in enumerate(target.elts):
+                self.bind(at, t, value, each, (*path, i))
+
+    def called(self, e):
+        """The script's own function a call runs, or None."""
+        return self.funcs.get(e.func.id) if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) else None
+
+    @staticmethod
+    def pos(n):
+        return (n.lineno, n.col_offset)
+
+    def ancestors(self, n):
+        while n := self.up.get(n):
+            yield n
+
+    def scopes(self, n):
+        """The scopes a name is looked up in, from the inside out; a comprehension's first iterable is read outside it."""
+        first, child = None, n
+        for a in self.ancestors(n):
+            if isinstance(a, ast.comprehension) and child is a.iter:
+                first = a
+            elif isinstance(a, self.COMPS):
+                if a.generators[0] is not first:
+                    yield a
+            elif isinstance(a, (*self.FUNCS, ast.Module)):
+                yield a
+            child = a
+
+    def reaching(self, use):
+        """The bindings of a name that can hold when the name is read."""
+        scopes = list(self.scopes(use))
+        scope = next((s for s in scopes if (s, use.id) in self.bound), None)
+        if not scope:
+            # a function's `global` name is bound in that function's scope
+            return [
+                b
+                for (s, name), bs in self.bound.items()
+                if name == use.id and not isinstance(s, self.COMPS)
+                for b in bs
+            ]
+        bindings = self.bound[scope, use.id]
+        if scope is not next(s for s in scopes if not isinstance(s, self.COMPS)):
+            return bindings
+        above = {use, *self.ancestors(use)}
+
+        def before(at):
+            if at is scope:
+                return True
+            if at in above:
+                return any(s in above for s in getattr(at, "body", []) + getattr(at, "orelse", []))
+            return (at.end_lineno, at.end_col_offset) <= self.pos(use)
+
+        def always(at):
+            if at is scope or at in above:
+                return True
+            if isinstance(at, (ast.For, ast.AsyncFor, ast.expr)):
+                return False
+            blocks = [b for _, b in ast.iter_fields(self.up[at]) if isinstance(b, list) and at in b]
+            return any(s in above for b in blocks for s in b)
+
+        i = bisect.bisect_left(bindings, self.pos(use), key=lambda b: self.pos(b[0]))
+        out, later, kill = [], [], None
+        for b in reversed(bindings[:i]):
+            if kill and b[0] is not kill:
+                break
+            if before(b[0]):
+                out.append(b)
+                kill = kill or (b[0] if always(b[0]) else None)
+            else:
+                later.append(b)
+        # a binding after the use reaches it only round a loop that does not set the name again first
+        loops = {a for a in above if isinstance(a, self.LOOPS)} - {kill, *(self.ancestors(kill) if kill else ())}
+        later += bindings[i:] if loops else []
+        out += [b for b in later if not loops.isdisjoint(self.ancestors(b[0]))] if loops else []
+        return out or bindings
+
+    def union(self, results):
+        out = set().union(*results)
+        self.work += len(out)
+        return out
+
+    def cross(self, lefts, rights, put):
+        """Each left piece put together with each right one; past the cap the right ones count as not known."""
+        self.work += len(lefts) * len(rights)
+        return {put(a, b) for a in lefts for b in (rights if self.work <= self.WORK else {None})}
+
+    def follow(self, step, read):
+        """What a binding or a function gives; one already being followed adds nothing, so a cycle ends."""
+        if step in self.active or len(self.active) > self.CHAIN:
+            self.cuts += 1
+            return set() if step in self.active else {None}
+        self.active.add(step)
+        out = read()
+        self.active.discard(step)
+        return out
+
+    def given(self, call, path, each):
+        """What a call of the script's own function names, with that call's arguments: what it returns, or for its items what
+        it yields as well."""
+        fn, outer = self.called(call), dict(self.frames)
+
+        def read():
+            out = []
+            for n in self.results.get(fn, []):
+                one = isinstance(n, ast.Yield)
+                if each or isinstance(n, ast.Return):
+                    out.append((self.items if each and not one else self.pick)(n.value, path))
+            return self.union(out)
+
+        self.frames[fn] = call
+        out = self.follow((call, path, each), read) or {None}
+        self.frames = outer
+        return out
+
+    def name(self, use, path=(), each=False):
+        """What a name's bindings name."""
+        key = (use, path, each)
+        if key in self.memo:
+            return self.memo[key]
+        cuts, results = self.cuts, []
+        bindings = self.reaching(use)
+        params = [b for b in bindings if b[0] in self.frames]
+        if params:
+            # inside a followed call a parameter holds that call's argument, or its default
+            own = [b for b in params if self.args.get(b[1]) is self.frames[b[0]]]
+            own = own or [b for b in params if b[1] not in self.args]
+            bindings = [b for b in bindings if b[0] not in self.frames] + own
+            self.cuts += 1
+        self.work += len(bindings)
+        for b in bindings if self.work <= self.WORK else []:
+            _, value, picked, items = b
+            read = self.items if items or each else self.pick
+            # an item of an item, such as a loop over a loop's own value, is not followed
+            unknown = each and items
+            results.append({None} if unknown else self.follow((id(b), path, each), lambda: read(value, picked + path)))
+        out = self.union(results) or ({None} if not self.active or not bindings else set())
+        if self.cuts == cuts or not self.active:
+            self.memo[key] = out
+        return out
+
+    def pick(self, e, path):
+        """What element path[0], then path[1], … of an expression names; the expression itself for an empty path."""
+        if not path:
+            return self.paths(e)
+        if isinstance(e, ast.Name):
+            return self.name(e, path)
+        if isinstance(e, (ast.Tuple, ast.List)) and len(e.elts) > path[0]:
+            return self.pick(e.elts[path[0]], path[1:])
+        return self.given(e, path, False) if self.called(e) else {None}
+
+    def items(self, e, path):
+        """What the items of an iterable name, each read by the element a tuple target picks."""
+        self.work += 1
+        if self.work > self.WORK:
+            return {None}
+        if isinstance(e, ast.Name):
+            return self.name(e, path, each=True)
+        if isinstance(e, (ast.List, ast.Tuple, ast.Set)):
+            each = (self.items(x.value, path) if isinstance(x, ast.Starred) else self.pick(x, path) for x in e.elts)
+            return self.union(each) or {None}
+        if isinstance(e, ast.Dict):
+            return self.union(self.pick(k, path) for k in e.keys if k) or {None}
+        if isinstance(e, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            return self.pick(e.elt, path)
+        if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Add, ast.BitOr)):
+            return self.union([self.items(e.left, path), self.items(e.right, path)])
+        if not isinstance(e, ast.Call):
+            return {None}
+        if self.called(e):
+            return self.given(e, path, True)
+        f, args = e.func, e.args
         fname = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
-        parts = list(e.args)
-        if fname in PATH_CALLS - {"Path", "PurePath", "PosixPath", "join"} and isinstance(f, ast.Attribute):
-            parts = [f.value] + parts
-        if fname in PATH_CALLS and parts:
-            sep = "" if fname == "with_suffix" else "/"
-            out = py_paths(parts[0], names, depth + 1, seen)
-            for part in parts[1:]:
-                out = {join(a, b, sep) for a in out for b in py_paths(part, names, depth + 1, seen)}
+        if fname == "chain" and args:
+            return self.union(self.items(a, path) for a in args)
+        if isinstance(f, ast.Name) and fname in ITEMS and args:
+            return self.items(args[-1 if fname == "filter" else 0], path)
+        if isinstance(f, ast.Name) and fname == "map" and len(args) == 2:
+            # `map(str, files)` and `map(Path, names)` hand each item on
+            return self.items(args[1], path) if getattr(args[0], "id", None) in PATH_CALLS else {None}
+        if isinstance(f, ast.Name) and fname == "enumerate" and args:
+            return self.items(args[0], path[1:]) if path[:1] == (1,) else {None}
+        if isinstance(f, ast.Name) and fname == "zip" and path and path[0] < len(args):
+            return self.items(args[path[0]], path[1:])
+        if fname in ("items", "keys", "values") and isinstance(f, ast.Attribute) and not args:
+            return self.dict_items(f.value, fname, path)
+        if fname not in LISTINGS:
+            return {None}
+        method = isinstance(f, ast.Attribute) and ast.unparse(f.value) not in MODULES
+        if not method and "glob" in fname:
+            return self.paths(args[0]) if args else {None}
+        folders = self.paths(f.value if method else args[0]) if method or args else {"."}
+        if fname == "walk":
+            return self.union([folders, {joined(a, None) for a in folders}]) if path[:1] == (0,) else {None}
+        if fname == "listdir":
+            return {None}
+        patterns = self.paths(args[0]) if "glob" in fname and args else {None}
+        return self.cross(folders, patterns, lambda a, b: joined(a, b) if a else None)
+
+    def dict_items(self, e, view, path):
+        """What the keys, the values or the pairs of a dict written out in the script name."""
+        if isinstance(e, ast.Name):
+            return self.union(
+                self.dict_items(b[1], view, path) for b in self.reaching(e) if isinstance(b[1], ast.Dict)
+            ) or {None}
+        if not isinstance(e, ast.Dict) or view == "items" and path[:1] not in ((0,), (1,)):
+            return {None}
+        side, path = (e.keys if path[0] == 0 else e.values, path[1:]) if view == "items" else (getattr(e, view), path)
+        return self.union(self.pick(x, path) for x in side if x) or {None}
+
+    def paths(self, e):
+        self.work += 1
+        if isinstance(e, ast.Constant):
+            return {e.value if isinstance(e.value, str) else None}
+        if self.work > self.WORK:
+            return {None}
+        if isinstance(e, ast.Name):
+            return self.name(e)
+        if isinstance(e, ast.Attribute) and e.attr == "path":
+            return self.paths(e.value)
+        if isinstance(e, ast.JoinedStr):
+            out = {""}
+            for v in e.values:
+                ends = {v.value} if isinstance(v, ast.Constant) else self.paths(v.value)
+                # a piece not known in the middle stands as `*`
+                out = self.cross(
+                    out, ends, lambda a, b: UNROOTED if not a and b is None else a + (b or "*" * (b is None))
+                )
+            return {None if p in ("", UNROOTED) or p.endswith("*") and not p.endswith("/*") else p for p in out}
+        if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Div, ast.Add)):
+            # a long sum nests on its left, so it is read in a loop
+            ends = []
+            while isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Div, ast.Add)):
+                ends.append(("/" if isinstance(e.op, ast.Div) else "", e.right))
+                e = e.left
+            out = self.paths(e)
+            for sep, right in reversed(ends):
+                out = self.cross(out, self.paths(right), lambda a, b: joined(a, b, sep))
             return out
-    return {None}
+        if not isinstance(e, ast.Call):
+            return {None}
+        if self.called(e):
+            return self.given(e, (), False)
+        f, parts = e.func, list(e.args)
+        fname = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+        if isinstance(f, ast.Attribute) and fname in FOLDERS:
+            return {FOLDERS[fname]}
+        if (
+            isinstance(f, ast.Attribute)
+            and fname not in ("Path", "PurePath", "PosixPath")
+            and ast.unparse(f.value) not in MODULES
+        ):
+            parts = [f.value] + parts if fname != "join" else []
+        if fname not in PATH_CALLS or not parts:
+            return {None}
+        out = self.paths(parts[0])
+        sep = "" if fname == "with_suffix" else "/"
+        for part in parts[1:]:
+            out = self.cross(out, self.paths(part), lambda a, b: joined(a, b, sep))
+        return out
 
 
-def py_targets(src):
-    """The paths a Python script writes, None for one known only at run time; None when the script does not parse."""
+def py_targets(src, rooted=False):
+    """The paths a Python script writes, None for one known only at run time; None when the script does not parse.
+    A path whose folder is not known, such as a file in a temp folder, reads as a relative one, or as None with rooted."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             tree = ast.parse(src)
     except SyntaxError, ValueError:
         return None
-    names = {}
-    for n in ast.walk(tree):
-        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
-            for t in getattr(n, "targets", None) or [n.target]:
-                if isinstance(t, ast.Name):
-                    names.setdefault(t.id, []).append(n.value)
-        elif isinstance(n, ast.For) and isinstance(n.target, ast.Name):
-            items = n.iter.elts if isinstance(n.iter, (ast.List, ast.Tuple)) else [ast.Constant(None)]
-            names.setdefault(n.target.id, []).extend(items)
-    funcs = {n.name: n.args for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    for n in ast.walk(tree):
-        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in funcs):
-            continue
-        # a starred call hides which value reaches which parameter, so its parameters stay unknown
-        if any(isinstance(a, ast.Starred) for a in n.args) or any(k.arg is None for k in n.keywords):
-            continue
-        params = [a.arg for a in funcs[n.func.id].posonlyargs + funcs[n.func.id].args]
-        for name, value in [*zip(params, n.args), *((k.arg, k.value) for k in n.keywords)]:
-            names.setdefault(name, []).append(value)
-    out = set()
+    script, out = PyPaths(tree), set()
     for n in ast.walk(tree):
         if not isinstance(n, ast.Call):
             continue
@@ -659,15 +961,22 @@ def py_targets(src):
         elif fname == "open" and isinstance(f, ast.Attribute):
             target, mode = f.value, (args[0] if args else None)
         elif fname in ("write_text", "write_bytes") and isinstance(f, ast.Attribute):
-            out |= py_paths(f.value, names)
+            out |= script.paths(f.value)
+        elif mod == "fileinput" and args and any(k.arg == "inplace" for k in n.keywords):
+            out |= script.paths(args[0]) | script.items(args[0], ())
         elif (mod, fname) in MOVES:
-            out |= py_paths(args[1], names) if len(args) > 1 else {None}
+            out |= script.paths(args[1]) if len(args) > 1 else {None}
+        elif fname in ("replace", "rename") and isinstance(f, ast.Attribute) and len(args) == 1:
+            # a path moved onto another; the same call on something else, such as a table, names no path
+            out |= script.paths(args[0]) - {None}
         mode = mode or next((k.value for k in n.keywords if k.arg == "mode"), None)
         if target is not None and mode is not None:
             m = mode.value if isinstance(mode, ast.Constant) else "w"
             if isinstance(m, str) and set(m) & set("wax+"):
-                out |= py_paths(target, names)
-    return out
+                out |= script.paths(target)
+    lost = {p for p in out if p and p.startswith(UNROOTED) and (rooted or p.endswith("/*"))}
+    out = {None if p is None or p in lost else p.replace(UNROOTED, "") for p in out}
+    return out | {None} if any(p and p.endswith("/*") for p in out) else out
 
 
 def python_c_scripts(command):

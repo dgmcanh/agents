@@ -119,6 +119,60 @@ ok "$(printf '%s' "$said" | grep -c 'Edit and Write')" "1" "the refusal names th
 ok "$(bgate "printf x > $WS/source/plain/c.ts" | grep -c deny)" "1" "a shell write into a source tree is refused on a branch with no ticket too"
 ok "$(bgate "uv run python - <<'EOF'${NL}open('$WS/source/plain/s.css','w').write('x')${NL}EOF" | grep -c deny)" "1" "a Python write of a stylesheet in a source tree is refused"
 ok "$(bgate "printf x > $T/workspace/agents/hooks/x.py" | grep -c deny)" "1" "a shell write into the shared agents folder is refused"
+ok "$(bgate "printf x > $T/workspace/any/parts/p/rules/r.md" | grep -c deny)" "1" "a shell write into the parts of a workspace is refused"
+mkdir -p "$T/jobs"
+printf "open('source/plain/a.py', 'w').write('x')\n" > "$T/jobs/one.py"; cp "$T/jobs/one.py" "$WS/source/plain/tool.py"
+printf "cd source/plain\nsed -i '' s/a/b/ a.ts\n" > "$T/jobs/one.sh"
+printf "from pathlib import Path\nfor r in ('agents/parts', 'any/parts'):\n    root = Path(r)\n    for f in sorted(root.rglob('*')):\n        f.write_text(f.read_text())\n" > "$T/jobs/walk.py"
+ok "$(bgate "python3 $T/jobs/walk.py" "$T/workspace" | grep -c deny)" "1" "a script file that rewrites every file under the parts is refused"
+for c in "python3 $T/jobs/one.py" "uv run $T/jobs/one.py > $T/out.log 2>&1" "uv run --with x python3 -u $T/jobs/one.py arg" "chmod +x $T/jobs/one.py && $T/jobs/one.py" "bash $T/jobs/one.sh" \
+  "cat > $T/jobs/new.py <<'EOF'${NL}open('source/plain/a.py', 'w').write('x')${NL}EOF${NL}python3 $T/jobs/new.py"; do
+  ok "$(bgate "$c" "$WS" | grep -c deny)" "1" "a script file that writes a source file is refused: \`$c\`"
+done
+for s in "for f in Path('source/plain').rglob('*'):${NL}    f.write_text('x')" "for f in Path('source/plain').glob('*.md'):${NL}    f.write_text('x')" \
+  "for d, _, names in os.walk('source/plain'):${NL}    for n in names:${NL}        open(os.path.join(d, n), 'w')" "for i, f in enumerate([p for p in Path('source/plain').iterdir()]):${NL}    f.write_text('x')" \
+  "for f in glob.glob('source/plain/**/*.ts'):${NL}    open(f, 'w')" "for n in os.listdir('source/plain'):${NL}    open('source/plain/' + n, 'w')"; do
+  ok "$(bgate "python3 - <<'EOF'${NL}$s${NL}EOF" "$WS" | grep -c deny)" "1" "a loop that writes the files of a source folder is refused: \`$s\`"
+done
+for s in "for f in Path('source/plain').rglob('*'):${NL}    (Path('$T/jobs') / f.name).write_text(f.read_text())" "for f in Path('source/plain').rglob('*.png'):${NL}    f.write_bytes(b'')" \
+  "text = [f.read_text() for f in Path('source/plain').rglob('*')]${NL}open('$T/jobs/report.md', 'w').write(str(text))"; do
+  ok "$(bgate "python3 - <<'EOF'${NL}$s${NL}EOF" "$WS" | grep -c deny)" "0" "a loop that only reads a source folder, or writes images there, passes: \`$s\`"
+done
+printf "import sys, tempfile\nfrom pathlib import Path\nhome = Path(tempfile.mkdtemp())\n(home / 'a.json').write_text('x')\nopen(f'{home}/b.py', 'w')\n" > "$T/jobs/temp.py"
+for c in "python3 $T/jobs/temp.py" "python3 $WS/source/plain/tool.py" "cat $T/jobs/one.py" "grep -n open $T/jobs/one.sh" "python3 $T/jobs/missing.py $T/jobs"; do
+  ok "$(bgate "$c" "$WS" | grep -c deny)" "0" "a tool kept in its source tree, or a script file only read, passes: \`$c\`"
+done
+for c in "wc -l < $T/jobs/one.py" "echo hi >> $T/jobs/one.sh" "cat >> $T/jobs/one.sh <<'EOF'${NL}echo hi${NL}EOF" "bash -n $T/jobs/one.sh" "bash -n < $T/jobs/one.sh""python3 -mpytest $T/jobs/one.py" \
+  "python3 $WS/source/plain/tool.py $T/jobs/one.py" "python3 -W ignore $WS/source/plain/tool.py $T/jobs/one.py"; do
+  ok "$(bgate "$c" "$WS" | grep -c deny)" "0" "a script file that is read, checked or passed on, never run, passes: \`$c\`"
+done
+for c in "python3 -W ignore $T/jobs/one.py" "bash -eo pipefail $T/jobs/one.sh" "python3 $T/jobs/one.py < /dev/null 2>&1" "python3 < $T/jobs/one.py" "python3 - < $T/jobs/one.py" "bash -s < $T/jobs/one.sh" "bash -s -- -n < $T/jobs/one.sh"\
+  "uv run --with-requirements $T/r.txt $T/jobs/one.py"; do
+  ok "$(bgate "$c" "$WS" | grep -c deny)" "1" "a script file run with options or a redirect is refused: \`$c\`"
+done
+for s in "for f in Path('source/plain').rglob('*'):${NL}    open(str(f), 'w')" "for f in Path('source/plain').iterdir():${NL}    open(f.as_posix(), 'w')" "for f in Path('source/plain').iterdir():${NL}    open(os.fspath(f), 'w')" \
+  "with os.scandir('source/plain') as it:${NL}    for e in it:${NL}        open(e.path, 'w')" "root = 'source/plain'${NL}for n in os.listdir(root):${NL}    open(f'{root}/{n}', 'w')" \
+  "for src, dst in [('/x/a.ts', 'source/plain/a.ts')]:${NL}    shutil.copy(src, dst)" "for p, t in {'source/plain/a.ts': 'x'}.items():${NL}    Path(p).write_text(t)" \
+  "p = Path('/x/r.json')${NL}if a:${NL}    p = Path('source/plain/r.json')${NL}p.write_text('x')" "p = Path('/x/r.json')${NL}while a:${NL}    p.write_text('x')${NL}    p = Path('source/plain/r.json')" \
+  "def fix(p):${NL}    p.write_text('x')${NL}for p in Path('source/plain').rglob('*'):${NL}    fix(p)" "def fix(root='source/plain'):${NL}    open(root + '/a.ts', 'w')${NL}fix()" \
+  "for line in fileinput.input(['source/plain/a.ts'], inplace=True):${NL}    print(line)" "a = Path('source/plain')${NL}for f in list(a.glob('*.ts')) + list(a.glob('*.md')):${NL}    f.write_text('x')" \
+  "a = Path('source/plain')${NL}for f in [*a.glob('*.ts'), *a.glob('*.md')]:${NL}    f.write_text('x')" "for f in set(Path('/x').glob('*')) | set(Path('source/plain').glob('*')):${NL}    f.write_text('x')" \
+  "for f in itertools.chain(Path('/x').glob('*'), Path('source/plain').glob('*')):${NL}    f.write_text('x')" "def files():${NL}    return Path('source/plain').rglob('*')${NL}for f in files():${NL}    f.write_text('x')" \
+  "def files(d):${NL}    for f in d.iterdir():${NL}        yield f${NL}        yield from files(f)${NL}for f in files(Path('source/plain')):${NL}    f.write_text('x')" \
+  "files = []${NL}for f in Path('source/plain').rglob('*'):${NL}    files.append(f)${NL}for f in files:${NL}    f.write_text('x')" "files = []${NL}files += Path('source/plain').rglob('*')${NL}for f in files:${NL}    f.write_text('x')" \
+  "for f in Path('source/plain').rglob('*'):${NL}    t = Path('/x/t')${NL}    t.write_text('x')${NL}    t.replace(f)" "p = 'source/plain'${NL}p += '/a.ts'${NL}open(p, 'w')" \
+  "def full(p):${NL}    return Path(p).expanduser()${NL}src = full('/x/a.ts')${NL}full(full('source/plain/a.ts')).write_text(src.read_text())"; do
+  ok "$(bgate "python3 - <<'EOF'${NL}$s${NL}EOF" "$WS" | grep -c deny)" "1" "a Python write that reaches a source file is refused: \`$s\`"
+done
+for s in "n = sum(len(p.read_text()) for p in Path('source/plain').rglob('*'))${NL}p = Path('$T/jobs/r.json')${NL}p.write_text(str(n))" "for f in Path('source/plain').rglob('*'):${NL}    f.read_text()${NL}f = Path('$T/jobs/r.json')${NL}f.write_text('x')" \
+  "p = Path('$T/jobs/r.json')${NL}p.write_text('x')${NL}for p in Path('source/plain').rglob('*'):${NL}    p.read_text()" "for src, dst in [('source/plain/a.ts', '/x/a.ts')]:${NL}    shutil.copy(src, dst)" \
+  "for n in os.listdir('source/plain'):${NL}    open('/x/out/' + n + '.json', 'w')" "for i, f in enumerate(Path('source/plain').rglob('*')):${NL}    Path(f'/x/{i}.json').write_text(f.read_text())" \
+  "def full(p, root='source/plain'):${NL}    return Path(root) / p${NL}src = full('a.ts')${NL}full('a.ts', root='/x').write_text(src.read_text())" "def full(p):${NL}    return Path(p).expanduser()${NL}src = full('source/plain/a.ts')${NL}out = full(full('/x/a.ts'))${NL}out.write_text(src.read_text())" \
+  "tmp = Path(tempfile.mkdtemp())${NL}for f in Path('source/plain').glob('*.md'):${NL}    (tmp / 'source/plain' / f.name).write_text(f.read_text().replace('a', 'b'))"; do
+  ok "$(bgate "python3 - <<'EOF'${NL}$s${NL}EOF" "$WS" | grep -c deny)" "0" "a Python script that reads source and writes elsewhere passes: \`$s\`"
+done
+printf "import os\nfrom pathlib import Path\nopen(os.path.expanduser('~/workspace/agents/parts/p/a.md'), 'w')\n" > "$T/jobs/home.py"; printf "from pathlib import Path\n(Path.home() / 'workspace/agents/parts/p/a.md').write_text('x')\n" > "$T/jobs/home2.py"
+for f in home home2; do ok "$(bgate "python3 $T/jobs/$f.py" "$WS" | grep -c deny)" "1" "a script file that writes a source file under the home folder is refused: $f.py"; done
 git init -q "$T/fixture"; ok "$(bgate "printf x > $T/fixture/a.ts" | grep -c deny)" "0" "a shell write into a git tree outside the source folders passes"
 ok "$(bgate "printf x > $WS/source/repo/NOTES.txt" | grep -c deny)" "0" "a shell write of a file that is neither code nor source text passes"
 for c in "cd source/repo && echo x > a.ts" "(cd $WS/source/repo && echo x > a.ts)" "pushd source/repo; sed -i '' s/a/b/ a.ts" "echo \"\$(echo x > $WS/source/repo/a.ts)\"" 'echo `echo x > source/repo/a.ts`'; do
