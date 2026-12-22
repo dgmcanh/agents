@@ -233,32 +233,6 @@ def unheredoc(command, opener=lambda word, block: word):
     return "".join(out) + command[last:]
 
 
-_START = r"(?:^|[;&|({`]|\b(?:then|do|else)\b)\s*(?:(?:\w+=\S*|exec|nohup|time|env|command)\s+)*"
-# what may run text a call holds or writes: a shell, a tool that runs its input, a git hook, a command named by its path
-_RUNS_TEXT = re.compile(
-    r"(?<![\w.-])(?:(?:ba|z|da|k|c|tc|fi)?sh|su|sudo|eval|xargs|parallel|chmod|make)(?![\w.-])"
-    r"|\$\{?(?:SHELL|BASH)\b|\.git/\S*hooks\b|--git-path|hooksPath|husky"
-    rf"|{_START}(?:(?:source|\.)\s|[\w.~${{}}\"-]*/\S)",
-    re.M,
-)
-
-
-def _substituted(word, block):
-    """What bash runs of a heredoc's text: the substitutions of a body whose tag is not quoted."""
-    if re.search(r"['\"\\]", word):
-        return ""
-    return "".join(f" $({body})" for body in _substitutions(re.sub(r"\\.|'", " ", block)))
-
-
-def run_text(command):
-    """(the command with only the part of each heredoc that bash itself runs, whether the call may run a whole body too).
-    The second is also true when a `<<` sits in quotes or a comment, since the lines after it may then be no body."""
-    live = unheredoc(command, _substituted)
-    before = (command[command.rfind("\n", 0, at) + 1 : at].rpartition("$(")[2] for at, *_ in heredocs(command))
-    unsure = any(re.search(r"['\"]|(?:^|\s)#", re.sub(r"'[^']*'|\"[^\"]*\"", "", text)) for text in before)
-    return live, unsure or bool(_RUNS_TEXT.search(live))
-
-
 _KEYWORDS = {"do", "then", "else", "elif", "while", "until", "if", "{", "}", "!", "time", "done", "fi"}
 # wrappers that run the rest of their words, with the options of each that take a value
 _WRAPPERS = {
@@ -394,6 +368,60 @@ def shell_commands(command, depth=0):
                 out += shell_commands(shlex.join(words[i:j]), depth + 1)
         out.append((words, env))
     return out
+
+
+# words that run text a call holds or writes, wherever they stand in a command, and those that do as the command itself
+_RUNNERS = {*_SHELLS, "csh", "tcsh", "fish", "su", "sudo", "eval", "xargs", "parallel"}
+_RUNNERS |= {"$SHELL", "${SHELL}", "$BASH", "${BASH}"}
+_FILE_RUNNERS = {".", "source", "make"}
+_GIT_HOOK = re.compile(r"\.git/\S*hooks\b|--git-path|hooksPath|\.husky\b")
+
+
+def _substituted(word, block):
+    """What bash runs of a heredoc's text: the substitutions of a body whose tag is not quoted."""
+    if re.search(r"['\"\\]", word):
+        return ""
+    return "".join(f" $({body})" for body in _substitutions(re.sub(r"\\.|'", " ", block)))
+
+
+def _ends_quoted(text):
+    """Whether the text ends inside quotes or a comment; a `$(` in double quotes opens a fresh context."""
+    closers, i = [""], 0
+    while i < len(text):
+        c, end = text[i], closers[-1]
+        if end in ("'", "\n"):
+            closers = closers[:-1] if c == end else closers
+        elif c == "\\":
+            i += 1
+        elif c == end:
+            closers.pop()
+        elif text.startswith("$(", i):
+            closers.append(")")
+            i += 1
+        elif c == '"' or (end != '"' and c in "'("):
+            closers.append(")" if c == "(" else c)
+        elif end != '"' and c == "#" and (i == 0 or text[i - 1] in " \t\n;&|()"):
+            closers.append("\n")
+        i += 1
+    return closers[-1] in ("'", '"', "\n")
+
+
+def _runs_text(live):
+    """Whether a call with its heredoc bodies out names a shell or a git hook, or runs a file it writes."""
+    text = expand_vars(live)
+    simple = [words for words, _ in shell_commands(text)]
+    if any(os.path.basename(w) in _RUNNERS or _GIT_HOOK.search(w) for ws in [*_split(text), *simple] for w in ws):
+        return True
+    written = {os.path.basename(a or b) for a, b in TARGETS.findall(text)}
+    return any(ws[0] in _FILE_RUNNERS or ("/" in ws[0] and os.path.basename(ws[0]) in written) for ws in simple)
+
+
+def run_text(command):
+    """(the command with only the part of each heredoc that bash itself runs, whether the call may run a whole body too).
+    The second is also true when a `<<` sits in quotes or a comment, since the lines after it may then be no body."""
+    live = unheredoc(command, _substituted)
+    quoted = any(_ends_quoted(unheredoc(command[:at])) for at, *_ in heredocs(command))
+    return live, quoted or _runs_text(live)
 
 
 TYPES = "feat|fix|chore|docs|refactor|test|perf|build|ci|style|revert"

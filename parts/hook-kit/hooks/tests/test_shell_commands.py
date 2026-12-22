@@ -31,6 +31,24 @@ class ShellCommands(unittest.TestCase):
 
 
 NOTE = "cat > n.md <<'EOF'\nrm x\nEOF"
+RUNS_THE_FILE = [
+    "timeout 60 ./n.md",
+    "if ./n.md; then :; fi",
+    "! ./n.md",
+    "env -i ./n.md",
+    "T=./n.md; $T",
+    'x="$(./n.md)"',
+    "make -f n.md",
+    "$SHELL n.md",
+    "xargs -n1 sh < n.md",
+]
+RUNS_NOTHING_WRITTEN = [
+    'git commit -m "docs: make the rule clear"',
+    "ls \\\n  docs/a.md",
+    "grep -E 'a|b/c' x",
+    "~/.local/bin/als status",
+    "chmod 644 n.md; cat ./n.md",
+]
 
 
 class RunText(unittest.TestCase):
@@ -44,6 +62,13 @@ class RunText(unittest.TestCase):
             (NOTE + "\nX=1 nohup ./n.md", True),
             ("cat > .git/hooks/pre-commit <<'EOF'\nrm x\nEOF", True),
             ("grep '<<EOF' a\nrm x\n" + NOTE.replace("'", ""), True),
+            ('git commit -m "a\nb <<EOF c"\nrm x\n' + NOTE.replace("'", ""), True),
+            ("ls;# see <<EOF\nrm x\n" + NOTE.replace("'", ""), True),
+            *((NOTE + f"\n{c}", True) for c in RUNS_THE_FILE),
+            *((NOTE + f"\n{c}", False) for c in RUNS_NOTHING_WRITTEN),
+            ("cat > \"$(pwd)/n.md\" <<'EOF'\nrm x\nEOF", False),
+            ("cat > ${D}/n.md <<'EOF'\nrm x\nEOF", False),
+            ("git commit -m \"$(cat <<'EOF'\nrm x\nEOF\n)\"", False),
         ]:
             with self.subTest(command=command):
                 self.assertEqual(run_text(command)[1], runs)
