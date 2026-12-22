@@ -84,8 +84,10 @@ class Guards(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0, r.stdout)
         self.assertEqual(listed(), before)
 
-    def test_refuses_a_haiku_peer(self):
+    def test_refuses_a_haiku_peer_unless_it_is_a_probe(self):
         self.refused("start", "pc-h", "--model", "Haiku")
+        self.assertEqual(start("pc-h", "--model", "haiku", "--probe", "what status a session reads").returncode, 0)
+        self.assertIn("pc-h", listed())
 
     def test_refuses_the_name_self_which_context_reads_as_this_session(self):
         self.refused("start", "self")
@@ -298,6 +300,10 @@ class Run(unittest.TestCase):
         self.assertNotEqual(p.wait(timeout=30), 0)
         with self.assertRaises(ProcessLookupError):
             os.kill(int(pidfile.read_text()), 0)
+
+    def test_runs_a_probe_on_haiku(self):
+        opts = ("--model", "haiku", "--probe", "a hook fires", "--log", str(FAKE / "probe.jsonl"))
+        self.assertIn("got hi", run("run", "pc-probe", *opts, "hi").stdout)
 
     def test_refuses_a_haiku_run_or_an_unknown_option_before_it_starts(self):
         for opts in (["--model", "haiku"], ["--effrot", "high"]):

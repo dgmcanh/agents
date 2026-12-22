@@ -7,7 +7,7 @@ SOCKET = os.environ.get("PEERCTL_SOCKET", "peerctl")
 SESSION = "peers"
 KEYS = {"esc": "Escape", "enter": "Enter", "up": "Up", "down": "Down"}
 USAGE = f"""usage: peerctl <command> ...
-  start <name> [--model M] [--effort E] [--tools T] [--cwd DIR] [--agent ROLE] [--add-dir DIR] [--parent NAME] [--account A]   start a peer as a window of tmux session {SESSION}
+  start <name> [--model M] [--effort E] [--tools T] [--cwd DIR] [--agent ROLE] [--add-dir DIR] [--parent NAME] [--account A] [--probe WHAT]   start a peer as a window of tmux session {SESSION}; --probe names what a throwaway peer checks and lets it run on haiku
   run <name> --log FILE [--model M] [--effort E] [--cwd DIR] [--minutes N] [start's other options] <prompt>   a headless peer: claude -p, no tab, a denied call in place of a prompt; streams to FILE and blocks until it exits, then prints the result and every denial (default 90 min)
   type <name> <text>         wait for the peer's input prompt, type text, then Enter, and wait until the transcript holds the prompt
   key <name> esc|enter|up|down
@@ -22,7 +22,7 @@ USAGE = f"""usage: peerctl <command> ...
 a person sits with the peers in a terminal: tmux -L {SOCKET} attach -t {SESSION}
 PEERCTL_HOOK names a program peerctl runs as `<hook> env` (KEY=VALUE lines the peer gets), `<hook> start <name> <socket>`
 (its first line ends the start's) and `<hook> focus <name> <socket> <caller>`; a terminal's tab per peer comes from one"""
-OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent", "--account")
+OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent", "--account", "--probe")
 
 
 def tmux(*args, check=True, input=None):
@@ -371,6 +371,14 @@ def sessions():
     return out
 
 
+def check_model(o):
+    if "haiku" in o["--model"].lower() and not o["--probe"]:
+        sys.exit(
+            "haiku does no work whose output is used: pass --model opus or sonnet, or leave the opus default; "
+            'a throwaway probe, whose output nobody uses, passes --probe "<what it checks>"'
+        )
+
+
 def main(a):
     if not a or a[0] in ("-h", "--help"):
         sys.exit(USAGE)
@@ -385,6 +393,7 @@ def main(a):
             "--add-dir": "",
             "--parent": os.environ.get("PEERCTL_PARENT", ""),
             "--account": "",
+            "--probe": "",
         }
         if not rest or rest[0].startswith("-") or rest[0] == "self" or state(rest[0]) == "alive":
             sys.exit("start needs a new peer name first, before any option\n" + USAGE)
@@ -394,12 +403,11 @@ def main(a):
             if k not in OPTS or not rest:
                 sys.exit(f"unknown option or missing value: {k}\n" + USAGE)
             o[k] = rest.pop(0)
-        if "haiku" in o["--model"].lower():
-            sys.exit("a peer never runs on haiku: pass --model opus or sonnet, or leave the opus default")
+        check_model(o)
         start(name, o)
     elif op == "run":
         o = {"--model": "opus", "--effort": "", "--tools": "", "--cwd": os.getcwd(), "--agent": "", "--add-dir": "",
-             "--parent": "", "--account": "", "--log": "", "--minutes": "90"}  # fmt: skip
+             "--parent": "", "--account": "", "--probe": "", "--log": "", "--minutes": "90"}  # fmt: skip
         if not rest or rest[0].startswith("-") or rest[0] == "self":
             sys.exit("run needs a peer name first, before any option\n" + USAGE)
         name = rest.pop(0)
@@ -410,8 +418,7 @@ def main(a):
             o[k] = rest.pop(0)
         if not rest or not o["--log"]:
             sys.exit("run needs --log FILE and a prompt after the options\n" + USAGE)
-        if "haiku" in o["--model"].lower():
-            sys.exit("a peer never runs on haiku: pass --model opus or sonnet, or leave the opus default")
+        check_model(o)
         run(name, o, " ".join(rest))
     elif op == "type":
         for _ in range(300):
