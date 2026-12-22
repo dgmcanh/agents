@@ -1,6 +1,6 @@
 # Peer sessions, and how a person sits with them
 
-A peer is a Claude Code session another session starts with `skills/peers/scripts/peerctl.py`, such as a helper a session coordinates. Every peer but a headless one runs as a window of one tmux session, `peers`, on the tmux server `peerctl`, so a person can watch it and type in it. tmux comes from `brew install tmux`.
+A peer is a Claude Code session another session starts with `peerctl`, such as a helper a session coordinates. Every peer but a headless one runs as a window of one tmux session, `peers`, on the tmux server `peerctl`, so a person can watch it and type in it. tmux comes from `brew install tmux`.
 
 ## Watch a peer and type in it
 
@@ -34,6 +34,6 @@ A peer runs on the account of the session that starts it, because `peerctl start
 
 ## For agents
 
-`uv run skills/peers/scripts/peerctl.py` prints the commands; `skills/peers/SKILL.md` holds the traps, the permission prompt a peer stops at among them, and how to message a session on another account.
+`peerctl` prints the commands; `skills/peers/SKILL.md` holds the traps, the permission prompt a peer stops at among them, and how to message a session on another account.
 
 A peer whose background agent finishes while it sits idle can lose the result to a `Compacted while idle` run and never take a turn; its transcript ends on that notice. The `carry on` in its input box is Claude Code's dim suggestion, not typed text, so `peerctl key <name> enter` sends nothing. Wake it with `peerctl type <name> "<what finished and what to read>"`.

@@ -12,10 +12,6 @@ argument-hint: "<board item id>"
 
 One session plans a change and takes the user's rulings. A peer session on Opus builds it. The planning session watches. The watcher holds what the peer lacks, the rulings and the brief, so its checks are conformance and the honesty of the run; the bug hunt stays with the fresh tester and reviewer the peer starts. The `peers` skill owns the `peerctl` commands and their traps: load it first.
 
-```sh
-P=.claude/parts/peers/skills/peers/scripts/peerctl.py   # uv run $P, from the workspace root
-```
-
 ## 1. When to split
 
 - **Split** a change of size M or L, by the workspace's work size, whose plan is settled: every fork ruled, the board item in place.
@@ -38,19 +34,19 @@ The peer loads the rules itself and none of this session's history, so the brief
 | The report | The file to write last, `peer-report.md` beside the brief: what landed, each place it departed from the brief with the reason, the rulings it took alone, what is unproved, what it left running |
 
 - **Say who rules a new fork.** One the brief and the rulings do not settle is the peer's to rule inside their intent, logged on the board item, except where a new deployed unit lives, which goes back to the user by the placement ask of the shared standing rules.
-- **Start it on Opus**: `uv run $P start <name> --model opus`, then `uv run $P type <name> "Read <brief path> and do the work it describes, end to end."`. A code change is always built on Opus, never Sonnet, whatever model the watcher runs on.
+- **Start it on Opus**: `peerctl start <name> --model opus`, then `peerctl type <name> "Read <brief path> and do the work it describes, end to end."`. A code change is always built on Opus, never Sonnet, whatever model the watcher runs on.
 
 ## 3. Watching
 
-Run `uv run $P watch <name> <report path> 10` as a background Bash call and re-arm it after each return. It returns when the peer ends its turn, stops at a prompt, exits or writes the report, and after 10 minutes otherwise. The report path must not exist yet, or `watch` returns at once: a second round of work gets its own report file, named in what you type.
+Run `peerctl watch <name> <report path> 10` as a background Bash call and re-arm it after each return. It returns when the peer ends its turn, stops at a prompt, exits or writes the report, and after 10 minutes otherwise. The report path must not exist yet, or `watch` returns at once: a second round of work gets its own report file, named in what you type.
 
-**At a timed return, take one look**: `uv run $P screen <name> 1500`, `git -C <worktree> status --short`, and the board item.
+**At a timed return, take one look**: `peerctl screen <name> 1500`, `git -C <worktree> status --short`, and the board item.
 
 | The return or the look shows | Do |
 | --- | --- |
 | A prompt for a write that leaves the machine, or one the user's ask covers | Leave it and tell the user what it asks |
 | The peer needs the user's word for a step, such as an approval or a step on the user's screen | Ask the user to type it in the peer's own window, never relay it with `type`: the peer's permission check reads a relayed word as the watcher's and refuses it |
-| A prompt the brief did not plan | `uv run $P key <name> esc`, then type the form that needs no prompt. Never approve |
+| A prompt the brief did not plan | `peerctl key <name> esc`, then type the form that needs no prompt. Never approve |
 | The turn ended on a question | Answer from the brief and the rulings. A fork they do not settle goes to the user |
 | The turn ended with work owed and no question | Type what is still owed |
 | The turn ended while the peer waits on its own background work, such as a CI watch | `watch` now returns at once: wait on the file or the remote state that work will change, in a bounded background loop |
@@ -85,4 +81,4 @@ Check each row after the report lands and before you tell the user anything is d
 
 - **Report once**: what landed, the rulings the peer took alone, each watch-list miss and what became of it, what is unproved.
 - **The peer owns the item's status**; watching takes no board item.
-- **Stop the peer** with `uv run $P stop <name>` when it owes nothing more, not while a step after the pull request is still its to do.
+- **Stop the peer** with `peerctl stop <name>` when it owes nothing more, not while a step after the pull request is still its to do.

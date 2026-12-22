@@ -77,14 +77,15 @@ Freeing disk and removing what work left: workspace cleanup, project and Mac app
 
 ### `peers`
 
-Peer sessions: start, drive and watch them, hand them a build, grind a scope, park and unpark a topic.
+Peer sessions: start, drive and watch them, and hand them a build.
 
 - **Topic**: peer sessions
-- **On in**: `self`, `alteos`
-- **Needs**: `python-uv`, `board`
+- **On in**: the user scope, `self`, `alteos`
+- **Needs**: `eval-kit`
 - **Instructions**: `rules/peers.md`
-- **Knowledge**: skill `peers`; skill `peer-build`; skill `grind`; skill `park`; `docs/claude-code/peer-sessions.md`
-- **Enforcement**: allow `Bash(uv run .claude/parts/peers/skills/peers/scripts/peerctl.py:*)`; auto mode allow: `rm` of a park card once its topic has no open item; auto mode allow: `peerctl.py stop` of a peer this session started or the user named, in the Alteos workspace
+- **Knowledge**: skill `peers`; skill `peer-build`; `docs/claude-code/peer-sessions.md`
+- **Tools**: program `peerctl`, so it runs by name in every scope
+- **Enforcement**: allow `Bash(peerctl:*)`; auto mode allow: `peerctl stop` of a peer this session started or the user named, in the Alteos workspace; auto mode soft deny: a session on a Fable model the user did not ask for
 
 ### `react-tailwind`
 

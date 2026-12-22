@@ -6,7 +6,7 @@ import glob, json, os, re, shlex, shutil, signal, subprocess, sys, time, uuid
 SOCKET = os.environ.get("PEERCTL_SOCKET", "peerctl")
 SESSION = "peers"
 KEYS = {"esc": "Escape", "enter": "Enter", "up": "Up", "down": "Down"}
-USAGE = f"""usage: peerctl.py <command> ...
+USAGE = f"""usage: peerctl <command> ...
   start <name> [--model M] [--effort E] [--tools T] [--cwd DIR] [--agent ROLE] [--add-dir DIR] [--parent NAME] [--account A]   start a peer as a window of tmux session {SESSION}
   run <name> --log FILE [--model M] [--effort E] [--cwd DIR] [--minutes N] [start's other options] <prompt>   a headless peer: claude -p, no tab, a denied call in place of a prompt; streams to FILE and blocks until it exits, then prints the result and every denial (default 90 min)
   type <name> <text>         wait for the peer's input prompt, type text, then Enter, and wait until the transcript holds the prompt

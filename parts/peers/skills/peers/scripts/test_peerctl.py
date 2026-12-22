@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -360,6 +361,21 @@ class Context(unittest.TestCase):
         t.write_text(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 10}}}) + "\n")
         r = out("context", "self", "1000", HOME=str(h), CLAUDE_CONFIG_DIR="", CLAUDE_CODE_SESSION_ID="sid-me")
         self.assertIn("10 of 1000 tokens", r)
+
+
+class Program(unittest.TestCase):
+    def test_peerctl_runs_by_name_from_a_folder_without_the_part(self):
+        part = Path(__file__).resolve().parents[3]
+        links, elsewhere = FAKE / "links", FAKE / "elsewhere"
+        links.mkdir()
+        elsewhere.mkdir()
+        for p in tomllib.loads((part / "part.toml").read_text()).get("program", []):
+            (links / p["name"]).symlink_to(part / p["path"])
+        peerctl = shutil.which("peerctl", path=str(links))
+        self.assertIsNotNone(peerctl)
+        env = os.environ | {"PEERCTL_SOCKET": SOCK}
+        r = subprocess.run([peerctl, "list"], cwd=elsewhere, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":
