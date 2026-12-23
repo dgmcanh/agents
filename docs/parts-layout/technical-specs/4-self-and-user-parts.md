@@ -26,7 +26,7 @@ The user's own Claude Code: preferences, the auto mode defaults and the rules on
 
 ### `cloudflare`
 
-The Cloudflare plugin and its marketplace, for bulletin and the Workers, and the allow rule for wrangler.
+The Cloudflare plugin and its marketplace, for the Workers, and the allow rule for wrangler.
 
 - **Topic**: Cloudflare
 - **On in**: `self`
