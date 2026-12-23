@@ -90,9 +90,10 @@ class Base(unittest.TestCase):
         )
         (self.area / "issues.tsv").write_text(
             tsv(
-                ("id", "class", "severity", "verdict", "where", "what", "rule", "who", "proof", "refuter", "score"),
-                ("A-1", "rule", "high", "valid-impact", "src/pay.handler.ts:20", "booked twice", "one booking per order",
-                 "shop checkout", "P02", "reviewer run 1", "96"),
+                ("id", "class", "severity", "verdict", "reason", "known", "where", "what", "rule", "who", "proof",
+                 "refuter", "score"),
+                ("A-1", "rule", "high", "valid", "impact", "", "src/pay.handler.ts:20", "booked twice",
+                 "one booking per order", "shop checkout", "P02", "reviewer run 1", "96"),
             )
         )  # fmt: skip
         (self.hunt / "rules.tsv").write_text(
@@ -254,18 +255,32 @@ class Check(Base):
             "no branch",
         )
 
-    def test_rule_missing_issue_with_no_severity_fails(self):
-        self.breaks("A-1 has no severity", "hunt-svc-A/issues.tsv", "\thigh\tvalid-impact", "\t\trule-missing")
+    def test_no_rule_issue_with_no_severity_fails(self):
+        self.breaks(
+            "A-1 has no severity", "hunt-svc-A/issues.tsv", "\thigh\tvalid\timpact", "\t\tnot-verified\tno-rule"
+        )
 
     def test_unknown_verdict_fails(self):
-        self.breaks("unknown verdict 'real'", "hunt-svc-A/issues.tsv", "valid-impact", "real")
+        self.breaks("unknown verdict 'real'", "hunt-svc-A/issues.tsv", "\tvalid\t", "\treal\t")
 
-    def test_row_dropped_as_noise_closes_only_with_its_search_and_refuter(self):
+    def test_verdict_with_the_reason_of_another_verdict_fails(self):
+        self.breaks(
+            "unknown reason 'latent' for invalid: A-1", "hunt-svc-A/issues.tsv", "valid\timpact", "invalid\tlatent"
+        )
+
+    def test_known_row_needs_no_proof_of_its_own(self):
         self.write_good()
-        self.edit("hunt-svc-A/issues.tsv", "\thigh\tvalid-impact", "\t\tnoise")
+        self.edit("hunt-svc-A/issues.tsv", "impact\t\tsrc", "impact\tD-7\tsrc")
+        self.edit("hunt-svc-A/issues.tsv", "shop checkout\tP02\treviewer run 1", "\t\t")
         code, out = self.check()
         self.assertEqual(code, 0, out)
-        self.edit("hunt-svc-A/issues.tsv", "noise\tsrc/pay.handler.ts:20", "noise\t")
+
+    def test_no_reach_row_closes_only_with_its_search_and_refuter(self):
+        self.write_good()
+        self.edit("hunt-svc-A/issues.tsv", "\thigh\tvalid\timpact", "\t\tinvalid\tno-reach")
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.edit("hunt-svc-A/issues.tsv", "no-reach\t\tsrc/pay.handler.ts:20", "no-reach\t\t")
         self.edit("hunt-svc-A/issues.tsv", "shop checkout\tP02\treviewer run 1", "\t\t")
         code, out = self.check()
         self.assertEqual(code, 1, out)

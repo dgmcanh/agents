@@ -10,7 +10,11 @@ from collections import Counter
 LENSES = ["rule", "money", "state", "race", "error", "access", "input", "perf", "contract", "data"]
 EXCLUDE = ["*.spec.*", "*.test.*", "*__tests__/*", "*__mocks__/*"]
 STATUSES = {"driven", "read", "dead", "not-runnable", "gap"}
-VERDICTS = {"valid-impact", "valid-latent", "noise", "rule-missing", "invalid", "duplicate", "unconfirmed"}
+REASONS = {
+    "valid": {"impact", "latent"},
+    "invalid": {"false", "on-purpose", "no-reach"},
+    "not-verified": {"no-rule", "out-of-reach"},
+}
 SEVERITIES = {"high", "med", "low"}
 DATA_KINDS = {"record", "config"}
 KINDS = {"route", "webhook", "consumer", "job", "command", "migration", "screen", "action"} | DATA_KINDS
@@ -114,16 +118,20 @@ def check_area(hunt, area, mine, paths, lenses, rules, seen_ids, classes, fails,
     ids = {i["id"] for i in issues}
     for i in issues:
         classes[i["class"]] += 1
-        if i["verdict"] not in VERDICTS:
+        if i["verdict"] not in REASONS:
             fails.append(f"unknown verdict '{i['verdict']}': {i['id']}")
+        elif i.get("reason") not in REASONS[i["verdict"]]:
+            fails.append(f"unknown reason '{i.get('reason') or ''}' for {i['verdict']}: {i['id']}")
         if i["class"] not in [*lenses, "dead", "test"]:
             fails.append(f"unknown class '{i['class']}': {i['id']}")
-        if i["verdict"].startswith("valid") or i["verdict"] == "rule-missing":
+        if i.get("known"):  # its proof is where it is already tracked
+            continue
+        if i["verdict"] == "valid" or i.get("reason") == "no-rule":
             missing = [k for k in ("severity", "where", "rule", "who", "proof", "refuter", "score") if not i.get(k)]
             fails += [f"{i['id']} has no {k}" for k in missing]
             if i.get("severity") and i["severity"] not in SEVERITIES:
                 fails.append(f"unknown severity '{i['severity']}': {i['id']}")
-        if i["verdict"] == "noise":
+        if i.get("reason") == "no-reach":
             fails += [f"{i['id']} has no {k}" for k in ("where", "who", "proof", "refuter") if not i.get(k)]
 
     for r in rules:
@@ -155,7 +163,7 @@ def check_area(hunt, area, mine, paths, lenses, rules, seen_ids, classes, fails,
             continue
         fails += [f"lead with no {k}: {name}" for k in ("where", "claim", "case", "outcome") if not lead.get(k)]
         if lead.get("outcome") == "spec-question":
-            fails.append(f"spec-question is no outcome: {name} takes a rule-missing issue row")
+            fails.append(f"spec-question is no outcome: {name} takes a no-rule issue row")
         elif lead.get("outcome") and lead["outcome"] != "no-bug" and lead["outcome"] not in ids:
             fails.append(f"lead names a missing issue: {lead['outcome']}")
 

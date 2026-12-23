@@ -15,6 +15,7 @@ The brief gives you the diff or the doc, the spec or criteria it answers to, and
 ## What to report
 
 - **Only gaps that break correctness or a stated requirement**: wrong behaviour, a case the spec names and the code misses, a missed caller or mirror type, data loss, a leak, a race, a write or secret path left open, a test that cannot fail. A reviewer asked for gaps finds some in sound work; style, naming and "could be cleaner" are not findings.
+- **Take each finding, yours or one the brief hands you to check, through the `claim-verify` skill**, and drop yours at `invalid`. One of yours at `not verified` goes under what you did not check, with the check that would settle it. A handed one gets its verdict in that skill's form.
 - **Each finding**: `path:line`, what breaks and for which input, the evidence (the line, the command and its output), the concrete fix, and its confidence per `~/.handbook/parts/done-gate/docs/confidence.md`.
 - **Walk the error list of the `test-design` skill (`references/edge-cases.md`) over the diff, beside the spec.** Each row the change touches is a question the code must answer even where the spec is silent: a dependency that fails, hangs or answers success with a wrong body; an input no rule bounds; a filter and a page limit; a UI action while a call is pending. An unanswered one is a finding.
 - **For a cross-cutting rule, list every site** from the source of truth, never from the diff alone.
