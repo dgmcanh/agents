@@ -1,0 +1,10 @@
+name = "shell-setup"
+version = "1.0.0"
+model = "claude-opus-5-6"
+description = "The terminal's zsh setup: PATH, fnm with the .nvmrc auto-switch, the Java, Android and bun homes, and the VS Code shell integration"
+tools = ["fnm"]
+test = "zsh -f tests/test_zsh.zsh"
+docs = ["docs/shell-start.md"]
+
+[shell]
+zsh = "shell/zsh.zsh"

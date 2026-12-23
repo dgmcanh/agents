@@ -2,6 +2,7 @@
 [[ -n $CLAUDECODE ]] && setopt SH_WORD_SPLIT NO_NOMATCH
 # cc and every session a peer tool starts pick the Claude account through claude-account
 export CLAUDE_LAUNCHER=~/.local/bin/claude-account
+export CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1
 # a session that stopped at a usage limit and then exits resumes on the account the launcher picks now
 cc() {
   local -a a m; [[ $1 == (alteos|ab1) ]] && { a=($1); shift; }; [[ $1 == 4 ]] && { shift; m=(--model claude-opus-4-8); }
