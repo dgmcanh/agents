@@ -14,7 +14,7 @@ from _common import shell_commands
 HOW = (
     "Before you edit a part file, run from the workspace root `handbook find '<words>'` (again per synonym) and "
     "`handbook status`: they show what already covers the change and the external pieces no part brings, in both scopes. "
-    "Then make the edit."
+    "Link or extend what already does the job, never write it again beside it. Then make the edit."
 )
 
 
