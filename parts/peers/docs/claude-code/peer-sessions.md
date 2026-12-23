@@ -16,6 +16,10 @@ A terminal or an editor can give each peer a tab of its own through `PEERCTL_HOO
 
 Without a hook, the attach line above is the way in: one terminal tab shows every peer as a tmux window, and an attach with nobody attached lands on the newest peer. Running your own Claude Code inside that session (`tmux -L peerctl new -A -s peers`, then `claude`) puts the peers beside it as windows; a session's `peerctl focus` moves your view to its peer. Window 0 of the session is a plain shell for you; `peerctl list` never shows it.
 
+## A mark for each restart
+
+`peerctl rebirth` and `peerctl move` end a session and resume it under the same session id a few seconds later. Just before the end, `peerctl` makes the empty file `~/.claude/handoff/restart-<session id>`. A tool that shows the live sessions can read its modification time to tell a restart from an end. `peerctl` never deletes the file.
+
 ## A headless peer
 
 `peerctl run` starts a peer as `claude -p`, with no window and no tab. A session uses it for a one-shot job such as a review. The run never stops at a permission prompt: the call is denied, and the session that started the run reports the denial to you. To see what the run did, read the log file the session names, or open the session with `claude --resume <session id>` once the run has ended.

@@ -159,7 +159,8 @@ class Drive(unittest.TestCase):
         exe(FAKE / "launch", '#!/bin/sh\necho first=$1\n[ "$1" = alteos ] && shift\nexec claude "$@"\n')
         start("pc-move", "--account", "alteos", "--add-dir", "/tmp/a $HOME b", CLAUDE_LAUNCHER=str(FAKE / "launch"))
         sid = re.search(r"--session-id (\S+)", out("screen", "pc-move")).group(1)
-        r = run("move", "pc-move")
+        r = run("move", "pc-move", HOME=str(FAKE))
+        self.assertTrue((FAKE / f".claude/handoff/restart-{sid}").exists(), "marked for a session viewer")
         time.sleep(1)
         after = out("screen", "pc-move")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -225,6 +226,7 @@ class Rebirth(unittest.TestCase):
         self.assertEqual(first.split()[0], self.sid)
         self.assertGreater(int(first.split()[1]), time.time())
         self.assertEqual((account, args[:2], len(args)), ("work", ["--model", "claude-fable-9"], 3))
+        self.assertTrue((self.h / f".claude/handoff/restart-{self.sid}").exists(), "marked for a session viewer")
 
     def refused(self, *args: str, **env: str) -> str:
         """What a rebirth that must leave its idle session open printed."""
@@ -283,6 +285,7 @@ class Rebirth(unittest.TestCase):
         p.communicate()
         self.assertIn("first=work", after)
         self.assertIn(f"-n pc-reborn --resume {self.sid} ", after)
+        self.assertTrue((self.h / f".claude/handoff/restart-{self.sid}").exists(), "marked for a session viewer")
         self.assertIn("restarted", after)
         run("stop", "pc-reborn")
 

@@ -142,14 +142,24 @@ def move(name, account="", sid=""):
     cmd = shlex.split(saved)
     cwd = tmux("display", "-p", "-t", win(name), "#{pane_current_path}").stdout.strip()
     k = next(i for i, a in enumerate(cmd) if a in ("--session-id", "--resume"))
-    cmd[k : k + 2] = ["--resume", sid or cmd[k + 1]]
+    sid = sid or cmd[k + 1]
+    cmd[k : k + 2] = ["--resume", sid]
     # past env's -u pairs and VAR=value words sits the launcher; a pinned account follows it, before -n
     i = 1
     while cmd[i] == "-u" or "=" in cmd[i]:
         i += 2 if cmd[i] == "-u" else 1
     cmd[i + 1 : cmd.index("-n")] = [account] if account else []
+    mark_restart(sid)
     stop(name)
     open_window(name, cwd, cmd)
+
+
+def mark_restart(sid):
+    """Leave handoff/restart-<sid> just before the session ends, so a viewer of live sessions knows it comes back."""
+    folder = os.path.expanduser("~/.claude/handoff")
+    os.makedirs(folder, exist_ok=True)
+    open(os.path.join(folder, f"restart-{sid}"), "w").close()
+    return folder
 
 
 def rebirth(account):
@@ -201,8 +211,7 @@ def rebirth(account):
     p = find_transcript(rec["sessionId"])
     model = (last_reply(p) or {}).get("model") if p else None
     args = [*(["--model", model] if model else []), carry_on]
-    folder = os.path.expanduser("~/.claude/handoff")
-    os.makedirs(folder, exist_ok=True)
+    folder = mark_restart(rec["sessionId"])
     with open(os.path.join(folder, token), "w") as f:
         f.write("\n".join([f"{rec['sessionId']} {int(time.time()) + 600}", account, *args]) + "\n")
     os.kill(pid, signal.SIGTERM)
