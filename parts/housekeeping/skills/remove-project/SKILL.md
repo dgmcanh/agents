@@ -16,7 +16,7 @@ description: >-
 Find every place first:
 
 - **The folder and its git state**: `git remote -v`, `git status --short`, `git stash list`, `git worktree list`, and `git log --branches --not --remotes --oneline` for unpushed commits.
-- **Lines that name it** in the workspace `CLAUDE.md` (its project table and any note), `docs/`, `.claude/` and the park cards. Grep the project's name over the workspace, skipping `node_modules`, `.git`, `target` and `.build`.
+- **Lines that name it** in the workspace's repo map `.workspace/WORKSPACE.md`, its `CLAUDE.md`, `docs/`, `.claude/` and the park cards. Grep the project's name over the workspace, skipping `node_modules`, `.git`, `target` and `.build`.
 - **The board topic** `.workspace/board/artifacts/<project>/` and worktrees under `.workspace/.wt/` whose repo is the project.
 - **`<project>.prompt.md`**, the park card, at the workspace root.
 - **Memory notes** in `~/.claude*/projects/<workspace slug>/memory/`, one folder per Claude account, and their `MEMORY.md` lines.
