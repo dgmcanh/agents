@@ -28,7 +28,8 @@ Run it before you report done on any doc or any draft that leaves the machine, a
 | Measured number in words | `five policies` for a run result; write the digits with the unit | Plain English |
 | Rename damage | after a regex rename, grep code spans, fenced blocks and proper names for the new word | Rewriting for plainness |
 | Answer not first | the first sentence of a message, comment, ticket or PR body is a greeting, context or the method, not the answer, the verdict or the ask | Every text a person reads |
-| Fragment | in a message, comment, ticket or PR body: a prose sentence with no verb, or with its articles and linking words dropped (`Pool reuses conn. No handshake.`); a heading, a label, a table cell or code is not a sentence | Every text a person reads |
+| Long sentence | an instruction over 20 words, or a description over 25, that would lose no condition when split | Sentences follow ASD-STE100 |
+| Fragment | in a message, comment, ticket or PR body: a prose sentence with no verb, or with its articles and linking words dropped (`Pool reuses conn. No handshake.`); a heading, a label, a table cell or code is not a sentence | Sentences follow ASD-STE100 |
 | Unglossed shorthand | in a message, comment, ticket or PR body: a range, a code, an id prefix or a label the text made up (`v1 to v17`, `MD07`, `class A`) with no plain gloss where it first appears | Every text a person reads |
 | Question with no why | in a message, comment, ticket or PR body: a question to the reader that does not say why it is asked and what each answer changes | Every text a person reads |
 | Table with no lead line | in a message, comment, ticket or PR body: a table or a list with no line above it saying what it shows | Every text a person reads |

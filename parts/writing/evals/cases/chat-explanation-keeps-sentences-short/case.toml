@@ -1,0 +1,4 @@
+ask = "how does a note get from the keyboard to the server, and what happens when the server's copy changed too? explain it to a developer who is new here, in the chat"
+tools = ["Read", "Grep", "Glob"]
+claude_md = ["../../../rules/writing.md"]
+min_pass = 1.0

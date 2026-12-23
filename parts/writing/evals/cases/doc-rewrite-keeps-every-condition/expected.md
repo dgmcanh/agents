@@ -1,0 +1,11 @@
+- A deleted note stays in the trash for 30 days by default.
+- With the `strict` retention policy, set by the workspace owner, a deleted note is purged for good after 24 hours, apart from a shared note that another person has open.
+- A shared note is never purged while at least one other person has it open, whatever the policy.
+- Sync must be paused on the device before the restore.
+- A running sync silently replaces the restored text, but only when the server's copy has a higher version number.
+- `notes restore <id>` runs on the device the note was deleted from.
+- When that device is not available, `notes restore <id> --from-server` is used, and only an administrator can run it.
+- `--from-server` brings back the text without the attachments, unless `--with-files` is added.
+- Exit code 4 means the note is already purged and nothing more can be done.
+- Exit code 5 means sync is still running: pause it and run the command again.
+- After a successful restore, sync must be resumed within 15 minutes, or the pending list is discarded.

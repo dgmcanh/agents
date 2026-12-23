@@ -1,0 +1,5 @@
+- Outside the team plan, a note over 1 MB is not synced: it stays on the device with a warning.
+- On the team plan the limit is 10 MB.
+- An admin can raise the limit for a workspace up to 25 MB, only on the team plan.
+- A note already on the server above the limit stays readable.
+- An edit to a note above the limit that is already on the server is not synced until the note is under the limit.

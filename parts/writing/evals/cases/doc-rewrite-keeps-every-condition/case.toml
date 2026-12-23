@@ -1,0 +1,3 @@
+ask = "docs/notes/how-to/restore-a-note.md is hard to read for our non-native speakers, rewrite it in simpler English"
+claude_md = ["../../../rules/writing.md"]
+min_pass = 1.0
