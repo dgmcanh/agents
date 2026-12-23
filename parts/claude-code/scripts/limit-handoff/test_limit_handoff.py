@@ -21,6 +21,11 @@ if [ -n "$LIMIT_TEXT" ] && [ ! -f "$HOME/fired" ]; then
   printf '{{"session_id":"s-1","error":"rate_limit","last_assistant_message":"%s"}}' "$LIMIT_TEXT" | python3.14 {HOOK}
   [ -z "$WAIT" ] || sleep "$WAIT"
 fi
+if [ -n "$REBIRTH" ] && [ ! -f "$HOME/fired" ]; then
+  touch "$HOME/fired"
+  mkdir -p "$HOME/.claude/handoff"
+  printf '%s' "$REBIRTH" > "$HOME/.claude/handoff/$CC_HANDOFF"
+fi
 """
 
 
@@ -72,6 +77,21 @@ class Limit(unittest.TestCase):
     def test_a_model_limit_that_never_shows_in_the_limits_still_keeps_the_account_out(self):
         got = self.cc("You've hit your Opus limit · resets Dec 23")
         self.assertEqual(got, (["alteos", "ab1 --resume s-1"], "ab1"))
+
+    def test_a_5_hour_limit_keeps_the_account_out_until_its_window_resets_not_for_the_week(self):
+        limit = limits(100, 50)
+        self.state(".claude", limit)
+        event = json.dumps({"last_assistant_message": "You've hit your 5-hour limit · resets 1pm (Asia/Saigon)"})
+        subprocess.run(["python3.14", str(HOOK)], input=event, env=self.env(""), text=True)
+        self.assertEqual(int((self.h / ".claude/state/limit-until").read_text()), limit["five_resets_at"])
+
+    def test_a_rebirth_resumes_on_the_account_it_names_or_the_launchers_pick_with_its_own_arguments(self):
+        for account, want in (("ab1", "ab1"), ("", "alteos")):
+            for f in ("fired", "calls"):
+                (self.h / f).unlink(missing_ok=True)
+            rebirth = f"s-1 {int(time.time()) + 60}\n{account}\n--model\nm-1\ncarry on now\n"
+            starts = self.cc("", REBIRTH=rebirth)[0]
+            self.assertEqual(starts, ["alteos", f"{want} --resume s-1 --model m-1 carry on now"])
 
     def test_a_throttle_below_the_limits_hands_nothing_over_and_blocks_nothing(self):
         self.assertEqual(self.cc("API Error: Rate limit reached"), (["alteos"], "alteos"))

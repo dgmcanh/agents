@@ -1,5 +1,5 @@
 name = "claude-code"
-version = "3.2.1"
+version = "3.3.0"
 model = "claude-opus-5-6"
 description = "The user's own Claude Code: preferences, the auto mode defaults and the rules on stopping processes, the account launcher and its second config folder, the status line, and the weekly usage alert"
 test = "uv run scripts/claude-account/test_claude_account.py && uv run scripts/limit-handoff/test_limit_handoff.py &&uv run scripts/statusline/test_statusline.py && sh scripts/usage-alert/test_usage_alert.sh && sh scripts/keep-awake/test_keep_awake.sh"

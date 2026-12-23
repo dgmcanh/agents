@@ -16,12 +16,17 @@ USAGE = f"""usage: peerctl <command> ...
   watch <name> [file] [minutes]   wait until the peer ends its turn, stops at a permission prompt, exits, or writes file (default 90 min)
   focus <name>               make the peer the current window of whoever is attached
   stop <name>                /exit, then kill the window after 15 s
-  move <name>                stop, then resume the same session under the same name on the account the launcher picks now
+  move <name> [account]      stop, then resume the same session under the same name on that account, or the one the launcher picks now
+  rebirth [account]          once this session's turn ends, restart it the same way and tell it to carry on; a session a person started needs a shell wrapper that sets CC_HANDOFF
   list                       every peer: name, alive or dead, pid
   sessions [name]            every live Claude session of every account (~/.claude*): name, config dir, status, cwd, the uds: address SendMessage takes across accounts, and the session id a board item names as its owner; with a name, only its address
 a person sits with the peers in a terminal: tmux -L {SOCKET} attach -t {SESSION}
 PEERCTL_HOOK names a program peerctl runs as `<hook> env` (KEY=VALUE lines the peer gets), `<hook> start <name> <socket>`
 (its first line ends the start's) and `<hook> focus <name> <socket> <caller>`; a terminal's tab per peer comes from one"""
+CARRY_ON = (
+    "`peerctl rebirth` restarted you on {where}, with this conversation kept. If you started peers that report to you, "
+    "send them your new session address. Then carry on where you stopped."
+)
 OPTS = ("--model", "--effort", "--tools", "--cwd", "--agent", "--add-dir", "--parent", "--account", "--probe")
 
 
@@ -71,7 +76,7 @@ def claude_cmd(name, o, env=(), flags=()):
     """The peer's command line: the caller's account, its name, a fresh session id, the options, then flags."""
     # CC_HANDOFF is the token of the cc session above: a peer's limit must not hand its session to that terminal
     cmd = ["env", "-u", "CLAUDE_CODE_CHILD_SESSION", "-u", "CC_HANDOFF"]
-    for var in ("PEERCTL_HOOK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER"):
+    for var in ("PEERCTL_HOOK", "CLAUDE_CONFIG_DIR", "CLAUDE_LAUNCHER", "CLAUDE_ACCOUNTS"):
         if val := os.environ.get(var):
             cmd.append(f"{var}={val}")
     # the hook's variables come last, so they win over the ones forwarded above
@@ -113,25 +118,94 @@ def start(name, o):
     open_window(name, os.path.abspath(o["--cwd"]), claude_cmd(name, o, env))
 
 
-def move(name):
-    """Restart a live peer with --resume of its session, through the launcher with no pinned account."""
+def peer_cmd(name):
+    """The command open_window kept: pane_start_command comes back with tmux's own escaping. Empty for a window it did not open."""
+    return tmux("show-options", "-wqv", "-t", win(name), "@peer-cmd").stdout.strip()
+
+
+def check_account(account):
+    """Refuse a name the launcher would hand to claude as a prompt, before any session is stopped for it."""
+    if account and not os.environ.get("CLAUDE_LAUNCHER"):
+        sys.exit("CLAUDE_LAUNCHER is not set, so no account can be picked")
+    known = os.environ.get("CLAUDE_ACCOUNTS", "").split()
+    if account.startswith("-") or (account and known and account not in known):
+        sys.exit(f"no Claude account {account}" + (f"; the accounts are {' '.join(known)}" if known else ""))
+
+
+def move(name, account="", sid=""):
+    """Restart a live peer on the account given or the one the launcher picks, resuming sid or the session it started with."""
+    check_account(account)
     if state(name) != "alive":
         sys.exit(f"{name}: no live peer")
-    # pane_start_command comes back with tmux's own escaping, so the window keeps the command as given
-    saved = tmux("show-options", "-wqv", "-t", win(name), "@peer-cmd").stdout.strip()
-    if not saved:
+    if not (saved := peer_cmd(name)):
         sys.exit(f"{name}: started before peerctl kept its command; stop it and start it again")
     cmd = shlex.split(saved)
     cwd = tmux("display", "-p", "-t", win(name), "#{pane_current_path}").stdout.strip()
     k = next(i for i, a in enumerate(cmd) if a in ("--session-id", "--resume"))
-    cmd[k] = "--resume"
+    cmd[k : k + 2] = ["--resume", sid or cmd[k + 1]]
     # past env's -u pairs and VAR=value words sits the launcher; a pinned account follows it, before -n
     i = 1
     while cmd[i] == "-u" or "=" in cmd[i]:
         i += 2 if cmd[i] == "-u" else 1
-    del cmd[i + 1 : cmd.index("-n")]
+    cmd[i + 1 : cmd.index("-n")] = [account] if account else []
     stop(name)
     open_window(name, cwd, cmd)
+
+
+def rebirth(account):
+    """Restart the session this runs in, from a detached child, since the session cannot outlive its own exit."""
+    check_account(account)
+    if not (found := claude_above()):
+        sys.exit("rebirth: no Claude Code session above this command")
+    pid = found[0]
+
+    def record():
+        for d in config_dirs():
+            try:
+                return json.load(open(os.path.join(d, "sessions", f"{pid}.json")))
+            except OSError, ValueError:
+                continue
+        return {}
+
+    if not (sid := record().get("sessionId")):
+        sys.exit(f"rebirth: no session record for pid {pid}")
+    # a person's own shell can be a window beside the peers, and a peer never carries the token
+    token = os.environ.get("CC_HANDOFF")
+    peer = None if token else peer_name()
+    if not (token or peer and peer_cmd(peer)):
+        line = [os.environ.get("CLAUDE_LAUNCHER", "claude"), *([account] if account else []), "--resume", sid]
+        sys.exit(f"rebirth: nothing here can restart this session. The person exits it and runs:\n{shlex.join(line)}")
+    where = f"the {account} account" if account else "the account the launcher picks"
+    carry_on = CARRY_ON.format(where=where)
+    print(f"restarts on {where} when this turn ends: end it now", flush=True)
+    if os.fork():
+        return
+    os.setsid()
+    null = os.open(os.devnull, os.O_RDWR)
+    for fd in (0, 1, 2):
+        os.dup2(null, fd)
+    # one idle read can fall between two turns, so it takes 2 in a row; gives up after 10 min
+    calm = 0
+    for _ in range(600):
+        time.sleep(1)
+        rec = record()
+        calm = calm + 1 if rec.get("status") in ("idle", "shell") else 0
+        if calm == 2:
+            break
+    else:
+        return
+    if peer:
+        move(peer, account, rec["sessionId"])
+        return type_text(peer, carry_on)
+    # --resume alone falls back to the default model
+    p = find_transcript(rec["sessionId"])
+    model = (last_reply(p) or {}).get("model") if p else None
+    args = [*(["--model", model] if model else []), carry_on]
+    folder = os.path.expanduser("~/.claude/handoff")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, token), "w") as f:
+        f.write("\n".join([f"{rec['sessionId']} {int(time.time()) + 600}", account, *args]) + "\n")
+    os.kill(pid, signal.SIGTERM)
 
 
 def open_window(name, cwd, cmd):
@@ -210,6 +284,30 @@ def send(name, *keys):
     tmux("send-keys", "-t", win(name), *keys)
 
 
+def type_text(name, text):
+    for _ in range(300):
+        if ready(name):
+            break
+        time.sleep(0.1)
+    else:
+        print(f"{name}: no input prompt on screen after 30 s; typing anyway")
+    # the TUI takes a paste and its Enter as one paste: send the Enter apart
+    before = len(turns(name))
+    # typed keys of a long brief lose its head; a bracketed paste arrives whole
+    target, buf = win(name), f"peerctl-{name}"
+    tmux("load-buffer", "-b", buf, "-", input=text)
+    tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
+    time.sleep(0.5)
+    send(name, "Enter")
+    # a watch started next must not read the previous turn's end as this one's
+    for _ in range(300):
+        if len(turns(name)) > before and not turn_ended(name):
+            break
+        time.sleep(0.1)
+    else:
+        print(f"{name}: the prompt is not in the transcript after 30 s; check `screen {name}`")
+
+
 def ready(name):
     """True once the TUI shows its input prompt: text sent before that lands in the box as one paste, its Enter included."""
     return "❯" in tmux("capture-pane", "-p", "-t", win(name)).stdout
@@ -261,6 +359,20 @@ def turn_ended(name):
     return bool(t) and t[-1].get("subtype") == "turn_duration" and not t[-1].get("pendingBackgroundAgentCount")
 
 
+def last_reply(path):
+    """The model's last message in a transcript; one Claude Code wrote itself, such as a limit notice, is <synthetic>."""
+    last = None
+    for line in open(path):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        m = e.get("message") or {}
+        if e.get("type") == "assistant" and "usage" in m and m.get("model") != "<synthetic>":
+            last = m
+    return last
+
+
 def context(name, window):
     if name == "self":
         p = find_transcript(os.environ.get("CLAUDE_CODE_SESSION_ID") or "-")
@@ -268,15 +380,7 @@ def context(name, window):
         p = name if os.path.isfile(name) else transcript(name)
     if not p:
         return print(f"{name}: no transcript yet")
-    last = None
-    for line in open(p):
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if e.get("type") == "assistant" and (e.get("message") or {}).get("usage"):
-            last = e["message"]["usage"]
-    if not last:
+    if not (last := (last_reply(p) or {}).get("usage")):
         return print(f"{name}: no request yet")
     used = sum(last.get(k, 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
     print(f"{name}: {used} of {window} tokens in context ({100 * used / window:.1f}%), transcript {p}")
@@ -319,10 +423,16 @@ def claude_above():
     return (pid, up[0]) if up and up[1] == "claude" else None
 
 
-def own_terminal():
-    """This session's terminal for the hook: its peer name inside a peer's window, else the pid of the shell around claude."""
+def peer_name():
+    """This session's peer name inside a peer's window, else None."""
     if os.environ.get("TMUX_PANE") and os.path.basename(os.environ.get("TMUX", "").split(",")[0]) == SOCKET:
         return tmux("display", "-p", "-t", os.environ["TMUX_PANE"], "#{window_name}").stdout.strip()
+
+
+def own_terminal():
+    """This session's terminal for the hook: its peer name inside a peer's window, else the pid of the shell around claude."""
+    if peer := peer_name():
+        return peer
     found = claude_above()
     return found and str(found[1])
 
@@ -421,27 +531,7 @@ def main(a):
         check_model(o)
         run(name, o, " ".join(rest))
     elif op == "type":
-        for _ in range(300):
-            if ready(rest[0]):
-                break
-            time.sleep(0.1)
-        else:
-            print(f"{rest[0]}: no input prompt on screen after 30 s; typing anyway")
-        # the TUI takes a paste and its Enter as one paste: send the Enter apart
-        before = len(turns(rest[0]))
-        # typed keys of a long brief lose its head; a bracketed paste arrives whole
-        target, buf = win(rest[0]), f"peerctl-{rest[0]}"
-        tmux("load-buffer", "-b", buf, "-", input=" ".join(rest[1:]))
-        tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
-        time.sleep(0.5)
-        send(rest[0], "Enter")
-        # a watch started next must not read the previous turn's end as this one's
-        for _ in range(300):
-            if len(turns(rest[0])) > before and not turn_ended(rest[0]):
-                break
-            time.sleep(0.1)
-        else:
-            print(f"{rest[0]}: the prompt is not in the transcript after 30 s; check `screen {rest[0]}`")
+        type_text(rest[0], " ".join(rest[1:]))
     elif op == "key":
         send(rest[0], KEYS[rest[1]])
     elif op == "screen":
@@ -456,7 +546,9 @@ def main(a):
     elif op == "stop":
         stop(rest[0])
     elif op == "move":
-        move(rest[0])
+        move(*rest[:2])
+    elif op == "rebirth":
+        rebirth(rest[0] if rest else "")
     elif op == "list":
         for n, (_, dead, pid, cmd) in windows().items():
             if cmd:

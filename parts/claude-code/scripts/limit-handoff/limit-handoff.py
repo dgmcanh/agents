@@ -28,7 +28,7 @@ def main():
     now = int(time.time())
     full = [k for k, (at, _) in WINDOWS.items() if (d.get(k) or 0) >= 100 and (d.get(at) or 0) > now]
     # a 429 throttle shares the rate_limit matcher; only a plan limit names its window or shows in the limits
-    if "session limit" in text:
+    if "session limit" in text or "5-hour limit" in text:
         hit = "five_hour"
     elif "limit" in text and "hit your" in text:
         hit = "seven_day"

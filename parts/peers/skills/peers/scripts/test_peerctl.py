@@ -66,6 +66,7 @@ def setUpModule() -> None:
     exe(FAKE / "open", "#!/bin/sh\n")  # nothing opens a URI on the real machine
     for k in ("TERM_PROGRAM", "PEERCTL_TABS", "CLAUDE_LAUNCHER", "PEER_TABS_SOCK", "PEERCTL_PARENT", "PEERCTL_HOOK"):
         os.environ.pop(k, None)
+    os.environ.pop("CLAUDE_ACCOUNTS", None)
     os.environ["PEERCTL_SOCKET"] = SOCK
     os.environ["PATH"] = f"{FAKE}:{os.environ['PATH']}"
 
@@ -175,6 +176,115 @@ class Drive(unittest.TestCase):
         start("pc-token", CLAUDE_LAUNCHER=str(FAKE / "launch-env"), CC_HANDOFF="parent-token")
         self.assertIn("token=none", out("screen", "pc-token"))
         run("stop", "pc-token")
+
+
+class Rebirth(unittest.TestCase):
+    """A session restarts itself, conversation and model kept, and only once its turn has ended."""
+
+    def setUp(self):
+        self.h = Path(tempfile.mkdtemp(dir=FAKE))
+        self.rec, self.sid = self.h / ".claude/sessions", f"sid-{self.h.name}"
+        self.rec.mkdir(parents=True)
+        (self.h / ".claude/projects/w").mkdir(parents=True)
+        replies = [{"model": "claude-fable-9", "usage": {}}, {"model": "<synthetic>", "usage": {}}]
+        (self.h / f".claude/projects/w/{self.sid}.jsonl").write_text(
+            "".join(json.dumps({"type": "assistant", "message": m}) + "\n" for m in replies)
+        )
+        # ps names a process after the file it ran: a shell called claude stands for the session
+        (self.h / "bin").mkdir()
+        (self.h / "bin/claude").symlink_to("/bin/sh")
+
+    def session(self, *args: str, **env: str) -> subprocess.Popen:
+        """A stand-in claude that runs `peerctl rebirth` as its Bash tool would, then stays open."""
+        recorded = "until [ -f $HOME/.claude/sessions/$$.json ]; do sleep 0.1; done"
+        script = f"{recorded}; {sys.executable} {P} rebirth {' '.join(args)}; while :; do sleep 0.2; done"
+        e = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CC_HANDOFF")}
+        p = subprocess.Popen(
+            [str(self.h / "bin/claude"), "-c", script],
+            env={**e, "HOME": str(self.h), "CLAUDE_CONFIG_DIR": "", **env},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        self.addCleanup(p.kill)
+        self.status(p.pid, "busy")
+        return p
+
+    def status(self, pid: int, status: str) -> None:
+        new = self.h / f"{pid}.new"
+        new.write_text(json.dumps({"pid": pid, "sessionId": self.sid, "status": status}))
+        new.replace(self.rec / f"{pid}.json")
+
+    def test_a_cc_session_ends_after_its_turn_and_leaves_cc_the_account_the_model_and_a_prompt(self):
+        p = self.session("work", CC_HANDOFF="tok", CLAUDE_LAUNCHER="/launch", CLAUDE_ACCOUNTS="home work")
+        time.sleep(4)
+        self.assertIsNone(p.poll(), "ended in the middle of its turn")
+        self.status(p.pid, "idle")
+        self.assertEqual(p.wait(timeout=20), -15)
+        first, account, *args = (self.h / ".claude/handoff/tok").read_text().splitlines()
+        self.assertEqual(first.split()[0], self.sid)
+        self.assertGreater(int(first.split()[1]), time.time())
+        self.assertEqual((account, args[:2], len(args)), ("work", ["--model", "claude-fable-9"], 3))
+
+    def refused(self, *args: str, **env: str) -> str:
+        """What a rebirth that must leave its idle session open printed."""
+        p = self.session(*args, **env)
+        self.status(p.pid, "idle")
+        time.sleep(4)
+        self.assertIsNone(p.poll())
+        p.kill()
+        return p.communicate()[0]
+
+    def test_a_session_nothing_can_restart_stays_open_and_gets_its_whole_resume_line(self):
+        self.assertIn(f"/launch work --resume {self.sid}", self.refused("work", CLAUDE_LAUNCHER="/launch"))
+
+    def test_an_account_no_launcher_can_start_leaves_the_session_open(self):
+        known = {"CC_HANDOFF": "tok", "CLAUDE_LAUNCHER": "/launch", "CLAUDE_ACCOUNTS": "home work"}
+        self.assertIn("home work", self.refused("wrok", **known))
+        self.assertIn("CLAUDE_LAUNCHER", self.refused("work", CC_HANDOFF="tok"))
+        self.assertFalse((self.h / ".claude/handoff").exists())
+
+    def test_a_session_in_a_shell_window_beside_the_peers_is_no_peer(self):
+        start("pc-beside")
+        fmt = "#{pane_id} #{socket_path}"
+        r = subprocess.run(
+            ["tmux", "-L", SOCK, "new-window", "-d", "-P", "-F", fmt, "-t", "=peers", "-n", "shell"],
+            capture_output=True,
+            text=True,
+        )
+        pane, sock = r.stdout.split()
+        inside = {"TMUX": f"{sock},1,0", "TMUX_PANE": pane, "CLAUDE_LAUNCHER": "/launch"}
+        plain, cc = self.session("work", **inside), self.session("work", CC_HANDOFF="tok", **inside)
+        for p in (plain, cc):
+            self.status(p.pid, "idle")
+        self.assertEqual(cc.wait(timeout=20), -15)
+        self.assertIsNone(plain.poll())
+        plain.kill()
+        self.assertIn(f"work --resume {self.sid}", plain.communicate()[0])
+        run("stop", "pc-beside")
+
+    def test_a_peer_comes_back_under_its_name_on_the_named_account_in_the_conversation_it_holds_now(self):
+        launch = FAKE / "launch-work"
+        exe(launch, '#!/bin/sh\necho first=$1\n[ "$1" = work ] && shift\nexec claude "$@"\n')
+        # the session's record names another id than the peer's start, as after a /clear
+        start("pc-reborn", CLAUDE_LAUNCHER=str(launch))
+        fmt = "#{window_name} #{pane_id} #{socket_path}"
+        panes = subprocess.run(
+            ["tmux", "-L", SOCK, "list-panes", "-s", "-t", "peers", "-F", fmt], capture_output=True, text=True
+        ).stdout
+        pane, sock = re.search(r"^pc-reborn (\S+) (\S+)$", panes, re.M).groups()
+        p = self.session("work", TMUX=f"{sock},1,0", TMUX_PANE=pane, CLAUDE_LAUNCHER=str(launch))
+        self.status(p.pid, "idle")
+        for _ in range(60):
+            if "restarted" in (after := out("screen", "pc-reborn", "5000")):
+                break
+            time.sleep(1)
+        p.kill()
+        p.communicate()
+        self.assertIn("first=work", after)
+        self.assertIn(f"-n pc-reborn --resume {self.sid} ", after)
+        self.assertIn("restarted", after)
+        run("stop", "pc-reborn")
 
 
 class Hook(unittest.TestCase):
@@ -358,6 +468,13 @@ class Context(unittest.TestCase):
         t = FAKE / "t.jsonl"
         usage = {"input_tokens": 100, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 50}
         t.write_text(json.dumps({"type": "assistant", "message": {"usage": usage}}) + "\n")
+        self.assertIn("450 of 1000 tokens", out("context", str(t), "1000"))
+
+    def test_a_message_claude_code_wrote_itself_does_not_read_as_an_empty_context(self):
+        t = FAKE / "limit.jsonl"
+        real = {"model": "m", "usage": {"input_tokens": 450}}
+        own = {"model": "<synthetic>", "usage": {"input_tokens": 0}}
+        t.write_text("".join(json.dumps({"type": "assistant", "message": m}) + "\n" for m in (real, own)))
         self.assertIn("450 of 1000 tokens", out("context", str(t), "1000"))
 
     def test_self_finds_this_sessions_transcript_in_any_account(self):

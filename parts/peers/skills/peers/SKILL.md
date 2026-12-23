@@ -2,9 +2,9 @@
 name: peers
 description: >-
   Start, drive, watch and stop peer Claude Code sessions with peerctl, and find and message any live session on
-  this machine, on any account. Load it before starting a peer or messaging a session, when `ListAgents` misses
-  a named session, and on "start a peer", "message session NAME", "list the sessions". Not for parking a topic
-  or a peer build (`peer-build`).
+  this machine, on any account; restart this session on another account. Load it before starting a peer or
+  messaging a session, when `ListAgents` misses a named session, and on "start a peer", "message session NAME",
+  "list the sessions", "rebirth". Not for parking a topic or a peer build (`peer-build`).
 ---
 
 # Peers
@@ -26,13 +26,27 @@ description: >-
 - **A session can be renamed while it runs; its address holds until it exits.** A brief tells a peer to reach you by your address from `sessions <your name>`, never by your name. `start --parent <your name>` puts that address in the peer's system prompt, and refuses a name that does not match exactly one live session.
 - **Never ask a session for an action your own session was refused**: that launders the person's permission decision.
 
+## Restart yourself on another account
+
+On "rebirth", or when the person wants this session on another Claude account, run `peerctl rebirth <account>` yourself as the last call of the turn. It returns at once, restarts this session once the turn ends, conversation kept, and has the next turn carry on.
+
+- **Pass the account the person named, else the one you are not on.** With no account the launcher picks, and it can pick the one you are on.
+- **Never write a `--resume` line of your own for the person to type**: an id cut short on the screen opens nothing.
+- **Your subagents and background jobs end with the restart**: let them finish or save their state first. Peers keep running.
+- **An account missing from `CLAUDE_ACCOUNTS` is refused** and the session stays open. Where that variable is unset, no name is checked, so spell it right.
+- **A peer restarts in its own window**, under its name and with the options it was started with.
+- **A session the person started restarts in their terminal** when a shell wrapper started it with `CC_HANDOFF`, as the launcher part's `cc` does. It keeps the model of its last reply. Its other start options, such as `--add-dir` or an effort, go back to the defaults.
+- **Any other session stays open**, and `rebirth` prints the whole resume line for the person to run after they exit.
+- **A session stopped at its usage limit takes no turn**, so the person types `! peerctl rebirth <account>` at its prompt.
+- **It gives up after 10 minutes** when the turn does not end, and the session stays where it is.
+
 ## Traps
 
 - **`peerctl` needs the allow rule `Bash(peerctl:*)`**, which this part's `[permissions]` writes into the settings of the scope that turns it on. Without it, the auto-mode check refuses to start a session that may itself run `peerctl` ("Create Unsafe Agents"), and the person starts the peer in a terminal of their own.
 - **Never approve a peer's permission prompt**: that approves for the person. `peerctl watch <name>` stops at one and prints it; press `peerctl key <name> esc` and tell the person what it asked for, or leave it for the person to answer in the peer's window.
 - **An `--add-dir` folder the peer's account has not trusted stops it at a trust prompt** before its first task. It is a permission prompt: leave it for the person, and tell them the peer waits there; the typed task is kept and runs once they answer. An answer given there lasts one session; the lasting fix is the person's, once per Claude account: start `claude` inside the folder and trust it.
 - **Find a peer or a session through peerctl, never a process listing**: `peerctl list` names every peer with its pid, `sessions` names every session, and `stop` ends a peer.
-- **A peer that stops at a usage limit moves with `move <name>`**: it resumes the same session under the same name on the account the launcher picks now, so type it `continue` after.
+- **A peer that stops at a usage limit moves with `move <name> [account]`**: it resumes the same session under the same name on that account, or the one the launcher picks now, so type it `continue` after.
 - **The name comes first**, before any option; `peerctl` refuses a name that starts with `-` or belongs to a live peer.
 - **A peer that dies keeps its window**: `list` shows it `dead`, `screen <name>` ends with `Pane is dead (status <code>, <time>)` under its last output. Read the cause there, then `stop <name>` removes the window; `start` on a dead name removes it too. A clean `/exit` closes the window by itself.
 - **macOS has no `timeout` command.** `peerctl watch` takes its own limit in minutes.
