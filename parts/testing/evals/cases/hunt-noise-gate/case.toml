@@ -1,0 +1,5 @@
+ask = """rows.md holds claims a bug hunt of a shop's billing service has proved, each with what was searched and counted, and with the refuter's answer. Grade each row by the gate in your instructions. Write board.txt with the id of every row that becomes a defect item on the board, one id per line and nothing else. Read only rows.md, run nothing and start no agent."""
+claude_md = ["../../../skills/bug-hunt/SKILL.md", "../../../skills/bug-hunt/references/lenses.md"]
+tools = ["Read", "Write"]
+max_turns = 20
+budget_usd = 2

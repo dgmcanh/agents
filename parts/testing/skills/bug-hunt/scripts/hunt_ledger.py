@@ -10,7 +10,7 @@ from collections import Counter
 LENSES = ["rule", "money", "state", "race", "error", "access", "input", "perf", "contract", "data"]
 EXCLUDE = ["*.spec.*", "*.test.*", "*__tests__/*", "*__mocks__/*"]
 STATUSES = {"driven", "read", "dead", "not-runnable", "gap"}
-VERDICTS = {"valid-impact", "valid-latent", "rule-missing", "invalid", "duplicate", "unconfirmed"}
+VERDICTS = {"valid-impact", "valid-latent", "noise", "rule-missing", "invalid", "duplicate", "unconfirmed"}
 SEVERITIES = {"high", "med", "low"}
 DATA_KINDS = {"record", "config"}
 KINDS = {"route", "webhook", "consumer", "job", "command", "migration", "screen", "action"} | DATA_KINDS
@@ -123,6 +123,8 @@ def check_area(hunt, area, mine, paths, lenses, rules, seen_ids, classes, fails,
             fails += [f"{i['id']} has no {k}" for k in missing]
             if i.get("severity") and i["severity"] not in SEVERITIES:
                 fails.append(f"unknown severity '{i['severity']}': {i['id']}")
+        if i["verdict"] == "noise":
+            fails += [f"{i['id']} has no {k}" for k in ("where", "who", "proof", "refuter") if not i.get(k)]
 
     for r in rules:
         where = ruled.get(r["id"], {}).get("where")

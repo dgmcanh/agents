@@ -118,11 +118,11 @@ One row per entry point and lens, and one more per extra lead under the same len
 | `id` | `<area>-<n>`: `A-3`. In the master list, the root id, and a `sources` column lists the area ids it absorbs. |
 | `class` | The lens `id`, or `dead`, or `test`. |
 | `severity` | `high`, `med` or `low`. |
-| `verdict` | `valid-impact`, `valid-latent`, `rule-missing`, `invalid`, `duplicate` or `unconfirmed`, as the gate in `SKILL.md` gives it. |
+| `verdict` | `valid-impact`, `valid-latent`, `noise`, `rule-missing`, `invalid`, `duplicate` or `unconfirmed`, as the gate in `SKILL.md` gives it. |
 | `where` | The `path:line`. |
 | `what` | What is wrong, observed against expected. For `invalid`, why it looked like a bug. |
 | `rule` | The rule it breaks and the rule's source. For `rule-missing`, the sources searched and the owner to ask. |
-| `who` | The consumer or the user action that reaches it. For `valid-latent`, why nothing reaches it today. For `rule-missing`, who is harmed if the owner rules it a bug. |
+| `who` | The consumer or the user action that reaches it. For `valid-latent`, the trigger that would reach it and why it has not. For `noise`, the search that found no trigger or no cost. For `rule-missing`, who is harmed if the owner rules it a bug. |
 | `proof` | The case ids, or `trace` with the path read. |
 | `refuter` | Who tried to refute it and where their report is. |
 | `score` | The confidence score and the check behind it, as `confidence.md` gives the bands. |

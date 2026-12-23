@@ -38,8 +38,8 @@ Each phase writes its files before the next starts. `references/records.md` has 
 - **Hunt one commit.** `manifest` stays on the commit of its first run; every `path:line` and every run is of that commit. Read the code from a worktree at that commit once the checkout has moved. `--head` moves the hunt to the current commit, and every row written before the move is checked again.
 - **Compare the build the local env serves with that commit**, and write the files that differ in `scope.md`. A case on those files proves the served code, and its row says so.
 - **Gather the rules that bind the target from outside it, with one `researcher`**: the scheme rulebook, the vendor's terms and API contract, the law, each with its source and the source's date. Write them to `rules.tsv` with no area yet. A target no outside rule binds gets the header alone, and `scope.md` says why. A rule list written from the code cannot hold a rule the code never applied.
-- **Read the index of what is already known, not the whole of it**: the id, the `where` and one line per row of an earlier hunt's issue lists, its `invalid` rows included, and of the topic's findings docs. Search those, the ticket tracker and the open pull requests by path and by symptom when a row reaches the gate. A known row found again is `duplicate`; when this hunt proves a known row that was `unconfirmed` or scored lower, the duplicate names the new proof and the record phase raises the known row with it. A known row never excuses an entry point from its questions.
-- **An earlier row nobody settled is a lead of this hunt, never a known row**: each `unconfirmed` and `rule-missing` row, each lead an earlier hunt closed as `spec-question`, and each `invalid` row whose reason is other code or a choice older than the rule it breaks. It goes to the area that owns its `where`.
+- **Read the index of what is already known, not the whole of it**: the id, the `where` and one line per row of an earlier hunt's issue lists, its `invalid` rows included, and of the topic's findings docs. Search those, the ticket tracker, the open pull requests and the default branch's newer commits by path and by symptom when a row reaches the gate. A known row found again is `duplicate`; when this hunt proves a known row that was `unconfirmed` or scored lower, the duplicate names the new proof and the record phase raises the known row with it. A known row never excuses an entry point from its questions.
+- **An earlier row nobody settled is a lead of this hunt, never a known row**: each `unconfirmed` and `rule-missing` row, each `noise` row whose search finds a trigger or a cost when you run it again, each lead an earlier hunt closed as `spec-question`, and each `invalid` row whose reason is other code or a choice older than the rule it breaks. It goes to the area that owns its `where`.
 
 ### 1. Map
 
@@ -88,12 +88,14 @@ Per area, and with no verdict: a verdict this early anchors the rest of the read
 ### 5. Verify
 
 - **A case that missed its expected value goes through the gate below** and becomes a row of `issues.tsv`, whatever the gate answers.
-- **A fresh `reviewer` refutes the area's rows.** Give it each claim, its `path:line`, the rule and the case evidence, never your reasoning. Tell it the default verdict is `invalid`, that only evidence it re-read or re-ran overturns that, and that it cites `path:line` for the reach and for the guard that is missing. Save its report as the area's `evidence/review.md` and name it in the `refuter` column.
+- **Search the ticket tracker, the wiki and the chat once per behaviour before you grade its rows**, and read a hit before you call it a match: people report, explain and choose behaviour there that the code does not show.
+- **Count the trigger in production before you answer the reach questions**, where the workspace gives a read path: the rows with the shape, the calls of the route, the last date of each.
+- **A fresh `reviewer` refutes the area's rows.** Give it each claim, its `path:line`, the rule and the case evidence, never your reasoning. Tell it the default verdict is `invalid`, that only evidence it re-read or re-ran overturns that, and that it cites `path:line` for the reach and for the guard that is missing. On a `noise` row its default is that something real reaches it: it looks for the trigger you missed. Save its report as the area's `evidence/review.md` and name it in the `refuter` column.
 - **Re-run a high row's case once more on fresh state yourself** before the severity stands.
 
 ### 6. Variants
 
-- **Every valid row starts a sibling sweep**: the other entry points of its module, then the same pattern across the target. Search the exact shape first, widen one element at a time, and stop when most matches are noise.
+- **Every valid or `noise` row starts a sibling sweep**, since something real can reach the sibling of a `noise` row: the other entry points of its module, then the same pattern across the target. Search the exact shape first, widen one element at a time, and stop when most matches are noise.
 - **Each match in your own area is a new lead row** under the original's lens, and goes back to phase 4. A match in another area goes in your area's `handoff.tsv`; that area's session reads every `handoff.tsv` before its phase 3, and a peer also sends each such row to the mapping session at once, which hands it to the owning peer, or runs it as a lead of that area once the area has closed.
 
 ### 7. Close
@@ -101,7 +103,7 @@ Per area, and with no verdict: a verdict this early anchors the rest of the read
 - **Write a row of `coverage.tsv` for every file of the area**, then run `H check <hunt folder> --area <area>` and save what it prints as the area's `evidence/check-<n>.txt`, a new file per run. An area is done when it prints `ok`. Pass `--lenses <ids>` only when `scope.md` drops a lens.
 - **A `gap` row passes the check and goes in the report.** Never drop one.
 - **A lens with no issue gets one more pass over the area**, or a line in the report saying why none applies.
-- **Each new valid row becomes a defect item on the board** when its area closes, under the target's topic, with `--fixes <hunt id>` and the row's id, `path:line` and proof in its note. A `rule-missing` row of severity `high` or `med` becomes one too, held as blocked until the rule's owner rules. A `duplicate` row gets none. The issue list stays the full record.
+- **Each new valid row becomes a defect item on the board** when its area closes, under the target's topic, with `--fixes <hunt id>` and the row's id, `path:line` and proof in its note. A `rule-missing` row of severity `high` or `med` becomes one too, held as blocked until the rule's owner rules. A `duplicate` or `noise` row gets none. The issue list stays the full record.
 
 ### 8. Record
 
@@ -120,15 +122,17 @@ Ask in order. The first "no" sets the verdict.
 | --- | --- |
 | Does a saved run show it, or is the whole path traced to its `path:line`? | `unconfirmed` |
 | Is it the system and not the harness (`references/lenses.md`, "Shapes that are not a bug")? | `invalid` |
-| Is it absent from the earlier hunt, the ticket tracker and the open pull requests? A lead phase 0 reopened counts as absent. | `duplicate` |
+| Is it absent from the earlier hunt, the ticket tracker, the open pull requests and the commits the default branch gained since the hunted one? A lead phase 0 reopened counts as absent. | `duplicate` |
 | Is the rule it breaks named with its source, in `rules.tsv` or anywhere a `researcher` can reach? | `rule-missing`: the row names the sources searched and the rule's owner |
-| Is the behaviour unplanned: no test, comment, commit or ticket chose it? Other code that does the same is a sibling for phase 6, not a choice, and a choice older than the rule it breaks does not count. | `invalid` |
+| Is the behaviour unplanned: no test, comment, commit, ticket, wiki page or chat decision chose it? Other code that does the same is a sibling for phase 6, not a choice, and a choice older than the rule it breaks does not count. | `invalid` |
+| Can something real set it off, and does that cost somebody something? Real is a caller, one outside the workspace such as a partner, a vendor or anyone on a public route included, a job, a retry, a replay, an outage, an overlap of sources you can name, a step a person takes on a screen or from a runbook, or stored rows. `references/lenses.md`, "Shapes nobody meets", has the usual noes. | `noise` |
 | Does a caller, a scheduled call or a person's own action reach it today? A route people call by hand is reached when a runbook or a job names it. Trace every consumer in the workspace's repositories; where the workspace's review skill lists the consumers and the vendor mocks to check, use its list. | `valid-latent` |
 
 - **A row that passes every question is `valid-impact`.**
 - **An `unconfirmed` row names the check that would settle it and why this hunt could not run it.** A document, a vendor rule or a standard is never out of reach: send a `researcher` for it before the area closes.
 - **A trace that shows callers leaving out what the rule needs is a row of its own**, with those callers as its `where`. The first row keeps the verdict the reach question gives it.
-- **Severity comes from the harm, and never changes the verdict.** Write who loses what in one sentence: `high` for money moved wrongly, data lost or exposed, or a permission bypassed; `med` for a wrong result somebody has to correct; `low` for the rest, and for harm you cannot put in that sentence. Every valid row and every `rule-missing` row carries one.
+- **A `noise` verdict needs a search and a second reader.** `who` names the search that found no trigger or no cost, and the `reviewer` agrees; else the gate's next question sets the verdict. A row about money, lost data, access or personal data is `noise` only when a guard you read stops every path to it, or no writer can produce it: a call by hand keeps it, and 0 cases in production does not close it.
+- **Severity comes from the harm, and never changes the verdict.** Write who loses what in one sentence: `high` for money moved wrongly, data lost or exposed, or a permission bypassed; `med` for a wrong result somebody has to correct; `low` for the rest, and for harm you cannot put in that sentence. A `valid-latent` row takes one level less, and `low` when only a call by hand that no runbook names reaches it. Every valid row and every `rule-missing` row carries one.
 - **Severity `high` needs the whole chain run end to end.** A step in the middle of a chain, proved alone, is `low` until the rest runs.
 - **An `invalid` row stays in the list with the reason it looked like a bug.** A silent drop reads as cherry-picking, and the next hunt finds it again.
 

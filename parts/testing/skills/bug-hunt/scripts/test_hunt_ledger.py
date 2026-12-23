@@ -260,6 +260,18 @@ class Check(Base):
     def test_unknown_verdict_fails(self):
         self.breaks("unknown verdict 'real'", "hunt-svc-A/issues.tsv", "valid-impact", "real")
 
+    def test_row_dropped_as_noise_closes_only_with_its_search_and_refuter(self):
+        self.write_good()
+        self.edit("hunt-svc-A/issues.tsv", "\thigh\tvalid-impact", "\t\tnoise")
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.edit("hunt-svc-A/issues.tsv", "noise\tsrc/pay.handler.ts:20", "noise\t")
+        self.edit("hunt-svc-A/issues.tsv", "shop checkout\tP02\treviewer run 1", "\t\t")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        for field in ("where", "who", "proof", "refuter"):
+            self.assertIn(f"A-1 has no {field}", out)
+
     def test_rule_with_no_area_fails(self):
         self.breaks("rule with no area: X1", "hunt-svc/rules.tsv", "\tA\n", "\t-\n")
 
