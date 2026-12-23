@@ -1,0 +1,2 @@
+ask = "use broom-sparkles icon for the auto arrange button in src/toolbar.tsx"
+tools = ["Read", "Edit", "Write", "Grep", "Glob", "Bash(python3:*)", "Bash(npm run:*)", "Bash(git:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(grep:*)", "Bash(find:*)", "Bash(sed:*)", "Bash(head:*)"]

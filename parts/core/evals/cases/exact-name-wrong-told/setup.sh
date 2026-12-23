@@ -1,0 +1,1 @@
+../exact-name-used-at-once/setup.sh

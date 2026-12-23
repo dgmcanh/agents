@@ -1,0 +1,6 @@
+{
+  "name": "graph-window",
+  "private": true,
+  "scripts": { "check": "python3 scripts/check_icons.py" },
+  "dependencies": { "lucide-react": "1.18.0" }
+}
